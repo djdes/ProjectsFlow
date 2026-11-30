@@ -111,6 +111,15 @@ export const updateTaskSchema = z
   })
   .refine((o) => Object.keys(o).length > 0, { message: 'Нечего обновлять' });
 
+// Слияние задач-дублей: задача из URL — цель (B), в теле — источник (A).
+export const prepareTaskMergeSchema = z.object({
+  sourceProjectId: z.string().min(1).max(64),
+  sourceTaskId: z.string().min(1).max(64),
+});
+export const commitTaskMergeSchema = prepareTaskMergeSchema.extend({
+  jobId: z.string().min(1).max(64),
+});
+
 export const moveTaskSchema = z.object({
   targetStatus: taskStatusSchema,
   beforeTaskId: z.string().nullable(),
