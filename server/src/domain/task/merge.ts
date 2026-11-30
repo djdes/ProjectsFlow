@@ -21,8 +21,18 @@ export function buildMergeJobInput(target: MergeTaskSnapshot, source: MergeTaskS
   return JSON.stringify({ v: 1, kind: ENVELOPE_KIND, target, source });
 }
 
+// Диспетчер Ralph исполняет режим 'text': конверт { v: 1, instructions, input } (db/180).
+// Так слияние идёт тем же путём, что и переформулировка задач ботом, когда серверная
+// очередь ИИ выключена.
+export function buildMergeTextEnvelope(instructions: string, mergeInput: string): string {
+  return JSON.stringify({ v: 1, instructions, input: mergeInput });
+}
+
 export function parseMergeJobInput(text: string): { targetTaskId: string; sourceTaskId: string } | null {
-  const parsed = safeJson(text);
+  let parsed = safeJson(text);
+  if (isRecord(parsed) && parsed['kind'] === undefined && typeof parsed['input'] === 'string') {
+    parsed = safeJson(parsed['input']);
+  }
   if (!isRecord(parsed) || parsed['kind'] !== ENVELOPE_KIND) return null;
   const target = parsed['target'];
   const source = parsed['source'];

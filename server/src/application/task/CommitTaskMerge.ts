@@ -43,7 +43,7 @@ export class CommitTaskMerge {
     const pair = job ? parseMergeJobInput(job.inputText) : null;
     if (
       !job ||
-      job.mode !== 'merge' ||
+      (job.mode !== 'merge' && job.mode !== 'text') ||
       job.createdBy !== input.userId ||
       pair?.targetTaskId !== input.targetTaskId ||
       pair.sourceTaskId !== input.sourceTaskId

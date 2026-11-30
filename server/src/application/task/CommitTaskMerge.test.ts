@@ -118,3 +118,10 @@ test('success: checklist items the dispatcher dropped are appended with their st
   await uc.execute(input);
   assert.equal(applied[0]!.description, 'T\n\nD\n\n- [ ] Собрать ссылки\n- [x] Созвониться');
 });
+
+test('success: a text-mode job from the dispatcher (Ralph) is accepted', async () => {
+  const env = JSON.stringify({ v: 1, instructions: 'x', input: buildMergeJobInput(snap('B', 'p1'), snap('A', 'p2')) });
+  const { uc, applied } = setup({ job: job({ mode: 'text', inputText: env, improvedText: '```json\n{"title":"T","description":"D"}\n```' }) });
+  await uc.execute(input);
+  assert.equal(applied[0]!.description, 'T\n\nD');
+});

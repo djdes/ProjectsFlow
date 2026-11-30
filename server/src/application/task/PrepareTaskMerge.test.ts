@@ -4,6 +4,7 @@ import { PrepareTaskMerge } from './PrepareTaskMerge.js';
 import { TaskMergeDispatcherUnavailableError, TaskMergeSameTaskError, TaskMergeWorkerBusyError } from '../../domain/task/errors.js';
 import { ProjectNotFoundError } from '../../domain/project/errors.js';
 import { parseMergeJobInput } from '../../domain/task/merge.js';
+import { AiPromptProjectHasNoDispatcherError } from '../../domain/ai-prompt/errors.js';
 import type { Task, TaskStatus } from '../../domain/task/Task.js';
 import type { TaskComment } from '../../domain/task/TaskComment.js';
 import type { TaskMergeAccess } from './taskMergeAccess.js';
@@ -25,6 +26,7 @@ type Setup = {
   denied?: string;
   running?: string[];
   serverHandles?: boolean;
+  enqueueError?: Error;
 };
 
 function setup(opts: Setup = {}) {
@@ -46,6 +48,7 @@ function setup(opts: Setup = {}) {
     live: { listRunningTaskIds: async () => opts.running ?? [] },
     enqueue: {
       execute: async (input) => {
+        if (opts.enqueueError) throw opts.enqueueError;
         enqueued.push(input);
         return { id: 'job-1' } as never;
       },
@@ -78,10 +81,19 @@ test('prepare: идёт LIVE-сессия по цели — TaskMergeWorkerBusyE
   await assert.rejects(uc.execute(input), TaskMergeWorkerBusyError);
 });
 
-test('prepare: серверная очередь выключена — TaskMergeDispatcherUnavailableError, enqueue не вызван', async () => {
+test('prepare: серверная очередь выключена — job уходит диспетчеру (Ralph) текстовым конвертом', async () => {
   const { uc, enqueued } = setup({ serverHandles: false });
+  assert.deepEqual(await uc.execute(input), { jobId: 'job-1' });
+  assert.equal(enqueued[0]!.mode, 'text');
+  const env = JSON.parse(enqueued[0]!.text);
+  assert.equal(env.v, 1);
+  assert.match(env.instructions, /ОДНУ задачу/);
+  assert.deepEqual(parseMergeJobInput(enqueued[0]!.text), { targetTaskId: 'B', sourceTaskId: 'A' });
+});
+
+test('prepare: у проекта нет диспетчера — TaskMergeDispatcherUnavailableError', async () => {
+  const { uc } = setup({ serverHandles: false, enqueueError: new AiPromptProjectHasNoDispatcherError('p1') });
   await assert.rejects(uc.execute(input), TaskMergeDispatcherUnavailableError);
-  assert.equal(enqueued.length, 0);
 });
 
 test('prepare: ставит job merge на проект цели, в конверте обе задачи и комментарии без системных', async () => {
