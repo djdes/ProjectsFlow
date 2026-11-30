@@ -59,8 +59,10 @@ export class HttpAiPromptRepository implements AiPromptRepository {
       };
     } catch (e) {
       if (e instanceof HttpError && e.status === 504) {
-        // Long-poll истёк — возвращаем «всё ещё queued», use-case транслирует в timeout.
-        return { jobId, status: 'queued', improvedText: null, error: null };
+        // Long-poll истёк — job ещё не готов. Сервер присылает текущий статус (queued/running),
+        // старый сервер — без него: тогда «всё ещё queued», use-case транслирует в timeout.
+        const status = (e.body as { status?: unknown }).status === 'running' ? 'running' : 'queued';
+        return { jobId, status, improvedText: null, error: null };
       }
       throw mapWaitError(e);
     }

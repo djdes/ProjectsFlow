@@ -1,3 +1,5 @@
+import { MergeTasks } from '@/application/task/MergeTasks';
+import { HttpTaskMergeRepository } from '@/infrastructure/http/HttpTaskMergeRepository';
 import { workspaceHttpClient } from '@/infrastructure/http/httpClient';
 import { createContext, useContext, useMemo, type ReactNode } from "react";
 import type { ImageGenerationRepository } from '@/application/image-generation/ImageGenerationRepository';
@@ -163,6 +165,7 @@ type Container = {
   imageGenerationRepository: ImageGenerationRepository;
   aiActionBatchRepository: AiActionBatchRepository;
   improveTaskDescription: ImproveTaskDescription;
+  mergeTasks: MergeTasks;
   composeTasks: ComposeTasks;
   automationRepository: AutomationRepository;
   workflowRepository: WorkflowRepository;
@@ -277,6 +280,7 @@ function buildContainer(): Container {
     imageGenerationRepository: new HttpImageGenerationRepository(),
     aiActionBatchRepository: aiActionBatchRepo,
     improveTaskDescription: new ImproveTaskDescription(aiPromptRepo),
+    mergeTasks: new MergeTasks(new HttpTaskMergeRepository(), aiPromptRepo),
     composeTasks: new ComposeTasks(aiPromptRepo),
     automationRepository: automationRepo,
     workflowRepository: workflowRepo,
@@ -349,6 +353,7 @@ export function WorkspaceContainerProvider({ workspaceId, children }: { workspac
       toggleProjectFavorite: new ToggleProjectFavorite(projectRepository),
       reorderFavoriteProjects: new ReorderFavoriteProjects(projectRepository),
       resolveDestructiveTargets: new ResolveDestructiveTargets(taskRepository),
+      mergeTasks: new MergeTasks(new HttpTaskMergeRepository(client), parent.aiPromptRepository),
     };
   }, [parent, workspaceId]);
   return <ContainerCtx.Provider value={scoped}>{children}</ContainerCtx.Provider>;

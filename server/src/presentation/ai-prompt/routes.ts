@@ -107,9 +107,12 @@ export function buildAiPromptRouter(deps: Deps): Router {
           userId: req.user!.id,
           jobId,
           maxWaitMs: wait * 1000,
+          returnLatestOnTimeout: true,
         });
-        if (job === null) {
-          res.status(504).json({ error: 'timeout', jobId, status: 'queued' });
+        // Таймаут long-poll'а: 504, как раньше, но с текущим статусом (queued/running) —
+        // окно слияния задач показывает по нему этап «Диспетчер пишет текст».
+        if (job === null || job.status === 'queued' || job.status === 'running') {
+          res.status(504).json({ error: 'timeout', jobId, status: job?.status ?? 'queued' });
           return;
         }
         res.json(aiPromptJobToDto(job));
