@@ -50,7 +50,7 @@ jobs:
           mkdir -p .deploy
           tar             --exclude=node_modules             --exclude=.deploy             --exclude=.git             --exclude=.github             --exclude=.env             -czf ".deploy/$RELEASE_NAME"             server/dist client/dist landing/dist db scripts             docs/app-backend-contract.md             package.json package-lock.json server/package.json             ecosystem.config.cjs
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release
           path: .deploy/${{ env.RELEASE_NAME }}
