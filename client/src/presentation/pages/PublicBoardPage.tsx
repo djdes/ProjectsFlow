@@ -479,14 +479,18 @@ function BoardView({
           )}
         </header>
 
-        {/* Канбан. */}
-        <div className="mbs-8">
-          <PublicKanban
-            columns={board.columns}
-            onOpenTask={onOpenTask}
-            showTaskMeta={board.appearance.showTaskMeta}
-          />
-        </div>
+      </div>
+
+      {/* Канбан — во всю ширину окна: первая колонка на линии заголовка, остальные уходят до
+          правого края, а не обрываются посреди карточки на границе max-w-5xl (на ПК справа
+          оставалось ~240px пустоты). 64rem = max-w-5xl, 2rem = sm:px-8 колонки текста. */}
+      <div className="mbs-8">
+        <PublicKanban
+          columns={board.columns}
+          onOpenTask={onOpenTask}
+          showTaskMeta={board.appearance.showTaskMeta}
+          className="px-4 sm:pe-8 sm:ps-[max(2rem,calc((100%_-_64rem)/2_+_2rem))]"
+        />
       </div>
     </>
   );

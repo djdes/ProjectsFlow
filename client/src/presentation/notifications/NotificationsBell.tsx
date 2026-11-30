@@ -102,7 +102,10 @@ function NotificationsPanel({ onClose }: { onClose: () => void }): React.ReactEl
 
   return (
     <div className="flex flex-col">
-      <div className="sticky inset-bs-0 z-10 flex flex-wrap items-center gap-x-2 gap-y-1.5 bg-popover px-3 pbs-2.5 pbe-2">
+      {/* Липкая шапка залита цветом окна: на ПК это поповер (bg-popover), на телефоне — нижний
+          лист с фоном страницы, и шапка цвета поповера стояла там отдельным прямоугольником
+          с полями по бокам (в тёмной теме — серым блоком над списком). */}
+      <div className="sticky inset-bs-0 z-10 flex flex-wrap items-center gap-x-2 gap-y-1.5 bg-popover px-3 pbs-2.5 pbe-2 [[data-pf-mobile-sheet=true]_&]:bg-background">
         <p className="min-w-0 flex-1 truncate text-sm font-semibold text-foreground">Уведомления</p>
         <button
           type="button"
