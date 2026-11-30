@@ -1,4 +1,4 @@
-import { Calendar } from 'lucide-react';
+import { AlertTriangle, Calendar } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { splitTitleBody } from '@/lib/taskTitleBody';
 import { PRIORITY_META } from '@/domain/task/priorityMeta';
@@ -24,20 +24,37 @@ export function publicStatusTone(status: TaskStatus): string {
   return STATUS_TONE[status] ?? 'pf-tone-gray';
 }
 
+// 'YYYY-MM-DD' разбираем как локальную дату: new Date(iso) читает её как полночь UTC, и западнее
+// Гринвича срок показывался днём раньше.
+function parseDay(iso: string): Date | null {
+  const [y, m, d] = iso.split('-').map(Number);
+  return y && m && d ? new Date(y, m - 1, d) : null;
+}
+
 function fmtDeadline(iso: string): string {
-  try {
-    return new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short' }).format(new Date(iso));
-  } catch {
-    return iso;
-  }
+  const day = parseDay(iso);
+  if (!day) return iso;
+  return new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short' }).format(day);
+}
+
+// Тон срока — как DeadlineBadge на досках приложения: просрочено — красный с треугольником,
+// сегодня — тёплый оранжевый, впереди — серый. У выполненных срок не горит.
+function deadlineTone(iso: string, status: TaskStatus): 'overdue' | 'today' | 'later' {
+  const day = parseDay(iso);
+  if (!day || status === 'done') return 'later';
+  const today = new Date().setHours(0, 0, 0, 0);
+  if (day.getTime() < today) return 'overdue';
+  return day.getTime() === today ? 'today' : 'later';
 }
 
 function PublicCard({
   task,
+  status,
   onOpen,
   showMeta,
 }: {
   task: PublicTask;
+  status: TaskStatus;
   onOpen: (taskId: string) => void;
   showMeta: boolean;
 }): React.ReactElement {
@@ -69,13 +86,24 @@ function PublicCard({
           />
         )}
       </div>
-      {showMeta && task.deadline && (
-        <div className="flex items-center gap-1 px-2.5 pbe-[7px] text-meta text-muted-foreground">
-          <Calendar className="size-3" />
-          {fmtDeadline(task.deadline)}
-        </div>
-      )}
+      {showMeta && task.deadline && <PublicDeadline deadline={task.deadline} status={status} />}
     </button>
+  );
+}
+
+function PublicDeadline({ deadline, status }: { deadline: string; status: TaskStatus }): React.ReactElement {
+  const tone = deadlineTone(deadline, status);
+  return (
+    <div
+      className={cn(
+        'flex items-center gap-1 px-2.5 pbe-[7px] text-meta',
+        tone === 'overdue' ? 'font-medium text-destructive' : tone === 'today' ? 'font-medium text-today' : 'text-muted-foreground',
+      )}
+      title={tone === 'overdue' ? 'Срок прошёл' : undefined}
+    >
+      {tone === 'overdue' ? <AlertTriangle className="size-3" /> : <Calendar className="size-3" />}
+      {fmtDeadline(deadline)}
+    </div>
   );
 }
 
@@ -85,10 +113,13 @@ export function PublicKanban({
   columns,
   onOpenTask,
   showTaskMeta = true,
+  className,
 }: {
   columns: PublicColumn[];
   onOpenTask: (taskId: string) => void;
   showTaskMeta?: boolean;
+  // Отступы прокрутки задаёт страница: доска шире колонки текста и уходит до края окна.
+  className?: string;
 }): React.ReactElement {
   const visible = columns.filter((c) => c.tasks.length > 0);
 
@@ -99,7 +130,7 @@ export function PublicKanban({
   }
 
   return (
-    <div className="flex items-start gap-3 overflow-x-auto overscroll-x-contain pbe-4">
+    <div className={cn('flex items-start gap-3 overflow-x-auto overscroll-x-contain pbe-4', className)}>
       {visible.map((col) => (
         // Колонка C4: серая панель, шапка 28px — метка статуса цветом смысла и счётчик.
         <section
@@ -118,7 +149,7 @@ export function PublicKanban({
             <ColumnPreviewList
               items={col.tasks}
               renderItem={(t) => (
-                <PublicCard key={t.id} task={t} onOpen={onOpenTask} showMeta={showTaskMeta} />
+                <PublicCard key={t.id} task={t} status={col.status} onOpen={onOpenTask} showMeta={showTaskMeta} />
               )}
             />
           </div>

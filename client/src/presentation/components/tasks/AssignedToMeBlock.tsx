@@ -4271,6 +4271,14 @@ function UserCube({
   const tooltip = `${name} · ${load}`;
   const total = workload?.total ?? 0;
   const loadTone = 'bg-primary-soft text-primary-ink';
+  // Счётчик поверх угла аватара: в тёмной теме --primary-soft полупрозрачный (14%), и угол
+  // аватара просвечивал сквозь кружок — цифра стояла на оранжевом. Подложка непрозрачная
+  // (цвет фона под кольцом), мягкий синий — слоем сверху.
+  const loadOverAvatarTone = (base: 'background' | 'folder'): string =>
+    cn(
+      base === 'folder' ? 'bg-folder ring-folder' : 'bg-background ring-background',
+      'bg-[image:linear-gradient(var(--primary-soft),var(--primary-soft))] text-primary-ink',
+    );
   if (dragging) {
     return (
       <div ref={setNodeRef} className={cn(DROP_TILE_CLASS, dropTileTone(isOver))}>
@@ -4333,8 +4341,7 @@ function UserCube({
             data-pf-who-load
             className={cn(
               'absolute -end-1.5 -inset-bs-1.5 grid h-[1.125rem] min-w-[1.125rem] place-items-center rounded-full px-1 text-2xs font-semibold leading-none tabular-nums ring-2',
-              filterActive ? 'ring-folder' : 'ring-background',
-              loadTone,
+              loadOverAvatarTone(filterActive ? 'folder' : 'background'),
             )}
           >
             {total}
@@ -4413,8 +4420,7 @@ function UserCube({
         data-pf-who-load
         className={cn(
           'grid h-4 min-w-4 shrink-0 place-items-center rounded-full px-1 text-2xs font-semibold leading-none tabular-nums',
-          !named && 'absolute -end-1 -inset-bs-1',
-          loadTone,
+          named ? loadTone : cn('absolute -end-1 -inset-bs-1', loadOverAvatarTone('background')),
         )}
       >
         {total}
