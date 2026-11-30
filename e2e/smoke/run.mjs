@@ -10,13 +10,13 @@
 // dark theme and the narrow phone repeat the same flows and doubled the run time.
 //
 // Env: SMOKE_URL (same as --url), SMOKE_ONLY (same as --only), SMOKE_FULL=1 (same as --full),
-// CHROME_PATH (browser binary),
+// CHROME_PATH (browser binary), SMOKE_CONCURRENCY (same as --concurrency),
 // SMOKE_ALLOW_SKIP=1 (no browser found → warning and exit 0 instead of exit 1).
 
 import { createServer } from 'node:http';
 import { createReadStream, existsSync, readdirSync } from 'node:fs';
 import { mkdir, rm, stat, writeFile } from 'node:fs/promises';
-import { homedir } from 'node:os';
+import { availableParallelism, homedir } from 'node:os';
 import { extname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
@@ -46,6 +46,9 @@ function parseArgs(argv) {
     url: process.env.SMOKE_URL || null,
     only: process.env.SMOKE_ONLY || null,
     full: process.env.SMOKE_FULL === '1',
+    // Сценарии независимы (у каждого свой контекст браузера и свой мок /api), поэтому идут
+    // параллельно в одном браузере. --concurrency 1 — строго по очереди, как раньше.
+    concurrency: Number(process.env.SMOKE_CONCURRENCY) || Math.min(4, availableParallelism()),
     headed: false,
     list: false,
     verbose: false,
@@ -57,6 +60,7 @@ function parseArgs(argv) {
     if (key === '--url') opts.url = value();
     else if (key === '--only') opts.only = value();
     else if (key === '--headed') opts.headed = true;
+    else if (key === '--concurrency') opts.concurrency = Math.max(1, Number(value()) || 1);
     else if (key === '--full') opts.full = true;
     else if (key === '--list') opts.list = true;
     else if (key === '--verbose' || key === '-v') opts.verbose = true;
@@ -71,10 +75,11 @@ function parseArgs(argv) {
           '  --full                             все экраны и темы каждого сценария (по умолчанию —',
           '                                     один десктоп и один телефон на сценарий)',
           '  --list                             показать сценарии и выйти',
+          '  --concurrency <n>                  сколько сценариев идут одновременно (по умолчанию до 4)',
           '  --headed                           показать окно браузера',
           '  --verbose                          печатать все проверки, а не только упавшие',
           '',
-          'Переменные: SMOKE_URL, SMOKE_ONLY, SMOKE_FULL=1, CHROME_PATH, SMOKE_ALLOW_SKIP=1.',
+          'Переменные: SMOKE_URL, SMOKE_ONLY, SMOKE_FULL=1, SMOKE_CONCURRENCY, CHROME_PATH, SMOKE_ALLOW_SKIP=1.',
         ].join('\n'),
       );
       process.exit(0);
@@ -764,6 +769,25 @@ function expandCases(filter, full = false) {
   return cases;
 }
 
+function printCase(run, ms, opts) {
+  const mark = run.failed ? MARK.fail : run.checks.some((ch) => ch.status === 'expected') ? MARK.expected : MARK.pass;
+  const counted = run.checks.filter((ch) => ch.status !== 'skip').length;
+  console.log(`${mark} ${run.title} ${dim(`(${checksWord(counted)}, ${seconds(ms)})`)}`);
+  for (const ch of run.checks) {
+    if (ch.status === 'pass' && !run.failed && !opts.verbose) continue;
+    console.log(`    ${MARK[ch.status]} ${ch.name}`);
+    if (ch.detail && ch.status !== 'pass') {
+      for (const line of String(ch.detail).split('\n')) console.log(dim(`        ${line}`));
+    }
+    if (ch.screenshot) console.log(dim(`        скриншот: ${ch.screenshot}`));
+  }
+  if (run.failed && run.logFile) console.log(dim(`    журнал: ${run.logFile}`));
+  if (opts.verbose && run.allowedErrors.length) {
+    const reasons = [...new Set(run.allowedErrors.map((e) => e.reason))];
+    console.log(dim(`    разрешённые ошибки консоли: ${run.allowedErrors.length} (${reasons.join('; ')})`));
+  }
+}
+
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
   const cases = expandCases(opts.only, opts.full);
@@ -801,44 +825,48 @@ async function main() {
     baseURL = staticServer.url;
   }
 
+  const concurrency = opts.headed ? 1 : Math.min(opts.concurrency, cases.length);
   console.log(bold('Смоук-тесты ProjectsFlow'));
-  console.log(dim(`Клиент: ${baseURL}${staticServer ? ' (client/dist)' : ''} · браузер: ${label} · сценариев: ${cases.length}`));
+  console.log(
+    dim(`Клиент: ${baseURL}${staticServer ? ' (client/dist)' : ''} · браузер: ${label} · сценариев: ${cases.length} · параллельно: ${concurrency}`),
+  );
   console.log('');
 
   const startedAll = Date.now();
-  const results = [];
+  // Результаты по индексу сценария: печатаем строго в порядке списка, как только готов очередной.
+  const done = new Array(cases.length);
+  let printed = 0;
   let stoppedEarly = 0;
-  try {
-    let loadFailuresInRow = 0;
-    for (const [index, c] of cases.entries()) {
-      if (loadFailuresInRow >= LOAD_FAILURES_TO_STOP) {
-        stoppedEarly = cases.length - index;
-        console.log(red(`\nПриложение не загружается в ${LOAD_FAILURES_TO_STOP} сценариях подряд — остальные ${stoppedEarly} пропущены.`));
-        break;
-      }
-      const { run, ms } = await runCase(browser, baseURL, c.scenario, c.vpKey, c.themeKey);
-      results.push({ run, ms });
-      loadFailuresInRow = run.loadFailed ? loadFailuresInRow + 1 : 0;
-      const mark = run.failed ? MARK.fail : run.checks.some((ch) => ch.status === 'expected') ? MARK.expected : MARK.pass;
-      const counted = run.checks.filter((ch) => ch.status !== 'skip').length;
-      console.log(`${mark} ${run.title} ${dim(`(${checksWord(counted)}, ${seconds(ms)})`)}`);
-      for (const ch of run.checks) {
-        if (ch.status === 'pass' && !run.failed && !opts.verbose) continue;
-        console.log(`    ${MARK[ch.status]} ${ch.name}`);
-        if (ch.detail && ch.status !== 'pass') {
-          for (const line of String(ch.detail).split('\n')) console.log(dim(`        ${line}`));
-        }
-        if (ch.screenshot) console.log(dim(`        скриншот: ${ch.screenshot}`));
-      }
-      if (run.failed && run.logFile) console.log(dim(`    журнал: ${run.logFile}`));
-      if (opts.verbose && run.allowedErrors.length) {
-        const reasons = [...new Set(run.allowedErrors.map((e) => e.reason))];
-        console.log(dim(`    разрешённые ошибки консоли: ${run.allowedErrors.length} (${reasons.join('; ')})`));
-      }
+  let loadFailuresInRow = 0;
+  let next = 0;
+  const printReady = () => {
+    while (printed < cases.length && done[printed]) {
+      printCase(done[printed].run, done[printed].ms, opts);
+      printed += 1;
     }
+  };
+  const worker = async () => {
+    while (next < cases.length) {
+      if (loadFailuresInRow >= LOAD_FAILURES_TO_STOP) return;
+      const index = next;
+      next += 1;
+      const c = cases[index];
+      const result = await runCase(browser, baseURL, c.scenario, c.vpKey, c.themeKey);
+      done[index] = result;
+      loadFailuresInRow = result.run.loadFailed ? loadFailuresInRow + 1 : 0;
+      printReady();
+    }
+  };
+  try {
+    await Promise.all(Array.from({ length: concurrency }, worker));
   } finally {
     await browser.close().catch(() => {});
     if (staticServer) await new Promise((r) => staticServer.server.close(r));
+  }
+  const results = done.filter(Boolean);
+  if (results.length < cases.length) {
+    stoppedEarly = cases.length - results.length;
+    console.log(red(`\nПриложение не загружается в ${LOAD_FAILURES_TO_STOP} сценариях подряд — остальные ${stoppedEarly} пропущены.`));
   }
 
   const all = results.flatMap((r) => r.run.checks);
