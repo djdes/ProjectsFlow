@@ -231,3 +231,19 @@ test('задание, снятое по таймауту, не перезапи�
   await runner.execute(job({}));
   assert.equal(calls, 1);
 });
+
+test('merge: ответ {title, description} по схеме уходит JSON-ом в improvedText', async () => {
+  const { runner, completions, calls } = setup('{"title":"Забрать CMM Wesetup","description":"Все факты"}');
+  await runner.execute(job({ mode: 'merge', inputText: '{"v":1,"kind":"task-merge"}' }));
+  assert.equal(calls[0]!.jsonSchema?.name, 'task_merge');
+  assert.match(calls[0]!.input, /"kind":"task-merge"/);
+  assert.equal(completions[0]!.ok, true);
+  assert.deepEqual(JSON.parse(completions[0]!.improvedText!), { title: 'Забрать CMM Wesetup', description: 'Все факты' });
+});
+
+test('merge: битый ответ завершает job ошибкой merge_bad_json', async () => {
+  const { runner, completions } = setup('не json');
+  await runner.execute(job({ mode: 'merge', inputText: '{}' }));
+  assert.equal(completions[0]!.ok, false);
+  assert.equal(completions[0]!.error, 'merge_bad_json');
+});

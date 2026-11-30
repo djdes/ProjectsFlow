@@ -11,6 +11,8 @@ import { COMPOSE_PASS1_SCHEMA, COMPOSE_PASS2_SCHEMA } from './prompts/composeSch
 import type { LlmJsonSchema } from '../llm/LlmTransport.js';
 import { RUN_PROMPT_INSTRUCTIONS, fillPromptTemplate } from '../llm/promptTemplate.js';
 import { liteComposeContext } from './liteComposeContext.js';
+import { AI_PROMPT_MERGE_TEMPLATE, MERGE_SCHEMA } from './prompts/mergePrompt.js';
+import { parseMergeOutput } from '../../domain/task/merge.js';
 
 // Серверное исполнение заданий кнопок «AI» (improve, compose, compose-advanced и конверт
 // TasksFlow) через подписку ChatGPT — замена ai-job-worker.ps1 на машине диспетчера.
@@ -48,7 +50,9 @@ export class RunAiPromptJobWithLlm {
           ? await this.compose(job)
           : job.mode === 'compose-advanced'
             ? await this.composeAdvanced(job)
-            : await this.improve(job);
+            : job.mode === 'merge'
+              ? await this.merge(job)
+              : await this.improve(job);
       if (!outcome.text) throw new JobFailure('empty_output');
       if (outcome.text.length > MAX_OUTPUT_CHARS) throw new JobFailure('compose_result_too_large');
       await this.finish(job, {
@@ -101,6 +105,15 @@ export class RunAiPromptJobWithLlm {
     });
     const llm = await this.generate(job, prompt, 'default', 'low', IMPROVE_TIMEOUT_MS);
     return { text: llm.text.trim(), llm };
+  }
+
+  // Слияние задач-дублей: ответ строго по схеме {title, description}; сохраняем нормализованный JSON.
+  private async merge(job: AiPromptJob): Promise<Outcome> {
+    const prompt = fillPromptTemplate(AI_PROMPT_MERGE_TEMPLATE, { INPUT_JSON: job.inputText });
+    const llm = await this.generate(job, prompt, 'default', 'low', IMPROVE_TIMEOUT_MS, MERGE_SCHEMA);
+    const parsed = parseMergeOutput(llm.text);
+    if (!parsed) throw new JobFailure('merge_bad_json');
+    return { text: JSON.stringify(parsed), llm };
   }
 
   private async compose(job: AiPromptJob): Promise<Outcome> {

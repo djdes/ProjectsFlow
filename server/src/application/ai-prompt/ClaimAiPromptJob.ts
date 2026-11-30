@@ -5,6 +5,7 @@ import {
   NotDispatcherForAiPromptJobError,
 } from '../../domain/ai-prompt/errors.js';
 import type { AiPromptJobRepository } from './AiPromptJobRepository.js';
+import { SERVER_ONLY_AI_PROMPT_MODES } from './aiPromptServerQueue.js';
 
 type Deps = {
   readonly aiPromptJobs: AiPromptJobRepository;
@@ -16,7 +17,8 @@ export class ClaimAiPromptJob {
   async execute(input: { userId: string; jobId: string }): Promise<AiPromptJob> {
     const job = await this.deps.aiPromptJobs.findById(input.jobId);
     if (!job) throw new AiPromptJobNotFoundError(input.jobId);
-    if (job.dispatcherUserId !== input.userId) {
+    // Слияние задач исполняет только сервер — диспетчеру такой job не отдаём.
+    if (job.dispatcherUserId !== input.userId || SERVER_ONLY_AI_PROMPT_MODES.includes(job.mode)) {
       throw new NotDispatcherForAiPromptJobError(input.jobId);
     }
     // AI-переработка бесплатна для всех — гейта плана/бюджета инициатора тут нет (см. EnqueueAiPromptJob).

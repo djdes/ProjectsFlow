@@ -4,8 +4,11 @@ import type { AiPromptJobRepository } from './AiPromptJobRepository.js';
 import type { RunAiPromptJobWithLlm } from './RunAiPromptJobWithLlm.js';
 
 // Режимы, которые сервер исполняет сам. 'assistant' остаётся продуктовым воркерам: у них
-// свои системные промпты и обработка вложений.
-export const SERVER_AI_PROMPT_MODES: readonly AiPromptJobMode[] = ['improve', 'compose', 'compose-advanced'];
+// свои системные промпты и обработка вложений. 'merge' (слияние задач) — только сервер.
+export const SERVER_AI_PROMPT_MODES: readonly AiPromptJobMode[] = ['improve', 'compose', 'compose-advanced', 'merge'];
+
+// Режимы, которые диспетчер (Ralph) не видит и не забирает никогда — их исполняет только сервер.
+export const SERVER_ONLY_AI_PROMPT_MODES: readonly AiPromptJobMode[] = ['merge'];
 
 type Deps = {
   readonly aiPromptJobs: Pick<AiPromptJobRepository, 'listQueued' | 'claimById'>;
