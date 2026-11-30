@@ -7,3 +7,9 @@ export function mergeLabel(description: string | null): string {
   if (!line) return 'Без названия';
   return line.length > 120 ? `${line.slice(0, 119)}…` : line;
 }
+
+// Подпись перенесённого при слиянии комментария: «из задачи «…»». Нет пометки — null.
+export function mergedFromCaption(label: string | null | undefined): string | null {
+  const trimmed = label?.trim();
+  return trimmed ? `из задачи «${trimmed}»` : null;
+}
