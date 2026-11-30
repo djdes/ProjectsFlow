@@ -110,7 +110,7 @@ import { KanbanCard } from './KanbanCard';
 import { CardActionsSheet } from './CardActionsSheet';
 import { haptic } from '@/lib/haptics';
 import { plainTaskTitle } from '@/lib/taskTitleBody';
-import type { ViewCreateRequest } from './views/ProjectBoardViews';
+import type { ViewCreateRequest } from './views/board/boardShared';
 import {
   applyViewSort,
   matchesFilters,

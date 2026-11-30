@@ -28,7 +28,7 @@ import { useTasks } from '@/presentation/hooks/useTasks';
 import { ProjectIconView } from '@/presentation/components/project/projectIconView';
 import { type TaskDrawerState } from '../TaskDrawer';
 import { addDays, startOfDay, ymd } from '../assignedGrouping';
-import type { ViewCreateRequest } from './ProjectBoardViews';
+import type { ViewCreateRequest } from './board/boardShared';
 import {
   NewTaskRow,
   STATUS_DOT,

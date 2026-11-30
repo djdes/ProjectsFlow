@@ -38,7 +38,7 @@ import {
   ContextMenuTrigger,
 } from '@/components/ui/context-menu';
 import { toast } from '@/components/ui/sonner';
-import type { ViewCreateRequest } from './ProjectBoardViews';
+import type { ViewCreateRequest } from './board/boardShared';
 import { SelectedBar } from './SelectedBar';
 import {
   NewTaskRow,

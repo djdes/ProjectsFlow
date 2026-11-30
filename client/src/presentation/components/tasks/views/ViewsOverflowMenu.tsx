@@ -31,9 +31,9 @@ import { DropdownEntries, type MenuEntry } from './menuEntries';
 import {
   VIEWS_MORE_METRICS_CLASS,
   VIEW_TYPE_ICONS,
-  ViewIconGlyph,
   type ViewIconLike,
-} from './ProjectBoardViews';
+} from './board/boardShared';
+import { ViewIconGlyph } from './board/ViewIconGlyph';
 
 type Props = {
   views: BoardView[];
