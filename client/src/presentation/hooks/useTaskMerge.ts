@@ -66,6 +66,8 @@ export function useTaskMerge(
   const [states, setStates] = useState<ReadonlyMap<string, MergeCardState>>(new Map());
   const tracker = useRef(createMergeHoverTracker());
   const armedRef = useRef<string | null>(null);
+  // Пока тащат: раз в 100 мс пересчитываем удержание — onDragMove молчит, если указатель стоит.
+  const holdTimer = useRef<ReturnType<typeof setInterval> | null>(null);
   const statesRef = useRef(states);
   const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const onMergedRef = useRef(opts.onMerged);
@@ -77,7 +79,10 @@ export function useTaskMerge(
 
   useEffect(() => {
     const pendingTimers = timers.current;
-    return () => pendingTimers.forEach(clearTimeout);
+    return () => {
+      pendingTimers.forEach(clearTimeout);
+      if (holdTimer.current) clearInterval(holdTimer.current);
+    };
   }, []);
 
   const setState = useCallback((taskId: string, state: MergeCardState) => {
@@ -160,8 +165,19 @@ export function useTaskMerge(
           armedRef.current = next;
           setArmedId(next);
         }
+        holdTimer.current ??= setInterval(() => {
+          const held = tracker.current.tick(performance.now());
+          if (held !== armedRef.current) {
+            armedRef.current = held;
+            setArmedId(held);
+          }
+        }, 100);
       },
       finishDrag() {
+        if (holdTimer.current) {
+          clearInterval(holdTimer.current);
+          holdTimer.current = null;
+        }
         const armed = armedRef.current;
         armedRef.current = null;
         tracker.current.reset();

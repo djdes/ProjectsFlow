@@ -1,4 +1,5 @@
 import {
+  appendMissingChecklistItems,
   composeMergedDescription,
   mergeLabelOf,
   mergeScalarFields,
@@ -64,7 +65,10 @@ export class CommitTaskMerge {
       targetTaskId: target.id,
       sourceTaskId: source.id,
       actorUserId: input.userId,
-      description: composeMergedDescription(output),
+      description: appendMissingChecklistItems(composeMergedDescription(output), [
+        target.description ?? '',
+        source.description ?? '',
+      ]),
       deadline: scalars.deadline,
       priority: scalars.priority as TaskPriority | null,
       sourceLabel: mergeLabelOf(source.description ?? ''),

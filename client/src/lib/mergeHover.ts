@@ -11,6 +11,8 @@ const CENTER_TO = 0.75;
 export type MergeHoverTracker = {
   // Возвращает id «раскрытой» карточки или null.
   update(hit: CardHit | null, pointerY: number, now: number): string | null;
+  // Пересчитать по последнему положению: dnd-kit не шлёт onDragMove, пока указатель стоит.
+  tick(now: number): string | null;
   reset(): void;
 };
 
@@ -19,6 +21,9 @@ export function createMergeHoverTracker(opts: { holdMs?: number } = {}): MergeHo
   let candidate: string | null = null;
   let since = 0;
   return {
+    tick(now) {
+      return candidate !== null && now - since >= holdMs ? candidate : null;
+    },
     update(hit, pointerY, now) {
       const inCenter =
         hit !== null &&

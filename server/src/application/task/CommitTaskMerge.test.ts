@@ -107,3 +107,14 @@ test('success: apply gets composed description, merged scalars and source label;
   assert.equal(result.id, 'B');
   assert.equal(result.description, 'T\n\nD');
 });
+
+test('success: checklist items the dispatcher dropped are appended with their state', async () => {
+  const { uc, applied } = setup({
+    tasks: {
+      B: task('B', 'p1', { description: 'Задача B\n- [ ] Собрать ссылки' } as Partial<Task>),
+      A: task('A', 'p2', { description: 'Задача A\n- [x] Созвониться' } as Partial<Task>),
+    },
+  });
+  await uc.execute(input);
+  assert.equal(applied[0]!.description, 'T\n\nD\n\n- [ ] Собрать ссылки\n- [x] Созвониться');
+});

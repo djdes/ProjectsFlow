@@ -1,4 +1,5 @@
 import type { TaskStatus } from './Task.js';
+import { checklistItems } from './checklist.js';
 
 // Слияние задач-дублей (spec 2026-11-30-task-merge-design.md). Чистые функции без I/O:
 // конверт job'а диспетчера, разбор его ответа и правила слияния полей.
@@ -48,6 +49,22 @@ export function parseMergeOutput(text: string): MergeOutput | null {
 export function composeMergedDescription(out: MergeOutput): string {
   const body = out.description.trim();
   return body ? `${out.title.trim()}\n\n${body}` : out.title.trim();
+}
+
+// Чеклист — данные (прогресс задачи), а не текст: пункты исходных задач, которых нет в ответе
+// диспетчера, дописываем в конец с их отметкой. Сравнение — по тексту без учёта регистра.
+export function appendMissingChecklistItems(merged: string, sources: readonly string[]): string {
+  const present = new Set(checklistItems(merged).map((i) => i.text.toLowerCase()));
+  const missing: string[] = [];
+  for (const source of sources) {
+    for (const item of checklistItems(source)) {
+      const key = item.text.toLowerCase();
+      if (present.has(key)) continue;
+      present.add(key);
+      missing.push(`- [${item.checked ? 'x' : ' '}] ${item.text}`);
+    }
+  }
+  return missing.length ? `${merged.trimEnd()}\n\n${missing.join('\n')}` : merged;
 }
 
 type Scalars = { readonly deadline: string | null; readonly priority: number | null };

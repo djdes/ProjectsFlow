@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  appendMissingChecklistItems,
   buildMergeJobInput,
   composeMergedDescription,
   isWorkerBusy,
@@ -75,4 +76,15 @@ test('mergeLabelOf takes the first non-empty line, trimmed to 255 chars', () => 
   assert.equal(mergeLabelOf('\n  Первая строка  \nвторая'), 'Первая строка');
   assert.equal(mergeLabelOf('x'.repeat(300)).length, 255);
   assert.equal(mergeLabelOf('   '), 'Без названия');
+});
+
+test('appendMissingChecklistItems keeps checklist items the dispatcher dropped, with their state', () => {
+  const merged = 'T\n\nОписание\n- [ ] Собрать ссылки';
+  const target = '- [ ] Собрать ссылки\n- [x] Созвониться с Олегом';
+  const source = 'Текст\n* [X] Выгрузить отчёт\n```\n- [ ] не чекбокс в коде\n```';
+  assert.equal(
+    appendMissingChecklistItems(merged, [target, source]),
+    'T\n\nОписание\n- [ ] Собрать ссылки\n\n- [x] Созвониться с Олегом\n- [x] Выгрузить отчёт',
+  );
+  assert.equal(appendMissingChecklistItems('T', ['без чеклиста']), 'T');
 });

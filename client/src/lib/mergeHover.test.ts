@@ -55,3 +55,15 @@ test('ignores the active card itself', () => {
     g.document = prev;
   }
 });
+
+test('tick arms the target while the pointer is held still (no move events)', () => {
+  const t = createMergeHoverTracker();
+  assert.equal(t.update(card('B'), 150, 0), null);
+  assert.equal(t.tick(300), null);
+  assert.equal(t.tick(500), 'B');
+  // Ушёл из середины — tick больше не раскрывает.
+  t.update(card('B'), 110, 600);
+  assert.equal(t.tick(1500), null);
+  t.reset();
+  assert.equal(t.tick(3000), null);
+});

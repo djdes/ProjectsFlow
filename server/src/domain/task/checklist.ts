@@ -19,3 +19,21 @@ export function resetChecklist(description: string): string {
     })
     .join('\n');
 }
+
+const ITEM_RE = /^\s*(?:[-*+]|\d+[.)])\s+\[( |x|X)\]\s*(.*)$/u;
+
+/** Пункты чеклиста вне fenced-блоков: текст и отметка. */
+export function checklistItems(description: string): { readonly text: string; readonly checked: boolean }[] {
+  let inFence = false;
+  const items: { text: string; checked: boolean }[] = [];
+  for (const line of description.split('\n')) {
+    if (FENCE_RE.test(line)) {
+      inFence = !inFence;
+      continue;
+    }
+    if (inFence) continue;
+    const m = ITEM_RE.exec(line);
+    if (m && m[2]!.trim()) items.push({ text: m[2]!.trim(), checked: m[1] !== ' ' });
+  }
+  return items;
+}

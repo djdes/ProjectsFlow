@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import type { Database } from '../db/index.js';
 import { taskAttachments, taskComments, taskCommits, tasks } from '../db/schema.js';
 import type { ApplyTaskMergeInput, TaskMergeRepository } from '../../application/task/TaskMergeRepository.js';
@@ -30,6 +30,7 @@ export class DrizzleTaskMergeRepository implements TaskMergeRepository {
       const locked = await tx
         .select({
           id: tasks.id,
+          projectId: tasks.projectId,
           deletedAt: tasks.deletedAt,
           originGroupChatId: tasks.originGroupChatId,
           originGroupTitle: tasks.originGroupTitle,
@@ -62,7 +63,9 @@ export class DrizzleTaskMergeRepository implements TaskMergeRepository {
       // Комментарии — по task_id на момент коммита: попадут и написанные, пока ждали диспетчера.
       await tx
         .update(taskComments)
-        .set({ taskId: B, mergedFromTaskId: A, mergedFromLabel: input.sourceLabel })
+        // updated_at — ON UPDATE CURRENT_TIMESTAMP (db/009): оставляем как было, иначе каждый
+        // перенесённый комментарий показывался бы «изменён».
+        .set({ taskId: B, mergedFromTaskId: A, mergedFromLabel: input.sourceLabel, updatedAt: sql`updated_at` })
         .where(eq(taskComments.taskId, A));
       // Вложения и задачи, и комментариев A (у вложений комментария task_id тоже A).
       await tx.update(taskAttachments).set({ taskId: B }).where(eq(taskAttachments.taskId, A));
@@ -71,8 +74,14 @@ export class DrizzleTaskMergeRepository implements TaskMergeRepository {
         sql`DELETE a FROM task_commits a JOIN task_commits b ON b.task_id = ${B} AND b.sha = a.sha WHERE a.task_id = ${A}`,
       );
       await tx.update(taskCommits).set({ taskId: B }).where(eq(taskCommits.taskId, A));
-      // Подзадачи A становятся подзадачами B.
-      await tx.update(tasks).set({ parentTaskId: B }).where(and(eq(tasks.parentTaskId, A), isNull(tasks.deletedAt)));
+      // Подзадачи A становятся подзадачами B — кроме самой B (её могли бросить на родителя)
+      // и подзадач из другого проекта: родитель всегда в том же проекте (см. CreateTask),
+      // такие просто отвязываются.
+      await tx
+        .update(tasks)
+        .set({ parentTaskId: B })
+        .where(and(eq(tasks.parentTaskId, A), ne(tasks.id, B), eq(tasks.projectId, target.projectId), isNull(tasks.deletedAt)));
+      await tx.update(tasks).set({ parentTaskId: null }).where(and(eq(tasks.parentTaskId, A), isNull(tasks.deletedAt)));
       // Куда бот шлёт «готово» (db/167, PK task_id): берём от A, только если у B своего нет.
       await tx.execute(
         sql`UPDATE telegram_task_origins SET task_id = ${B} WHERE task_id = ${A} AND NOT EXISTS (SELECT 1 FROM (SELECT task_id FROM telegram_task_origins WHERE task_id = ${B}) AS t)`,

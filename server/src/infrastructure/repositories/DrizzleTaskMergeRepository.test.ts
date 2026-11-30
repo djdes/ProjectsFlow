@@ -64,7 +64,11 @@ test('moves comments created after prepare: comments are re-pointed by task_id, 
   await h.repo.apply(input);
   const move = h.ops.find((o) => o.op === 'update' && o.table === 'task_comments');
   assert.ok(move, 'task_comments update');
-  assert.deepEqual(move.set, { taskId: 'B', mergedFromTaskId: 'A', mergedFromLabel: 'Задача A' });
+  const { updatedAt, ...rest } = move.set!;
+  assert.deepEqual(rest, { taskId: 'B', mergedFromTaskId: 'A', mergedFromLabel: 'Задача A' });
+  // updated_at — ON UPDATE CURRENT_TIMESTAMP: без явного «оставить как было» каждый
+  // перенесённый комментарий показывался бы «изменён».
+  assert.ok(updatedAt, 'updatedAt kept explicitly');
   assert.match(move.where!, /task_id/);
   assert.deepEqual(move.params, ['A']);
 });
@@ -97,4 +101,17 @@ test('keeps the target group origin when it already has one', async () => {
   await h.repo.apply(input);
   const target = h.ops.find((o) => o.op === 'update' && o.table === 'tasks' && o.set?.['description'] === 'T\n\nD')!;
   assert.equal(target.set!['originGroupChatId'], undefined);
+});
+
+test('subtasks of the source are re-parented to the target without self-parenting or crossing projects', async () => {
+  const h = harness([live('B', { projectId: 'p1' }), live('A', { projectId: 'p2' })]);
+  await h.repo.apply(input);
+  const reparent = h.ops.find((o) => o.op === 'update' && o.table === 'tasks' && 'parentTaskId' in (o.set ?? {}) && o.set?.['parentTaskId'] === 'B');
+  assert.ok(reparent, 're-parent update');
+  // id <> B (target can be A's own subtask) and only same-project children get B as parent.
+  assert.match(reparent.where!, /`tasks`\.`id` <> \?/);
+  assert.match(reparent.where!, /`tasks`\.`project_id` = \?/);
+  assert.ok(reparent.params!.includes('p1'));
+  const detach = h.ops.find((o) => o.op === 'update' && o.table === 'tasks' && o.set?.['parentTaskId'] === null);
+  assert.ok(detach, 'children of A in other projects lose the parent instead of crossing projects');
 });
