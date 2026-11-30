@@ -55,6 +55,9 @@ export type TaskComment = {
   // ответ И цитата); quotedText — выделенный фрагмент (только цитата), иначе null.
   readonly replyToCommentId: string | null;
   readonly quotedText: string | null;
+  // Перенесён из задачи-дубля при слиянии: подпись «из задачи «…»». Нет — null/undefined.
+  readonly mergedFromTaskId?: string | null;
+  readonly mergedFromLabel?: string | null;
   // Вложения комментария (на list-эндпоинте). На create — пусто (грузятся отдельно).
   readonly attachments: TaskAttachment[];
   readonly acknowledgements?: readonly CommentAcknowledgement[];

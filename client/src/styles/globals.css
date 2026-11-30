@@ -1711,3 +1711,35 @@ html[data-pf-modality='pointer'] :focus-visible {
     to { opacity: 0; transform: translateY(0.6em); filter: blur(2px); }
   }
 }
+
+/* Слияние задач-дублей перетаскиванием (spec 2026-11-30-task-merge-design.md).
+   armed — цель «раскрылась» под удерживаемой карточкой (рамка primary, лёгкое увеличение);
+   merging — цель ждёт диспетчера (оверлей TaskMergeOverlay); absorb — источник «вливается»
+   в цель; failed — не получилось: красная рамка на 6 с или до клика. */
+.pf-merge-armed {
+  border-color: oklch(var(--primary)) !important;
+  box-shadow: 0 0 0 2px color-mix(in oklch, oklch(var(--primary)) 45%, transparent) !important;
+}
+.pf-merge-merging {
+  border-color: color-mix(in oklch, oklch(var(--primary)) 60%, transparent) !important;
+  pointer-events: none;
+}
+.pf-merge-failed {
+  border-color: oklch(var(--destructive)) !important;
+  box-shadow: 0 0 0 2px color-mix(in oklch, oklch(var(--destructive)) 40%, transparent) !important;
+}
+.pf-merge-absorb {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 220ms ease-out;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pf-merge-armed {
+    transform: scale(1.03);
+    transition: transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .pf-merge-absorb {
+    transform: scale(0.92) translateY(-6px);
+    transition: opacity 220ms ease-out, transform 220ms cubic-bezier(0.4, 0, 1, 1);
+  }
+}

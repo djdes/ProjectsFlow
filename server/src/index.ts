@@ -358,6 +358,10 @@ import { DrizzleEmailActionTokenRepository } from './infrastructure/repositories
 import { CreateEmailActionToken } from './application/email-action/CreateEmailActionToken.js';
 import { EmailActionService } from './application/email-action/EmailActionService.js';
 import { DeleteTask } from './application/task/DeleteTask.js';
+import { PrepareTaskMerge } from './application/task/PrepareTaskMerge.js';
+import { CommitTaskMerge } from './application/task/CommitTaskMerge.js';
+import { taskMergeAccess } from './application/task/taskMergeAccess.js';
+import { DrizzleTaskMergeRepository } from './infrastructure/repositories/DrizzleTaskMergeRepository.js';
 import { ListTrashedTasks } from './application/task/ListTrashedTasks.js';
 import { RestoreDeletedTask } from './application/task/RestoreDeletedTask.js';
 import { PurgeDeletedTask } from './application/task/PurgeDeletedTask.js';
@@ -1911,6 +1915,7 @@ setInterval(
 // Task-scoped firehose live-событий (только для открытых SSE-вкладок; НЕ per-user bus).
 const liveEventHub = new LiveEventHub();
 const liveRepo = new DrizzleLiveRepository(db);
+const taskMergeAccessCheck = taskMergeAccess({ projects: projectRepo, members: projectMemberRepo, tasks: taskRepo });
 // Единая лента логов дашборда (срез 2): сливает административный аудит (MariaDB, db/136),
 // рантайм-аудит приложения (per-project SQLite) и события воркера (live-сессии) в одну
 // ленту с чисткой detail от секретов. publish-источник пока не подключён — категория пустая.
@@ -3325,6 +3330,22 @@ const { app, devProxyUpgrade } = createApp({
     }),
   },
   tasks: {
+    prepareTaskMerge: new PrepareTaskMerge({
+      access: taskMergeAccessCheck,
+      comments: taskCommentRepo,
+      authorNames: async (ids) => new Map((await userRepo.getManyByIds(ids)).map((u) => [u.id, u.displayName])),
+      live: liveRepo,
+      enqueue: enqueueAiPromptJob,
+      serverHandlesMode: serverHandlesAiPromptMode,
+    }),
+    commitTaskMerge: new CommitTaskMerge({
+      access: taskMergeAccessCheck,
+      jobs: aiPromptJobRepo,
+      live: liveRepo,
+      merges: new DrizzleTaskMergeRepository(db, taskRepo, taskVersionRecorder),
+      tasks: taskRepo,
+      newId: idGenerator,
+    }),
     getTask: new GetTask({ projects: projectRepo, members: projectMemberRepo, tasks: taskRepo }),
     listTasks: new ListTasks({
       projects: projectRepo,

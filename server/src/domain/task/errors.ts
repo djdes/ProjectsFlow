@@ -161,3 +161,58 @@ export class TaskTemplateNotFoundError extends Error {
     this.name = 'TaskTemplateNotFoundError';
   }
 }
+
+// Слияние задач-дублей (spec 2026-11-30-task-merge-design.md). Общая база: errorHandler
+// отвечает status + { error: code, message } — message показывается в toast как есть.
+export class TaskMergeError extends Error {
+  constructor(
+    public readonly status: number,
+    public readonly code: string,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'TaskMergeError';
+  }
+}
+
+export class TaskMergeSameTaskError extends TaskMergeError {
+  constructor() {
+    super(400, 'merge_same_task', 'Нельзя объединить задачу саму с собой');
+    this.name = 'TaskMergeSameTaskError';
+  }
+}
+
+export class TaskMergeWorkerBusyError extends TaskMergeError {
+  constructor() {
+    super(409, 'task_busy_worker', 'Задача сейчас в работе у воркера');
+    this.name = 'TaskMergeWorkerBusyError';
+  }
+}
+
+export class TaskMergeDispatcherUnavailableError extends TaskMergeError {
+  constructor() {
+    super(503, 'merge_dispatcher_unavailable', 'Диспетчер не настроен');
+    this.name = 'TaskMergeDispatcherUnavailableError';
+  }
+}
+
+export class TaskMergeJobMismatchError extends TaskMergeError {
+  constructor() {
+    super(409, 'merge_job_mismatch', 'Результат диспетчера относится к другим задачам');
+    this.name = 'TaskMergeJobMismatchError';
+  }
+}
+
+export class TaskMergeNotReadyError extends TaskMergeError {
+  constructor() {
+    super(409, 'merge_not_ready', 'Диспетчер ещё не закончил');
+    this.name = 'TaskMergeNotReadyError';
+  }
+}
+
+export class TaskMergeBadOutputError extends TaskMergeError {
+  constructor(reason: string) {
+    super(422, 'merge_bad_output', `Диспетчер не справился: ${reason}`);
+    this.name = 'TaskMergeBadOutputError';
+  }
+}

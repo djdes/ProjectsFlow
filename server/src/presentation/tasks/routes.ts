@@ -1,3 +1,5 @@
+import type { PrepareTaskMerge } from '../../application/task/PrepareTaskMerge.js';
+import type { CommitTaskMerge } from '../../application/task/CommitTaskMerge.js';
 import { agentActivity, AgentActivityTracker } from '../../application/agent/AgentActivityTracker.js';
 import { onlyFromGroups } from './groupOriginFilter.js';
 import { Router, type NextFunction, type Request, type Response } from 'express';
@@ -55,12 +57,17 @@ import {
   exportDigestSchema,
   linkCommitSchema,
   moveTaskSchema,
+  prepareTaskMergeSchema,
+  commitTaskMergeSchema,
   rejectApprovalSchema,
   updateTaskCommentSchema,
   updateTaskSchema,
 } from './schemas.js';
 
 type Deps = {
+  // Слияние задач-дублей (spec 2026-11-30-task-merge-design.md).
+  readonly prepareTaskMerge: Pick<PrepareTaskMerge, 'execute'>;
+  readonly commitTaskMerge: Pick<CommitTaskMerge, 'execute'>;
   readonly listTasks: ListTasks;
   readonly getTask: GetTask;
   readonly createTask: CreateTask;
@@ -481,6 +488,44 @@ export function tasksRouter(deps: Deps): Router {
         deps.notifyStatusChanged(projectId, taskId, before.status, task.status, req.user!.id);
 
       }
+      res.json({ task: toDto(task) });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  // Слияние задач-дублей, шаг 1: права, занятость воркером, job серверному ИИ.
+  router.post('/:taskId/merge/prepare', async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const body = prepareTaskMergeSchema.parse(req.body);
+      const result = await deps.prepareTaskMerge.execute({
+        userId: req.user!.id,
+        targetProjectId: req.params['projectId'] as string,
+        targetTaskId: req.params['taskId'] as string,
+        sourceProjectId: body.sourceProjectId,
+        sourceTaskId: body.sourceTaskId,
+      });
+      res.json(result);
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  // Шаг 2: результат диспетчера готов — атомарно переносим всё из источника в цель.
+  router.post('/:taskId/merge/commit', async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const projectId = req.params['projectId'] as string;
+      const body = commitTaskMergeSchema.parse(req.body);
+      const task = await deps.commitTaskMerge.execute({
+        userId: req.user!.id,
+        targetProjectId: projectId,
+        targetTaskId: req.params['taskId'] as string,
+        sourceProjectId: body.sourceProjectId,
+        sourceTaskId: body.sourceTaskId,
+        jobId: body.jobId,
+      });
+      deps.notifyTaskChanged(projectId, [task.assignee.userId]);
+      if (body.sourceProjectId !== projectId) deps.notifyTaskChanged(body.sourceProjectId);
       res.json({ task: toDto(task) });
     } catch (e) {
       next(e);

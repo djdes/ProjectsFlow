@@ -32,6 +32,10 @@ export type TaskComment = {
   // иначе NULL.
   readonly replyToCommentId: string | null;
   readonly quotedText: string | null;
+  // Перенесён из задачи-дубля при слиянии (db/195): id и подпись «из задачи «…»».
+  // Опционально: фейки и старые места создания комментариев его не заполняют.
+  readonly mergedFromTaskId?: string | null;
+  readonly mergedFromLabel?: string | null;
   readonly createdAt: Date;
   readonly updatedAt: Date;
 };

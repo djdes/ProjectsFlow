@@ -1,3 +1,4 @@
+import { mergedFromCaption } from '@/domain/task/mergeLabel';
 import * as React from 'react';
 import {
   lazy,
@@ -3258,6 +3259,11 @@ function CommentItem({
             {formatCommentTime(comment.createdAt)}
             {isEdited && <span className="ms-1 opacity-70">· изменён</span>}
           </span>
+          {mergedFromCaption(comment.mergedFromLabel) && (
+            <span className="max-w-full truncate text-2xs text-muted-foreground" title={mergedFromCaption(comment.mergedFromLabel) ?? undefined}>
+              {mergedFromCaption(comment.mergedFromLabel)}
+            </span>
+          )}
           </div>
           {/* Действия — ровный ряд size-6 кнопок (карандаш + три точки). Удаление
               переехало в меню три-точки. Native title — подпись при наведении.

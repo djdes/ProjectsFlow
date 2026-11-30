@@ -29,6 +29,8 @@ function toComment(row: TaskCommentRow): TaskComment {
     // Ответ/цитата (db/080).
     replyToCommentId: row.replyToCommentId ?? null,
     quotedText: row.quotedText ?? null,
+    mergedFromTaskId: row.mergedFromTaskId ?? null,
+    mergedFromLabel: row.mergedFromLabel ?? null,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };

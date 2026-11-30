@@ -1,3 +1,4 @@
+import { SERVER_ONLY_AI_PROMPT_MODES } from './aiPromptServerQueue.js';
 import type { AiPromptJobMode } from '../../domain/ai-prompt/AiPromptJob.js';
 import type {
   AiPromptJobRepository,
@@ -18,7 +19,8 @@ export class ListPendingAiPromptJobs {
 
   async execute(input: { userId: string; limit?: number }): Promise<PendingAiPromptJob[]> {
     const limit = Math.min(Math.max(input.limit ?? DEFAULT_LIMIT, 1), MAX_LIMIT);
-    const excludeModes = this.deps.serverHandledModes ? await this.deps.serverHandledModes() : [];
+    const serverModes = this.deps.serverHandledModes ? await this.deps.serverHandledModes() : [];
+    const excludeModes = [...new Set([...serverModes, ...SERVER_ONLY_AI_PROMPT_MODES])];
     return this.deps.aiPromptJobs.listPendingForDispatcher(input.userId, limit, { excludeModes });
   }
 }

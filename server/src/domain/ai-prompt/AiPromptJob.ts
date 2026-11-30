@@ -22,7 +22,9 @@ export const AI_PROMPT_JOB_STATUSES: readonly AiPromptJobStatus[] = [
 // 'text' — универсальный текстовый шлюз Codex (POST /api/ai/text-jobs, db/180): inputText —
 //   JSON-конверт { v: 1, instructions, input }, KB не собирается, исполняет ai-job-worker
 //   Ralph (локальный codex exec по подписке), результат — готовый текст в improvedText.
-export type AiPromptJobMode = 'improve' | 'compose' | 'compose-advanced' | 'assistant' | 'text';
+// 'merge' — слияние задач-дублей (db/195): inputText — JSON {v, kind:'task-merge', target, source}
+//   (см. domain/task/merge.ts), результат — JSON {title, description}. Исполняет ТОЛЬКО сервер.
+export type AiPromptJobMode = 'improve' | 'compose' | 'compose-advanced' | 'assistant' | 'text' | 'merge';
 
 export const AI_PROMPT_JOB_MODES: readonly AiPromptJobMode[] = [
   'improve',
@@ -30,6 +32,7 @@ export const AI_PROMPT_JOB_MODES: readonly AiPromptJobMode[] = [
   'compose-advanced',
   'assistant',
   'text',
+  'merge',
 ];
 
 export type AiPromptJob = {

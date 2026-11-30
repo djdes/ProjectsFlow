@@ -22,6 +22,7 @@ import {
   useSensors,
   type CollisionDetection,
   type DragEndEvent,
+  type DragMoveEvent,
   type DragStartEvent,
   type Modifier,
 } from '@dnd-kit/core';
@@ -77,6 +78,9 @@ import { toast } from '@/components/ui/sonner';
 import { cn } from '@/lib/utils';
 import { DIALOG_CLOSE_MS, playTaskExit } from '@/lib/taskExitFx';
 import { dropPoint, landFromDrop, rememberDrop } from '@/lib/dropLanding';
+import { TaskMergeLayer, mergeCardClass, useTaskMergeCard } from './merge/TaskMergeContext';
+import { TaskMergeOverlay } from './merge/TaskMergeOverlay';
+import { toMergeInfo, useTaskMerge } from '@/presentation/hooks/useTaskMerge';
 import { swapIn } from '@/lib/liquidIndicator';
 import { useLiquidIndicator } from '@/presentation/components/motion/useLiquidIndicator';
 import { RollingNumber } from '@/presentation/components/motion/RollingNumber';
@@ -621,6 +625,12 @@ export function AssignedToMeBlock({
 
   // latest (default) — after a change, an event or a gesture: wait for the current lists.
   // Otherwise (a newer answer was announced) take what is known.
+  const refreshRef = useRef<() => Promise<void>>(async () => {});
+  const merge = useTaskMerge({
+    onMerged: async () => {
+      await refreshRef.current();
+    },
+  });
   const refresh = useCallback(async (propagateError = false, latest = true): Promise<void> => {
     // Never let a background SWR re-read (useReadRefreshed) cancel or downgrade an in-flight
     // latest=true network refresh started after a mutation or realtime event.
@@ -665,6 +675,9 @@ export function AssignedToMeBlock({
       lastRefreshAtRef.current = Date.now();
     }
   }, [taskAssigneeRepository, applyOverview]);
+  useEffect(() => {
+    refreshRef.current = () => refresh();
+  }, [refresh]);
   usePageRefresh(() => refresh(true));
 
   // Открыли доску сотрудника (клик по кубику) — подтягиваем его задачи сразу, не дожидаясь
@@ -1675,13 +1688,30 @@ export function AssignedToMeBlock({
   };
 
   const handleDragStart = (e: DragStartEvent): void => {
+    merge.finishDrag();
     setDragActive(true);
     const it = e.active.data.current?.item as InboxBlockTask | undefined;
     if (it) setActiveDrag(it);
   };
+  // Слияние задач-дублей: какую карточку держат над серединой другой (≥500 мс).
+  const handleDragMove = (e: DragMoveEvent): void => {
+    const moving = e.active.data.current?.item as InboxBlockTask | undefined;
+    const point = dropPoint(e.activatorEvent, e.delta);
+    if (moving && point) merge.trackDrag(moving.id, point.x, point.y);
+  };
   const handleDragEnd = (e: DragEndEvent): void => {
     setActiveDrag(null);
     setDragActive(false);
+    // Бросок на «раскрытую» карточку — слияние (окно подтверждения), а не дроп в колонку.
+    const mergeTargetId = merge.finishDrag();
+    const dragged = e.active.data.current?.item as InboxBlockTask | undefined;
+    if (mergeTargetId && dragged && mergeTargetId !== dragged.id) {
+      const target = byMeDisplayTasks.find((t) => t.id === mergeTargetId);
+      if (target) {
+        merge.request(toMergeInfo(dragged, dragged.projectName), toMergeInfo(target, target.projectName));
+        return;
+      }
+    }
     const over = e.over;
     const data = over?.data.current as
       | {
@@ -1744,6 +1774,7 @@ export function AssignedToMeBlock({
   const handleDragCancel = (): void => {
     setActiveDrag(null);
     setDragActive(false);
+    merge.finishDrag();
   };
 
   // Высота строки людей (их число и перенос имён) — для скелетона следующей загрузки.
@@ -2960,10 +2991,11 @@ export function AssignedToMeBlock({
         sensors={sensors}
         collisionDetection={dndCollision}
         onDragStart={handleDragStart}
+        onDragMove={handleDragMove}
         onDragEnd={handleDragEnd}
         onDragCancel={handleDragCancel}
       >
-        {body}
+        <TaskMergeLayer controller={merge}>{body}</TaskMergeLayer>
         <DragOverlay dropAnimation={null} modifiers={[snapToCursor]}>
           {activeDrag ? <AssignedDragPill item={activeDrag} /> : null}
         </DragOverlay>
@@ -4188,22 +4220,33 @@ function DraggableTask({
   ghost?: boolean;
   children: React.ReactNode;
 }): React.ReactElement {
+  // Слияние задач-дублей (TaskMergeLayer): призраки и недоступные карточки не участвуют.
+  const merge = useTaskMergeCard(item.id);
+  const mergeOn = merge.enabled && !ghost && !disabled && !selecting;
+  const mergeState = mergeOn ? merge.state : null;
+  const mergeBusy = mergeState?.kind === 'merging' || mergeState?.kind === 'absorbing';
   const { setNodeRef, listeners, attributes, isDragging } = useDraggable({
     id: draggableTaskId(item.id, ghost),
     data: { type: 'task', item },
-    disabled: disabled || selecting,
+    disabled: disabled || selecting || mergeBusy,
   });
   return (
     <div
       ref={setNodeRef}
+      data-merge-task-id={mergeOn ? item.id : undefined}
       {...(selecting ? {} : listeners)}
       {...(selecting ? {} : attributes)}
+      onClickCapture={mergeState?.kind === 'failed' ? merge.clearFailed : undefined}
       className={cn(
+        'relative rounded-lg',
         !disabled && !selecting && 'cursor-grab active:cursor-grabbing',
         isDragging && 'opacity-30',
+        mergeOn && mergeCardClass(merge),
+        mergeState?.kind === 'gone' && 'hidden',
       )}
     >
       {children}
+      {mergeState?.kind === 'merging' && <TaskMergeOverlay stage={mergeState.stage} />}
     </div>
   );
 }

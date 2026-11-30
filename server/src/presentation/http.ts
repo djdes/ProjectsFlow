@@ -1,3 +1,5 @@
+import type { PrepareTaskMerge } from '../application/task/PrepareTaskMerge.js';
+import type { CommitTaskMerge } from '../application/task/CommitTaskMerge.js';
 import type { GetPlatformStats } from '../application/admin/GetPlatformStats.js';
 import { existsSync, statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -704,6 +706,8 @@ type AppDeps = {
     readonly bulkCreateCredential: BulkCreateCredential;
   };
   readonly tasks: {
+    readonly prepareTaskMerge: PrepareTaskMerge;
+    readonly commitTaskMerge: CommitTaskMerge;
     readonly listTasks: ListTasks;
     readonly getTask: GetTask;
     readonly createTask: CreateTask;
