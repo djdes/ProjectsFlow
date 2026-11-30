@@ -1738,6 +1738,84 @@ export const scenarios = [
   },
 
   {
+    id: 'task-merge',
+    title: 'Слияние задач: удержание карточки над другой в том же столбце',
+    matrix: [['desktop', 'light']],
+    async run(t) {
+      const { page } = t;
+      // 30.11.2026: внутри одного столбца слияние не включалось, а после первого слияния
+      // выбиралась верхняя карточка — точка «старт + delta» dnd-kit уезжала при автопрокрутке.
+      await t.goto(`/projects/${BOARD_PROJECT_ID}`, {
+        ready: () => page.locator('[data-merge-task-id="t-prices"]'),
+        readyName: 'карточки доски готовы к слиянию',
+      });
+      const holdOver = async (fromId, toId) => {
+        const from = await page.locator(`[data-merge-task-id="${fromId}"]`).boundingBox();
+        const sx = from.x + from.width / 2;
+        const sy = from.y + from.height / 2;
+        await page.mouse.move(sx, sy);
+        await page.mouse.down();
+        await page.mouse.move(sx + 10, sy + 10);
+        await page.waitForTimeout(50);
+        // Контейнер доски прокручивается во время перетаскивания (как автопрокрутка столбца
+        // у края): delta dnd-kit сдвигается на прокрутку, а курсор — нет.
+        await page.evaluate((id) => {
+          let el = document.querySelector(`[data-merge-task-id="${id}"]`);
+          while (el && !(el.scrollWidth > el.clientWidth && /(auto|scroll)/.test(getComputedStyle(el).overflowX))) el = el.parentElement;
+          if (el) el.scrollLeft += 80;
+        }, fromId);
+        await page.waitForTimeout(100);
+        const to = await page.locator(`[data-merge-task-id="${toId}"]`).boundingBox();
+        // У правого края цели: сдвиг на прокрутку (80px) вывел бы точку за карточку.
+        const tx = to.x + to.width - 24;
+        const ty = to.y + to.height / 2;
+        for (let i = 1; i <= 12; i += 1) {
+          await page.mouse.move(sx + 10 + ((tx - sx - 10) * i) / 12, sy + 10 + ((ty - sy - 10) * i) / 12);
+          await page.waitForTimeout(16);
+        }
+        // Держим неподвижно: событий движения нет, цель обязана раскрыться по таймеру.
+        await page.waitForTimeout(800);
+      };
+      await t.check('удержание над карточкой того же столбца раскрывает именно её', async () => {
+        await holdOver('t-home', 't-prices');
+        const armedEl = page.locator('.pf-merge-armed[data-merge-task-id]');
+        const armed = (await armedEl.count()) ? await armedEl.getAttribute('data-merge-task-id') : null;
+        if (armed !== 't-prices') throw new Error(`раскрылась «${armed}» вместо t-prices`);
+        await page.mouse.up();
+      });
+      await t.check('бросок открывает окно, «Объединить» отправляет prepare и commit', async () => {
+        const dialog = page.getByRole('dialog');
+        await t.visible(dialog.getByText('Объединить задачи?'), 'окно подтверждения');
+        await dialog.getByRole('button', { name: 'Объединить' }).click();
+        await t.waitForMutation(
+          (m) => m.method === 'POST' && m.path === '/projects/p-site/tasks/t-prices/merge/prepare' && m.body?.sourceTaskId === 't-home',
+          'нет POST prepare для пары t-home → t-prices',
+        );
+        await t.waitForMutation(
+          (m) => m.method === 'POST' && m.path === '/projects/p-site/tasks/t-prices/merge/commit' && m.body?.jobId === 'job-merge-t-prices',
+          'нет POST commit',
+        );
+      });
+      await t.check('быстрый пролёт над карточкой — обычная перестановка, без окна', async () => {
+        const from = await page.locator('[data-merge-task-id="t-form"]').boundingBox();
+        const to = await page.locator('[data-merge-task-id="t-prices"]').boundingBox();
+        await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+        await page.mouse.down();
+        for (let i = 1; i <= 6; i += 1) {
+          await page.mouse.move(
+            from.x + from.width / 2 + ((to.x - from.x) * i) / 6,
+            from.y + from.height / 2 + ((to.y + to.height / 2 - from.y - from.height / 2) * i) / 6,
+          );
+          await page.waitForTimeout(16);
+        }
+        await page.mouse.up();
+        await page.waitForTimeout(300);
+        if (await page.getByRole('dialog').getByText('Объединить задачи?').count()) throw new Error('окно слияния открылось после быстрого пролёта');
+      });
+    },
+  },
+
+  {
     id: 'sidebar-project-reorder',
     title: 'Сайдбар: перетаскивание проекта не перезагружает приложение',
     matrix: [['desktop', 'light']],

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useContainer } from '@/infrastructure/di/container';
 import { toast } from '@/components/ui/sonner';
 import { actionErrorMessage } from '@/lib/actionFeedback';
-import { createMergeHoverTracker, findCardUnderPointer } from '@/lib/mergeHover';
+import { createMergeHoverTracker, findCardUnderPointer, trackPointer } from '@/lib/mergeHover';
 import type { MergeStage } from '@/application/task/MergeTasks';
 import type { Task, TaskStatus } from '@/domain/task/Task';
 
@@ -68,6 +68,9 @@ export function useTaskMerge(
   const armedRef = useRef<string | null>(null);
   // Пока тащат: раз в 100 мс пересчитываем удержание — onDragMove молчит, если указатель стоит.
   const holdTimer = useRef<ReturnType<typeof setInterval> | null>(null);
+  // Настоящее положение указателя (trackPointer): «старт + delta» dnd-kit уезжает при автопрокрутке.
+  const pointer = useRef<{ x: number; y: number } | null>(null);
+  const stopPointer = useRef<(() => void) | null>(null);
   const statesRef = useRef(states);
   const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const onMergedRef = useRef(opts.onMerged);
@@ -82,6 +85,7 @@ export function useTaskMerge(
     return () => {
       pendingTimers.forEach(clearTimeout);
       if (holdTimer.current) clearInterval(holdTimer.current);
+      stopPointer.current?.();
     };
   }, []);
 
@@ -157,27 +161,39 @@ export function useTaskMerge(
       pending,
       stateOf: (taskId) => states.get(taskId) ?? null,
       trackDrag(activeTaskId, x, y) {
-        const hit = findCardUnderPointer(x, y, activeTaskId);
-        // Карточку, которая уже сливается, не раскрываем.
-        const blocked = hit ? statesRef.current.has(hit.taskId) : false;
-        const next = tracker.current.update(blocked ? null : hit, y, performance.now());
-        if (next !== armedRef.current) {
-          armedRef.current = next;
-          setArmedId(next);
+        // Первое движение: начинаем слушать настоящий указатель; до первого события — то,
+        // что прислал dnd-kit (в начале перетаскивания прокрутки ещё не было).
+        if (!stopPointer.current) {
+          pointer.current = { x, y };
+          stopPointer.current = trackPointer(window, (px, py) => {
+            pointer.current = { x: px, y: py };
+          });
         }
-        holdTimer.current ??= setInterval(() => {
-          const held = tracker.current.tick(performance.now());
-          if (held !== armedRef.current) {
-            armedRef.current = held;
-            setArmedId(held);
+        const evaluate = (): void => {
+          const p = pointer.current;
+          if (!p) return;
+          const hit = findCardUnderPointer(p.x, p.y, activeTaskId);
+          // Карточку, которая уже сливается, не раскрываем.
+          const blocked = hit ? statesRef.current.has(hit.taskId) : false;
+          const next = tracker.current.update(blocked ? null : hit, p.y, performance.now());
+          if (next !== armedRef.current) {
+            armedRef.current = next;
+            setArmedId(next);
           }
-        }, 100);
+        };
+        evaluate();
+        // Указатель стоит, а колонка автопрокручивается или просто тикает удержание —
+        // onDragMove молчит, поэтому перепроверяем по таймеру.
+        holdTimer.current ??= setInterval(evaluate, 100);
       },
       finishDrag() {
         if (holdTimer.current) {
           clearInterval(holdTimer.current);
           holdTimer.current = null;
         }
+        stopPointer.current?.();
+        stopPointer.current = null;
+        pointer.current = null;
         const armed = armedRef.current;
         armedRef.current = null;
         tracker.current.reset();

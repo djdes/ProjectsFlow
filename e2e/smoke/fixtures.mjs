@@ -323,6 +323,9 @@ function getRoutes(state, workspaceId = WORKSPACE_ID) {
 
   const projectById = (id) => state.projects.find((p) => p.id === id);
   const routes = [
+    // Слияние задач: job диспетчера готов сразу (сценарий task-merge).
+    [/^\/ai\/prompt-jobs\/([^/]+)$/, (m) =>
+      json({ jobId: m[1], status: 'succeeded', mode: 'merge', improvedText: '{"title":"Объединённая","description":"Все факты"}', error: null, createdAt: new Date().toISOString(), finishedAt: new Date().toISOString() })],
     [/^\/auth\/me$/, () => json({ user: state.user })],
     [/^\/auth\/me\/usage$/, () => json(usageDto())],
     [/^\/workspaces$/, () => json({ workspaces: (state.workspaces ?? [workspaceDto()]).map((w) => ({ ...w, isCurrent: w.id === (state.activeWorkspaceId ?? WORKSPACE_ID) })) })],
@@ -910,6 +913,12 @@ function mutate(state, method, path, body) {
       Object.assign(task, patch, { updatedAt: new Date().toISOString() });
       return json({ task });
     };
+    // Слияние задач-дублей: prepare → job, commit → источник уходит, цель с новым текстом.
+    if (method === 'POST' && rest === '/merge/prepare') return json({ jobId: `job-merge-${taskId}` });
+    if (method === 'POST' && rest === '/merge/commit') {
+      state.tasks = state.tasks.filter((t) => t.id !== body?.sourceTaskId);
+      return touch({ description: 'Объединённая\n\nВсе факты' });
+    }
     if (method === 'POST' && rest === '/move') {
       const target = body?.restore ? task.statusBeforeDone ?? 'backlog' : body?.targetStatus;
       if (!target) return json({ error: 'validation_error' }, 400);

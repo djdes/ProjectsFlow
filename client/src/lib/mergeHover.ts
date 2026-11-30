@@ -60,3 +60,27 @@ export function findCardUnderPointer(x: number, y: number, activeTaskId: string)
   }
   return null;
 }
+
+// Настоящие координаты указателя на время перетаскивания. delta из dnd-kit сдвинута на
+// прокрутку контейнеров (scrollAdjustedTranslate): пока колонка автопрокручивается,
+// «старт + delta» уезжает от курсора и попадает в соседнюю карточку.
+export function trackPointer(
+  target: Pick<EventTarget, 'addEventListener' | 'removeEventListener'>,
+  onMove: (x: number, y: number) => void,
+): () => void {
+  const onPointer = (e: Event): void => {
+    const p = e as unknown as { clientX?: number; clientY?: number };
+    if (typeof p.clientX === 'number' && typeof p.clientY === 'number') onMove(p.clientX, p.clientY);
+  };
+  const onTouch = (e: Event): void => {
+    const t = (e as unknown as { touches?: ArrayLike<{ clientX: number; clientY: number }> }).touches?.[0];
+    if (t) onMove(t.clientX, t.clientY);
+  };
+  const opts = { capture: true, passive: true } as const;
+  target.addEventListener('pointermove', onPointer, opts);
+  target.addEventListener('touchmove', onTouch, opts);
+  return () => {
+    target.removeEventListener('pointermove', onPointer, opts);
+    target.removeEventListener('touchmove', onTouch, opts);
+  };
+}

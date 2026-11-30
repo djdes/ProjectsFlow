@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createMergeHoverTracker, findCardUnderPointer } from './mergeHover';
+import { createMergeHoverTracker, findCardUnderPointer, trackPointer } from './mergeHover';
 
 const card = (taskId: string) => ({ taskId, rect: { top: 100, height: 100 } });
 
@@ -66,4 +66,15 @@ test('tick arms the target while the pointer is held still (no move events)', ()
   assert.equal(t.tick(1500), null);
   t.reset();
   assert.equal(t.tick(3000), null);
+});
+
+test('trackPointer follows real pointer/touch coordinates until stopped', () => {
+  const target = new EventTarget();
+  const seen: [number, number][] = [];
+  const stop = trackPointer(target, (x, y) => seen.push([x, y]));
+  target.dispatchEvent(Object.assign(new Event('pointermove'), { clientX: 10, clientY: 20 }));
+  target.dispatchEvent(Object.assign(new Event('touchmove'), { touches: [{ clientX: 30, clientY: 40 }] }));
+  stop();
+  target.dispatchEvent(Object.assign(new Event('pointermove'), { clientX: 99, clientY: 99 }));
+  assert.deepEqual(seen, [[10, 20], [30, 40]]);
 });
