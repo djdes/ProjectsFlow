@@ -2,7 +2,8 @@ name: Deploy to projectsflow.ru
 
 # Прод обновляется только из main, а в main изменения попадают только через PR
 # (см. CLAUDE.md → «Деплой»). PR проверяет checks.yml; после merge те же проверки
-# прогоняются ещё раз и только при зелёном результате начинается выкладка.
+# прогоняются ещё раз (параллельно со сборкой релиза), и только при зелёном результате
+# релиз уходит на сервер.
 on:
   push:
     branches: [main]
@@ -16,8 +17,8 @@ jobs:
   checks:
     uses: ./.github/workflows/checks.yml
 
-  deploy:
-    needs: checks
+  # Сборка релиза идёт параллельно с проверками; на сервер он уходит только после зелёных checks.
+  package:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -25,14 +26,7 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: 'npm'
-
-      - name: Install dependencies
-        run: npm ci
+      - uses: ./.github/actions/setup
 
       - name: Build client
         run: npm run build:client
@@ -51,23 +45,32 @@ jobs:
       - name: Build server
         run: npm run build:server
 
-      - name: Install sshpass
-        run: sudo apt-get update -qq && sudo apt-get install -y sshpass
-
       - name: Pack release tarball
         run: |
           mkdir -p .deploy
-          tar \
-            --exclude=node_modules \
-            --exclude=.deploy \
-            --exclude=.git \
-            --exclude=.github \
-            --exclude=.env \
-            -czf ".deploy/$RELEASE_NAME" \
-            server/dist client/dist landing/dist db scripts \
-            docs/app-backend-contract.md \
-            package.json package-lock.json server/package.json \
-            ecosystem.config.cjs
+          tar             --exclude=node_modules             --exclude=.deploy             --exclude=.git             --exclude=.github             --exclude=.env             -czf ".deploy/$RELEASE_NAME"             server/dist client/dist landing/dist db scripts             docs/app-backend-contract.md             package.json package-lock.json server/package.json             ecosystem.config.cjs
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: .deploy/${{ env.RELEASE_NAME }}
+          retention-days: 3
+
+  deploy:
+    needs: [checks, package]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      RELEASE_NAME: release-${{ github.run_id }}-${{ github.run_attempt }}.tar.gz
+
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+          path: .deploy
+
+      - name: Install sshpass
+        run: sudo apt-get update -qq && sudo apt-get install -y sshpass
 
       - name: Upload tarball to server
         env:
