@@ -27,6 +27,8 @@ import { TaskGroupOriginBadge } from './TaskGroupOriginBadge';
 import { checklistProgress } from '@/lib/checklist';
 import { STATUS_LABEL, canSendToWorker, canTakeToManual, quickPromoteNext } from './statusLabels';
 import { TaskActionButton, TaskActionIcon, taskActionClass } from './TaskActionButton';
+import { mergeCardClass, useTaskMergeCard } from './merge/TaskMergeContext';
+import { TaskMergeOverlay } from './merge/TaskMergeOverlay';
 import { isBoardColumnOnScreen } from '@/lib/taskExitFx';
 import { WorkerHandoffMenu } from './WorkerHandoffMenu';
 import { useWorkspaces } from '@/presentation/hooks/useWorkspaces';
@@ -184,10 +186,15 @@ function KanbanCardImpl({
   // Мне здесь адресовали комментарий, а я не ответил — бейдж «Ответить» первым в мете.
   const { questionFor } = useAwaitingReply();
   const question = preview ? null : questionFor(task.id);
+  // Слияние задач-дублей: цель «раскрыта» / ждёт диспетчера / не получилось (TaskMergeLayer).
+  const merge = useTaskMergeCard(task.id);
+  const mergeOn = merge.enabled && !preview && !readOnly && !selecting;
+  const mergeState = mergeOn ? merge.state : null;
+  const merging = mergeState?.kind === 'merging' || mergeState?.kind === 'absorbing';
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: task.id,
     data: { type: 'task', task },
-    disabled: preview || selecting || readOnly || frozenByApproval,
+    disabled: preview || selecting || readOnly || frozenByApproval || merging,
     transition: DND_TRANSITION,
   });
 
@@ -274,7 +281,7 @@ function KanbanCardImpl({
   const checkboxVisible = showCheckbox && (!awaitingApproval || canApproveWork);
 
   // Есть ли вообще кнопки действий на карточке.
-  const showActions = !readOnly && !selecting && !preview;
+  const showActions = !readOnly && !selecting && !preview && !merging;
 
   // Кнопки действий рендерятся в ДВУХ раскладках: десктоп — плавающий оверлей в правом
   // верхнем углу (по hover), мобила — статичный ряд, прижатый под текстом (всегда виден).
@@ -454,6 +461,7 @@ function KanbanCardImpl({
       <div
         ref={setCardRef}
         data-pf-task-id={task.id}
+        data-merge-task-id={mergeOn ? task.id : undefined}
         data-pf-task-open={open && !preview || undefined}
         aria-current={open && !preview ? 'true' : undefined}
         style={style}
@@ -461,6 +469,8 @@ function KanbanCardImpl({
         {...(selecting || readOnly ? {} : listeners)}
         onClick={(e) => {
           if (preview) return;
+          // Клик гасит красную подсветку неудавшегося слияния.
+          if (mergeState?.kind === 'failed') merge.clearFailed();
           // В режиме выделения клик тогает выбор (с учётом shift/ctrl/cmd), а не дравер.
           if (selecting) {
             onSelectToggle?.(task.id, {
@@ -551,6 +561,9 @@ function KanbanCardImpl({
           // на grabbing (юзер визуально taskает оверлей, но если случайно нависнет на
           // оригинале — курсор не сбивается обратно на pointer).
           isDragging && !preview && 'cursor-grabbing opacity-30',
+          mergeOn && mergeCardClass(merge),
+          // Источник слияния доиграл «вливание» — до ответа сервера его на доске нет.
+          mergeState?.kind === 'gone' && 'hidden',
         )}
       >
         {/* Индикатор дропа (Notion): синяя полоска В ЗАЗОРЕ над/под карточкой.
@@ -569,6 +582,7 @@ function KanbanCardImpl({
             <span className="size-1.5 shrink-0 rounded-full bg-primary" />
           </span>
         )}
+        {mergeState?.kind === 'merging' && <TaskMergeOverlay stage={mergeState.stage} />}
         {/* Действия — ДЕСКТОП: плашка быстрых действий в правом верхнем углу (по hover/focus),
             та же, что на карточках «Входящих». На мобиле скрыта — там действия в нижнем ряду. */}
         {showActions && (

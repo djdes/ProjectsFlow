@@ -14,6 +14,7 @@ import {
   useSensors,
   type CollisionDetection,
   type DragEndEvent,
+  type DragMoveEvent,
   type DragOverEvent,
   type DragStartEvent,
   type DropAnimation,
@@ -67,6 +68,8 @@ import { TASK_TYPE_META, matchesTypeFilter } from '@/domain/task/taskTypeMeta';
 import { useCurrentUser } from '@/presentation/hooks/useCurrentUser';
 import { LIVE_CHANGED_EVENT } from '@/presentation/hooks/useNotificationStream';
 import { KanbanColumn } from './KanbanColumn';
+import { TaskMergeLayer } from './merge/TaskMergeContext';
+import { toMergeInfo, useTaskMerge } from '@/presentation/hooks/useTaskMerge';
 import { KanbanColumnMenu } from './KanbanColumnMenu';
 import { WorkerLockOffer } from './WorkerLockOffer';
 import { useWorkerEnabled } from '@/presentation/hooks/useWorkerEnabled';
@@ -307,6 +310,12 @@ export function KanbanBoard({
 }: Props): React.ReactElement {
   const canManageColumns = canEdit && (canManageColumnsProp ?? true);
   const { tasks, loading, error, create, update, move, remove, refetch } = useTasks(projectId);
+  // Слияние задач-дублей: удержание карточки над серединой другой → окно → диспетчер.
+  const merge = useTaskMerge({
+    onMerged: async () => {
+      await refetch();
+    },
+  });
   const moveWithUndo = useTaskMoveUndo(projectId, tasks, move);
   const { user } = useCurrentUser();
   // isInbox = это inbox-board (задаётся через showCommits=false — у inbox нет git-репо).
@@ -860,6 +869,7 @@ export function KanbanBoard({
     setActiveId(String(e.active.id));
     setRecentlyMovedId(null);
     setDropTarget(null);
+    merge.finishDrag();
   };
 
 
@@ -897,7 +907,11 @@ export function KanbanBoard({
   // середины карточки остаётся над той же карточкой → onDragOver молчит и сторона
   // (before/after) замирает. Поэтому обновляем `after` на каждом движении: коллизия
   // уже пересчитала dropAfterRef, здесь лишь синхронизируем его в dropTarget.
-  const handleDragMove = (): void => {
+  const handleDragMove = (e: DragMoveEvent): void => {
+    if (canEdit) {
+      const point = dropPoint(e.activatorEvent, e.delta);
+      if (point) merge.trackDrag(String(e.active.id), point.x, point.y);
+    }
     setDropTarget((prev) => {
       if (!prev || prev.overId.startsWith('column-')) return prev;
       if (prev.after === dropAfterRef.current) return prev;
@@ -922,6 +936,16 @@ export function KanbanBoard({
       setActiveId(null);
       dropTimerRef.current = null;
     }, DROP_DURATION_MS);
+    // Бросок на «раскрытую» карточку — не перестановка, а слияние (окно подтверждения).
+    const mergeTargetId = merge.finishDrag();
+    if (mergeTargetId && mergeTargetId !== String(e.active.id)) {
+      const source = tasks.find((t) => t.id === e.active.id);
+      const target = tasks.find((t) => t.id === mergeTargetId);
+      if (source && target) {
+        merge.request(toMergeInfo(source, projectName), toMergeInfo(target, projectName));
+        return;
+      }
+    }
     const { active, over } = e;
     if (!over) return;
     // Дроп НА СЕБЯ (отпустил там же, не сдвинув) — no-op. Иначе over.id===active.id
@@ -1082,6 +1106,7 @@ export function KanbanBoard({
   const handleDragCancel = (): void => {
     setDropTarget(null);
     setActiveId(null);
+    merge.finishDrag();
   };
 
   // Удаление через стильный диалог (не нативный confirm): handleDelete лишь открывает
@@ -1579,7 +1604,7 @@ export function KanbanBoard({
             onDragEnd={handleDragEnd}
             onDragCancel={handleDragCancel}
           >
-            {boardBody}
+            <TaskMergeLayer controller={merge}>{boardBody}</TaskMergeLayer>
         {/* Drag-оверлей — полупрозрачная однострочная пилюля (как в инбоксе): сквозь
             неё видно колонку, куда целишься. snapToCursor — пилюля центрируется на
             курсоре по вертикали (запрос: задача под курсором ровно по центру). */}
