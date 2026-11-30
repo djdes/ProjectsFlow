@@ -1,4 +1,6 @@
-import { buildMergeJobInput, isWorkerBusy, type MergeTaskSnapshot } from '../../domain/task/merge.js';
+import { buildMergeJobInput, buildMergeTextEnvelope, isWorkerBusy, type MergeTaskSnapshot } from '../../domain/task/merge.js';
+import { MERGE_INSTRUCTIONS } from '../ai-prompt/prompts/mergePrompt.js';
+import { AiPromptDispatcherNotConfiguredError, AiPromptProjectHasNoDispatcherError } from '../../domain/ai-prompt/errors.js';
 import type { AiPromptJobMode } from '../../domain/ai-prompt/AiPromptJob.js';
 import type { Task } from '../../domain/task/Task.js';
 import type { TaskComment } from '../../domain/task/TaskComment.js';
@@ -41,17 +43,25 @@ export class PrepareTaskMerge {
     const target = await this.deps.access({ userId: input.userId, projectId: input.targetProjectId, taskId: input.targetTaskId, role: 'target' });
     const source = await this.deps.access({ userId: input.userId, projectId: input.sourceProjectId, taskId: input.sourceTaskId, role: 'source' });
     await assertNotWorkerBusy(this.deps.live, [target, source]);
-    // Job 'merge' исполняет только сервер: без серверной очереди он бы завис навсегда.
-    if (!(await this.deps.serverHandlesMode('merge'))) throw new TaskMergeDispatcherUnavailableError();
-
     const [targetSnap, sourceSnap] = await Promise.all([this.snapshot(target), this.snapshot(source)]);
-    const job = await this.deps.enqueue.execute({
-      userId: input.userId,
-      projectId: target.projectId,
-      mode: 'merge',
-      text: buildMergeJobInput(targetSnap, sourceSnap),
-    });
-    return { jobId: job.id };
+    const mergeInput = buildMergeJobInput(targetSnap, sourceSnap);
+    // Тот же путь, что у переформулировки ботом: серверная очередь ИИ включена — пишет сервер
+    // (mode=merge), выключена — диспетчер Ralph (mode=text, конверт с инструкцией).
+    const onServer = await this.deps.serverHandlesMode('merge');
+    try {
+      const job = await this.deps.enqueue.execute({
+        userId: input.userId,
+        projectId: target.projectId,
+        mode: onServer ? 'merge' : 'text',
+        text: onServer ? mergeInput : buildMergeTextEnvelope(MERGE_INSTRUCTIONS, mergeInput),
+      });
+      return { jobId: job.id };
+    } catch (e) {
+      if (e instanceof AiPromptProjectHasNoDispatcherError || e instanceof AiPromptDispatcherNotConfiguredError) {
+        throw new TaskMergeDispatcherUnavailableError();
+      }
+      throw e;
+    }
   }
 
   private async snapshot(task: Task): Promise<MergeTaskSnapshot> {

@@ -5,7 +5,8 @@ import type { TaskMergeRepository, TaskRef } from './TaskMergeRepository';
 // Этап, который карточка показывает под «Диспетчер объединяет…».
 export type MergeStage = 'queued' | 'running' | 'saving';
 
-const MAX_WAIT_MS = 180_000;
+// Диспетчер Ralph забирает job опросом и даёт модели до 300 с (ai-job-worker.ps1 Do-Text).
+const MAX_WAIT_MS = 300_000;
 // Короткий long-poll: этап «В очереди» → «Диспетчер пишет текст» обновляется без задержки.
 const POLL_SECONDS = 10;
 

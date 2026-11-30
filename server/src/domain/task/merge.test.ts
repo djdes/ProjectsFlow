@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   appendMissingChecklistItems,
   buildMergeJobInput,
+  buildMergeTextEnvelope,
   composeMergedDescription,
   isWorkerBusy,
   mergeLabelOf,
@@ -87,4 +88,14 @@ test('appendMissingChecklistItems keeps checklist items the dispatcher dropped, 
     'T\n\nОписание\n- [ ] Собрать ссылки\n\n- [x] Созвониться с Олегом\n- [x] Выгрузить отчёт',
   );
   assert.equal(appendMissingChecklistItems('T', ['без чеклиста']), 'T');
+});
+
+test('text envelope for the dispatcher (Ralph mode=text) carries the pair and parses back', () => {
+  const text = buildMergeTextEnvelope('ПРАВИЛА', buildMergeJobInput(snap('B'), snap('A')));
+  const env = JSON.parse(text);
+  assert.equal(env.v, 1);
+  assert.equal(env.instructions, 'ПРАВИЛА');
+  assert.equal(typeof env.input, 'string');
+  assert.deepEqual(parseMergeJobInput(text), { targetTaskId: 'B', sourceTaskId: 'A' });
+  assert.equal(parseMergeJobInput(JSON.stringify({ v: 1, instructions: 'x', input: 'просто текст' })), null);
 });
