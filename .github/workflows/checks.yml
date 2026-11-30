@@ -2,6 +2,8 @@ name: Checks
 
 # Проверки без выкладки. Запускаются на каждом PR в main и переиспользуются деплоем
 # (deploy.yml → jobs.checks), поэтому в прод попадает только то, что прошло эти шаги.
+# Независимые группы идут параллельными джобами; итоговый джоб «Typecheck, lint, tests, build»
+# зелёный, только если зелёные все.
 on:
   pull_request:
     branches: [main]
@@ -12,38 +14,37 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  checks:
-    name: Typecheck, lint, tests, build
+  static:
+    name: Typecheck & lint
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: 'npm'
-
-      - name: Install dependencies
-        run: npm ci
-
+      - uses: ./.github/actions/setup
       - name: Typecheck
         run: npm run typecheck
-
       - name: Lint
         run: npm run lint
 
-      - name: Global task overview and workspace navigation tests
-        working-directory: client
-        run: node --import tsx --test src/infrastructure/http/HttpTaskAssigneeRepository.workspace.test.ts src/presentation/pages/WorkspaceTaskNavigation.behavior.test.ts src/infrastructure/http/workspaceHttpClient.test.ts
-      - name: Admin user management forms
-        working-directory: client
-        run: node --import tsx --test src/presentation/components/admin/AdminUserDialogs.behavior.test.ts
+  client-tests:
+    name: Client tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      # Весь клиентский набор (~660 тестов, ~1 мин), а не ручной список файлов: новые тесты
+      # не выпадают из CI молча.
+      - name: Client tests
+        run: npm run test:client
 
-      - name: Worker chat and AI composer tests
-        working-directory: client
-        run: node --import tsx --test src/presentation/components/tasks/workerChat.behavior.test.ts src/presentation/components/tasks/CancelWorkButton.behavior.test.ts src/domain/live/fileEditPayload.test.ts src/presentation/components/experience/PlatformUpdateNotice.behavior.test.ts src/presentation/components/tasks/CommentAcknowledgement.behavior.test.ts src/presentation/hooks/AwaitingReplyProvider.behavior.test.ts src/infrastructure/http/HttpTaskRepository.acknowledgement.test.ts src/presentation/components/ai/AiComposer.behavior.test.ts src/presentation/components/tasks/TaskDrawerComposer.behavior.test.ts src/presentation/hooks/useNotificationStream.behavior.test.ts src/presentation/hooks/CompletedTodayProvider.behavior.test.ts src/lib/notificationTaskTarget.test.ts
+  server-tests:
+    name: Server & MCP tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
 
       # Красный серверный тест останавливает выкладку: прод остаётся на прошлой версии.
       - name: Server tests
@@ -52,13 +53,21 @@ jobs:
       - name: MCP contract tests
         run: npm run test -w @projectsflow/mcp-server
 
+  smoke:
+    name: Client build & smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+
       - name: Build client
         run: npm run build:client
 
       # Смоук-тесты собранного клиента (e2e/smoke): браузер с подменённым /api проходит
-      # ключевые страницы на десктопе и телефоне. Красный смоук останавливает выкладку,
-      # как и серверные тесты. Chrome на ubuntu-latest предустановлен; если его не окажется,
-      # SMOKE_ALLOW_SKIP пропускает шаг с предупреждением, а не роняет деплой.
+      # ключевые страницы на десктопе и телефоне; сценарии идут параллельно в одном браузере.
+      # Красный смоук останавливает выкладку, как и серверные тесты. Chrome на ubuntu-latest
+      # предустановлен; если его не окажется, SMOKE_ALLOW_SKIP пропускает шаг с предупреждением.
       - name: Smoke tests
         run: npm run test:smoke
         env:
@@ -74,13 +83,13 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-      # Приложение «ProjectsFlow Заметки» для Windows (.NET Framework 4.8, собирается и на Linux).
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '8.0.x'
-
-      - name: Build desktop notes app
-        run: npm run build:notes
+  landing:
+    name: Landing build & smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
 
       - name: Build landing
         run: npm run build:landing
@@ -93,5 +102,32 @@ jobs:
         env:
           SMOKE_ALLOW_SKIP: '1'
 
+  builds:
+    name: Server & notes build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+
       - name: Build server
         run: npm run build:server
+
+      # Приложение «ProjectsFlow Заметки» для Windows (.NET Framework 4.8, собирается и на Linux).
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Build desktop notes app
+        run: npm run build:notes
+
+  checks:
+    name: Typecheck, lint, tests, build
+    if: always()
+    needs: [static, client-tests, server-tests, smoke, landing, builds]
+    runs-on: ubuntu-latest
+    steps:
+      - name: All check jobs passed
+        run: |
+          echo '${{ toJSON(needs) }}'
+          test "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped') }}" = "false"
