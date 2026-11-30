@@ -1031,6 +1031,9 @@ export const taskComments = mysqlTable(
     // Ответ/цитата (db/080). NULL у обычных комментов.
     replyToCommentId: char('reply_to_comment_id', { length: 36 }),
     quotedText: text('quoted_text'),
+    // Перенесён из задачи-дубля при слиянии (db/195): её id и первая строка описания.
+    mergedFromTaskId: char('merged_from_task_id', { length: 36 }),
+    mergedFromLabel: varchar('merged_from_label', { length: 255 }),
     createdAt: createdAtCol(),
     updatedAt: updatedAtCol(),
   },
@@ -1327,7 +1330,7 @@ export const aiPromptJobs = mysqlTable(
     // | 'text' (универсальный текстовый шлюз Codex: POST /api/ai/text-jobs).
     // См. db/060_ai_prompt_compose.sql + db/065_ai_prompt_compose_advanced.sql
     // + db/156_ai_prompt_jobs_assistant_mode.sql + db/180_ai_prompt_jobs_text_mode.sql.
-    mode: mysqlEnum('mode', ['improve', 'compose', 'compose-advanced', 'assistant', 'text'])
+    mode: mysqlEnum('mode', ['improve', 'compose', 'compose-advanced', 'assistant', 'text', 'merge'])
       .notNull()
       .default('improve'),
     // MEDIUMTEXT (db/066): свободный текст до 50000 символов (≈100КБ в utf8mb4) и JSON

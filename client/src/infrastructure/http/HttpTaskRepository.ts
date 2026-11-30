@@ -217,6 +217,8 @@ function commentFromDto(dto: CommentDto): TaskComment {
     // Ответ/цитата (db/080). Старый backend без миграции → null.
     replyToCommentId: dto.replyToCommentId ?? null,
     quotedText: dto.quotedText ?? null,
+    mergedFromTaskId: dto.mergedFromTaskId ?? null,
+    mergedFromLabel: dto.mergedFromLabel ?? null,
     attachments: (dto.attachments ?? []).map(attachmentFromDto),
     acknowledgements: (dto.acknowledgements ?? []).map(a => ({ ...a, acknowledgedAt: new Date(a.acknowledgedAt) })),
   };
