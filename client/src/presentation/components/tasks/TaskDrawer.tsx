@@ -1947,8 +1947,13 @@ export function TaskDrawer({
 
               {/* === STICKY FOOTER — композер только на вкладке «Обсуждение» === */}
               {/* Сидит в самом низу колонки обсуждения (shrink-0 авто-высота). */}
+              {/* «Отменить работу» вместо композера — только пока воркер реально работает
+                  (идёт LIVE-сессия) или уже запрошена отмена, как во вкладке LIVE. Задача
+                  «У воркера» без идущей сессии (воркер не подключён, запуск упал или
+                  запаркован) получает обычное поле комментария — иначе её нельзя было
+                  обсудить вовсе, а красная кнопка отменяла несуществующую работу. */}
               {activeTab === 'discussion' &&
-                (task.status === 'in_progress' ? (
+                (task.status === 'in_progress' && (liveRunning || task.ralphCancelRequestedAt) ? (
                   canEdit ? <CancelWorkButton task={task} onChanged={() => notifyChanged()} /> : null
                 ) : (
                   // Один ребёнок: иначе на awaiting_clarification фрагмент из двух

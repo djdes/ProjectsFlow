@@ -52,6 +52,7 @@ export function TaskDeadlineChip({
       disabled={saving || disabled}
       className={className}
       emptyLabel={emptyLabel}
+      status={task.status}
     />
   );
 }

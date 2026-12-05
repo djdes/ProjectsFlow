@@ -107,7 +107,10 @@ export function FinancePage(): React.ReactElement {
   if (projectNotFound) return <PageMessage title="Проект не найден" />;
   if (!finance || !project) return <PageSkeleton layout="dashboard" />;
 
-  const profitPositive = finance.profitKopecks >= 0;
+  // Нулевая прибыль (ни доходов, ни расходов, или они равны) — нейтральная, не «успех»:
+  // зелёный «0 ₽» у пустого проекта читался как заработанные деньги.
+  const profitClass =
+    finance.profitKopecks > 0 ? 'text-done' : finance.profitKopecks < 0 ? 'text-destructive' : undefined;
   const activeEmployees = employees.filter((e) => e.active);
 
   return (
@@ -134,7 +137,7 @@ export function FinancePage(): React.ReactElement {
         <Stat
           label="Прибыль"
           value={formatRub(finance.profitKopecks)}
-          valueClass={profitPositive ? 'text-done' : 'text-destructive'}
+          valueClass={profitClass}
           hint={finance.marginPercent === null ? undefined : `маржа ${percentFmt.format(finance.marginPercent)} %`}
         />
       </div>
