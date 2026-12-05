@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { CalendarClock, CalendarDays, ChevronDown, X } from 'lucide-react';
+import { AlertTriangle, CalendarClock, CalendarDays, ChevronDown, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -9,6 +9,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
+import type { TaskStatus } from '@/domain/task/Task';
 import { PROPERTY_CARET_CLASS } from './PropertyRow';
 
 type Props = {
@@ -21,6 +22,10 @@ type Props = {
   iconOnly?: boolean;
   // Текст в пустом состоянии. Если не задан — в ряду свойств «Выбрать…», иначе «Дедлайн».
   emptyLabel?: string;
+  // Статус задачи: с ним срок подсвечивается как DeadlineBadge на карточках — просрочено
+  // красным с треугольником, сегодня — оранжевым; у «Готово» не горит. Без статуса
+  // (форма создания, композер) — нейтрально, как раньше.
+  status?: TaskStatus;
 };
 
 // Краткий формат для кнопки: «27 май» / «27 май 2026» (если другой год).
@@ -76,6 +81,7 @@ export function DeadlinePicker({
   iconOnly = false,
   emptyLabel,
   onOpenChange,
+  status,
 }: Props): React.ReactElement {
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -98,6 +104,11 @@ export function DeadlinePicker({
     }
   };
 
+  const today = toISO(new Date());
+  const live = value !== null && status !== undefined && status !== 'done';
+  const overdue = live && value < today;
+  const dueToday = live && value === today;
+
   const placeholder = emptyLabel ?? (inPropertyRow ? 'Выбрать…' : 'Срок до');
   const label = value ? formatShort(value) : placeholder;
   // Ведущую иконку прячем только в ряду свойств (не в icon-only/обычном виде).
@@ -115,12 +126,19 @@ export function DeadlinePicker({
             className={cn(
               iconOnly ? 'shrink-0 gap-1.5 text-xs' : inPropertyRow ? '' : 'h-7 gap-1.5 px-2 text-xs',
               className,
-              value ? 'text-foreground' : 'text-muted-foreground hover:text-foreground',
+              overdue
+                ? 'font-medium text-destructive'
+                : dueToday
+                  ? 'font-medium text-today'
+                  : value
+                    ? 'text-foreground'
+                    : 'text-muted-foreground hover:text-foreground',
             )}
-            title={value ? `Срок: ${value}` : 'Выбрать срок выполнения'}
-            aria-label={value ? `Срок: ${value}` : 'Срок выполнения'}
+            title={value ? `Срок: ${value}${overdue ? ' (просрочено)' : ''}` : 'Выбрать срок выполнения'}
+            aria-label={value ? `Срок: ${value}${overdue ? ', просрочено' : ''}` : 'Срок выполнения'}
           >
-            {showLeadingIcon && <CalendarClock className={iconOnly ? 'size-4' : 'size-3.5'} />}
+            {showLeadingIcon && !overdue && <CalendarClock className={iconOnly ? 'size-4' : 'size-3.5'} />}
+            {overdue && <AlertTriangle aria-hidden className={iconOnly ? 'size-4 shrink-0' : 'size-3.5 shrink-0'} />}
             {(!iconOnly || value !== null) && <span className="min-w-0 truncate">{label}</span>}
             {!iconOnly && !disabled && <ChevronDown className={inPropertyRow ? PROPERTY_CARET_CLASS : 'size-3'} />}
           </Button>
