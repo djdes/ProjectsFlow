@@ -375,7 +375,7 @@ import type { GetDeploymentStatus } from '../application/deployment/GetDeploymen
 import { deploymentRouter } from './deployment/routes.js';
 import { isSpaNotFound } from './spaRoutes.js';
 
-type AppDeps = {
+export type AppDeps = {
   readonly deployment?: GetDeploymentStatus;
   readonly imageGeneration?: ImageGenerationService;
   readonly appErrors?: AppErrorReports;
