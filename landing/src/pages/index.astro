@@ -37,7 +37,8 @@ const jsonLd = [
     '@type': 'Organization',
     name: 'ProjectsFlow',
     url: SITE,
-    logo: `${SITE}/favicon.svg`,
+    // Растровый квадрат: SVG логотипом Google и Яндекс не принимают.
+    logo: { '@type': 'ImageObject', url: `${SITE}/logo-512.png`, width: 512, height: 512 },
   },
   {
     '@context': 'https://schema.org',
