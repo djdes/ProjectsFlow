@@ -64,7 +64,7 @@ jobs:
       RELEASE_NAME: release-${{ github.run_id }}-${{ github.run_attempt }}.tar.gz
 
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: release
           path: .deploy
