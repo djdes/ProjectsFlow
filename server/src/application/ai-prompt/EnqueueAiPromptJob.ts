@@ -7,7 +7,7 @@ import {
 import type { ProjectRepository } from '../project/ProjectRepository.js';
 import type { ProjectMemberRepository } from '../project/ProjectMemberRepository.js';
 import { requireProjectAccess } from '../project/projectAccess.js';
-import type { InMemoryRateLimiter } from '../../infrastructure/ratelimit/InMemoryRateLimiter.js';
+import type { RateLimiter } from '../ports/RateLimiter.js';
 import type { ListKbDocuments } from '../kb/ListKbDocuments.js';
 import type { GetKbDocument } from '../kb/GetKbDocument.js';
 import type { TaskRepository } from '../task/TaskRepository.js';
@@ -47,7 +47,7 @@ type Deps = {
   // Открытые задачи проектов-кандидатов для compose-контекста (см. prepareComposeContext).
   // Опционально: без него модель не увидит существующие задачи и всегда создаст новые.
   readonly tasks?: Pick<TaskRepository, 'listByProjects'>;
-  readonly rateLimiter: InMemoryRateLimiter;
+  readonly rateLimiter: RateLimiter;
   /**
    * Резолвер дефолтного диспетчера для Inbox-задач (без projectId).
    * Возвращает userId или null если не сконфигурирован

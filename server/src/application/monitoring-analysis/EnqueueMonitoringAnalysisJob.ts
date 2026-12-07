@@ -4,7 +4,7 @@ import { ServerNotFoundError } from '../../domain/monitoring/errors.js';
 import type { ProjectRepository } from '../project/ProjectRepository.js';
 import type { ProjectMemberRepository } from '../project/ProjectMemberRepository.js';
 import { requireProjectAccess } from '../project/projectAccess.js';
-import type { InMemoryRateLimiter } from '../../infrastructure/ratelimit/InMemoryRateLimiter.js';
+import type { RateLimiter } from '../ports/RateLimiter.js';
 import type { ServerRepository } from '../monitoring/ServerRepository.js';
 import type { SnapshotRepository } from '../monitoring/SnapshotRepository.js';
 import type { MonitoringAlertRepository } from '../monitoring/MonitoringAlertRepository.js';
@@ -30,7 +30,7 @@ type Deps = {
   readonly snapshots: SnapshotRepository;
   readonly alerts: MonitoringAlertRepository;
   readonly monitoringAnalysisJobs: MonitoringAnalysisJobRepository;
-  readonly rateLimiter: InMemoryRateLimiter;
+  readonly rateLimiter: RateLimiter;
   // Исполняет ли очередь сам сервер (подписка ChatGPT, см. ServerExecutionPolicy). Тогда
   // назначенный диспетчер не обязателен: job всё равно возьмёт сервер, а dispatcher_user_id
   // (NOT NULL) заполняется инициатором. Не задано — прежнее поведение.

@@ -7,7 +7,7 @@ import type { ChatMessageRecord } from '../../domain/chat/ChatMessage.js';
 import type { ChatMessageView, ChatReplyPreview } from '../../domain/chat/ChatMessageView.js';
 import type { ChatReactionAggregate } from '../../domain/chat/ChatReaction.js';
 import type { ChatAttachment } from '../../domain/chat/ChatAttachment.js';
-import type { ChatEventHub } from '../../infrastructure/realtime/ChatEventHub.js';
+import type { ChatEventPublisher } from './ChatEventPublisher.js';
 import type { WorkspaceEventBroadcaster } from '../realtime/WorkspaceEventBroadcaster.js';
 import type { DispatchChatMentionNotifications } from './DispatchChatMentionNotifications.js';
 import {
@@ -29,7 +29,7 @@ type WorkspaceAccess = {
 export type ChatServiceDeps = {
   readonly repo: ChatRepository;
   readonly workspaces: WorkspaceAccess;
-  readonly chatEventHub: ChatEventHub;
+  readonly chatEventHub: ChatEventPublisher;
   readonly broadcaster: WorkspaceEventBroadcaster;
   readonly mentions: DispatchChatMentionNotifications;
   readonly idGen: () => string;
