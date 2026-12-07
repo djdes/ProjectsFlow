@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent } from 'react';
-import { Activity, AppWindow, Bot, CalendarClock, Check, ChevronDown, ChevronsLeftRight, ChevronsRight, ChevronsRightLeft, ChevronUp, Clock, ExternalLink, Flag, FolderKanban, Loader2, Lock, Maximize2, MessageSquare, Minimize2, MoreHorizontal, PanelRight, Paperclip, Plus, Repeat, Rocket, RotateCcw, Link2, ShieldCheck, Tag, UploadCloud, UserPlus, X } from 'lucide-react';
+import { Activity, Bot, CalendarClock, Clock, Flag, FolderKanban, Loader2, Lock, MessageSquare, MoreHorizontal, Paperclip, Plus, Repeat, Rocket, RotateCcw, Link2, ShieldCheck, Tag, UploadCloud, UserPlus } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import type { TaskPropertyKey } from '@/domain/user/UiPrefs';
 import { TaskProperties, type TaskProperty } from './TaskProperties';
@@ -74,13 +74,17 @@ import { useAfterFirstFrame } from '@/presentation/hooks/useAfterFirstFrame';
 import type { ReplyDraft, PendingFile, UploadItem, Props } from './task-drawer/types';
 import { flashComment } from './task-drawer/commentFlash';
 import { computeEtaSec } from './task-drawer/uploadProgress';
-import { TASK_PAGE_WIDE_KEY, type PeekMode, TASK_PEEK_MODE_KEY, readPeekMode, type CreateDraft, readCreateDraft, writeCreateDraft, clearCreateDraft } from './task-drawer/drawerStorage';
+import { type PeekMode, type CreateDraft, readCreateDraft, writeCreateDraft, clearCreateDraft } from './task-drawer/drawerStorage';
 import { isInteractiveOutsideTarget } from './task-drawer/outsideClick';
 import { STATUS_BADGE_COLOR } from './task-drawer/statusBadgeColors';
 import { RichTextEditor } from './task-drawer/lazyRichTextEditor';
 import { TaskRalphModeChip, TaskRunModeChip } from './task-drawer/TaskModeChips';
 import { CommentComposer } from './task-drawer/CommentComposer';
 import { CommentItem } from './task-drawer/CommentItem';
+import { useDrawerChrome } from './task-drawer/useDrawerChrome';
+import { useHeaderAttachments } from './task-drawer/useHeaderAttachments';
+import { useStickyTitle } from './task-drawer/useStickyTitle';
+import { createDrawerHeaderControls } from './task-drawer/DrawerHeaderControls';
 
 export type { TaskDrawerState } from './task-drawer/types';
 
@@ -236,53 +240,7 @@ export function TaskDrawer({
     ? 'rounded-lg ring-2 ring-primary/60 ring-offset-2 ring-offset-background transition-shadow duration-500'
     : 'transition-shadow duration-500';
   const navigate = useNavigate();
-  // Единый hover-зоны сверху: верхние кнопки (peek/пред-след) И кнопки «Добавить иконку/обложку»
-  // проявляются ВМЕСТЕ при наведении на любую из них. Небольшая задержка ухода — чтобы переход
-  // между зонами (через плашку) не гасил их. См. renderTopHoverControls + TaskHeaderMedia.
-  const [topZoneHover, setTopZoneHover] = useState(false);
-  // Окно «История версий» этой задачи (открывается из меню ⋯). Только edit-mode.
-  const [versionsOpen, setVersionsOpen] = useState(false);
-  const topZoneTimer = useRef<number | undefined>(undefined);
-  const enterTopZone = useCallback((): void => {
-    if (topZoneTimer.current) window.clearTimeout(topZoneTimer.current);
-    setTopZoneHover(true);
-  }, []);
-  const leaveTopZone = useCallback((): void => {
-    if (topZoneTimer.current) window.clearTimeout(topZoneTimer.current);
-    topZoneTimer.current = window.setTimeout(() => setTopZoneHover(false), 150);
-  }, []);
-  // Ширина колонки на отдельной странице задачи (asPage): по центру (читаемая колонка)
-  // или во всю ширину. Запоминаем в localStorage — следующая открытая страница задачи
-  // стартует в том же режиме. На обычное окно-оверлей не влияет.
-  const [asPageWide, setAsPageWide] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem(TASK_PAGE_WIDE_KEY) === '1';
-    } catch {
-      return false;
-    }
-  });
-  const toggleAsPageWide = useCallback((): void => {
-    setAsPageWide((v) => {
-      const next = !v;
-      try {
-        localStorage.setItem(TASK_PAGE_WIDE_KEY, next ? '1' : '0');
-      } catch {
-        /* localStorage недоступен — режим действует только на эту сессию */
-      }
-      return next;
-    });
-  }, []);
-  // Peek-режим окна: 'right' (сбоку, немодально, ресайз) | 'center' (по центру, модально).
-  // Запоминается в localStorage. 'page'/'newtab' — одноразовая навигация (не хранится).
-  const [peekMode, setPeekModeState] = useState<PeekMode>(readPeekMode);
-  const setPeekMode = useCallback((next: PeekMode): void => {
-    setPeekModeState(next);
-    try {
-      localStorage.setItem(TASK_PEEK_MODE_KEY, next);
-    } catch {
-      /* localStorage недоступен — режим действует только на эту сессию */
-    }
-  }, []);
+  const { topZoneHover, versionsOpen, setVersionsOpen, enterTopZone, leaveTopZone, asPageWide, toggleAsPageWide, peekMode, setPeekMode } = useDrawerChrome();
   const { animations } = useMotion();
   // Фиксируем «юзер открыл задачу» — единая точка для всех мест, где открывается drawer
   // (доска, личный верхний блок, блок «Недавнее»). Только edit-mode с реальной задачей; раз на
@@ -435,156 +393,14 @@ export function TaskDrawer({
   const [liveRunning, setLiveRunning] = useState(false);
   // Кол-во комментариев — свёрнуто в триггер «Обсуждение · N». TaskCommentsSection сообщает.
   const [commentCount, setCommentCount] = useState(0);
-  // Cache аттачей для header-row.
-  const [headerAttachments, setHeaderAttachments] = useState<TaskAttachment[]>([]);
-
-  // Re-fetch header attachments when active task changes / commits-change tick.
-  useEffect(() => {
-    if (state?.mode !== 'edit') {
-      setHeaderAttachments([]);
-      return;
-    }
-    let cancelled = false;
-    void taskRepository
-      .listAttachments(state.task.projectId, state.task.id)
-      .then((list) => {
-        if (!cancelled) setHeaderAttachments(list);
-      })
-      .catch(() => {
-        /* tolerate — header-row не критичен */
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [state, taskRepository]);
-
-  const refetchHeaderAttachments = useCallback((): void => {
-    if (state?.mode !== 'edit') return;
-    const { projectId, id } = state.task;
-    void taskRepository.listAttachments(projectId, id).then(setHeaderAttachments).catch(() => undefined);
-  }, [state, taskRepository]);
+  const { headerAttachments, refetchHeaderAttachments } = useHeaderAttachments(state, taskRepository);
 
   const editTaskId = state?.mode === 'edit' ? state.task.id : null;
   const { description: editDescription, saving: editSaving, onChange: handleDescriptionChange, commit: commitDescription, flush: flushDescription } = useTaskDescriptionDraft(
     state?.mode === 'edit' ? state.task : null, taskRepository, notifyChanged,
   );
   const bodyContainerRef = useRef<HTMLDivElement>(null);
-  // Task 3: при скролле вниз вверху закрепляем укороченный заголовок задачи; клик по нему
-  // прокручивает обратно наверх. Sentinel у заголовка + IntersectionObserver: когда заголовок
-  // ушёл под шапку — показываем sticky-бар.
-  const titleSentinelRef = useRef<HTMLDivElement>(null);
-  const stickyBarRef = useRef<HTMLButtonElement>(null);
-  const [showStickyTitle, setShowStickyTitle] = useState(false);
-  // Зеркало текущего состояния для гистерезиса в compute (без переподписки слушателей).
-  const showStickyRef = useRef(false);
-  useEffect(() => {
-    showStickyRef.current = showStickyTitle;
-  }, [showStickyTitle]);
-  useEffect(() => {
-    if (state?.mode !== 'edit') {
-      setShowStickyTitle(false);
-      return;
-    }
-    // Прямое сравнение позиций вместо IntersectionObserver: надёжнее при смене
-    // split↔narrow (скролл-контейнер — разный элемент) и при ленивой подгрузке тела.
-    // Скролл-контейнер ищем заново на каждом вызове — это ближайший scrollable-предок
-    // сентинела; sticky показываем, когда сентинел доехал до верха контейнера.
-    const compute = (): void => {
-      const el = titleSentinelRef.current;
-      if (!el) return;
-      let root: HTMLElement | null = el.parentElement;
-      while (root) {
-        const oy = getComputedStyle(root).overflowY;
-        if (oy === 'auto' || oy === 'scroll') break;
-        root = root.parentElement;
-      }
-      const topRef = root ? root.getBoundingClientRect().top : 0;
-      const top = el.getBoundingClientRect().top;
-      // Гистерезис: появление sticky-бара сдвигает контент вниз на свою высоту (бар —
-      // первый ребёнок ленты). Без буфера это перещёлкивало бы show/hide на пороге.
-      // Показываем, когда сентинел доехал до верха; скрываем только когда он ушёл ниже
-      // верха больше чем на высоту бара — т.е. реально вернулись к началу задачи.
-      if (showStickyRef.current) {
-        const barH = stickyBarRef.current?.offsetHeight ?? 0;
-        if (top > topRef + barH + 8) setShowStickyTitle(false);
-      } else if (top <= topRef) {
-        setShowStickyTitle(true);
-      }
-    };
-    const raf = requestAnimationFrame(compute);
-    // capture-фаза: события скролла не всплывают, ловим скролл ЛЮБОГО контейнера.
-    window.addEventListener('scroll', compute, true);
-    window.addEventListener('resize', compute);
-    return () => {
-      cancelAnimationFrame(raf);
-      window.removeEventListener('scroll', compute, true);
-      window.removeEventListener('resize', compute);
-    };
-  }, [state?.mode, openTaskId]);
-  const scrollToTaskTop = (): void => {
-    // К САМОМУ верху скролл-контейнера (а не к сентинелу, который ниже шапки), чтобы
-    // закрепление полностью пропало и были видны шапка + первая строка задачи.
-    let root: HTMLElement | null = titleSentinelRef.current?.parentElement ?? null;
-    while (root) {
-      const oy = getComputedStyle(root).overflowY;
-      if (oy === 'auto' || oy === 'scroll') break;
-      root = root.parentElement;
-    }
-    root?.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
-  // Сохранение/восстановление позиции скролла окна задачи — переживает перезагрузку:
-  // после reload (когда окно восстановлено) возвращаемся ровно туда, где скроллили.
-  // Ключ — по taskId. Чистится при явном закрытии окна (см. handleClose).
-  useEffect(() => {
-    if (state?.mode !== 'edit' || !editTaskId) return;
-    const key = `pf-task-scroll:${editTaskId}`;
-    const findRoot = (): HTMLElement | null => {
-      let root: HTMLElement | null = titleSentinelRef.current?.parentElement ?? null;
-      while (root) {
-        const oy = getComputedStyle(root).overflowY;
-        if (oy === 'auto' || oy === 'scroll') break;
-        root = root.parentElement;
-      }
-      return root;
-    };
-    const onScroll = (): void => {
-      const r = findRoot();
-      if (r) {
-        try {
-          sessionStorage.setItem(key, String(Math.round(r.scrollTop)));
-        } catch {
-          /* ignore */
-        }
-      }
-    };
-    let saved = 0;
-    try {
-      saved = Number.parseInt(sessionStorage.getItem(key) ?? '0', 10) || 0;
-    } catch {
-      /* ignore */
-    }
-    let raf = 0;
-    let tries = 0;
-    // Тело подгружается лениво — восстанавливаем scrollTop, как только контент дорос
-    // до нужной высоты (или после разумного числа кадров — fallback).
-    const tryRestore = (): void => {
-      const r = findRoot();
-      if (r && (r.scrollHeight - r.clientHeight >= saved || tries > 40)) {
-        r.scrollTop = saved;
-        window.addEventListener('scroll', onScroll, true);
-        return;
-      }
-      tries += 1;
-      raf = requestAnimationFrame(tryRestore);
-    };
-    if (saved > 0) raf = requestAnimationFrame(tryRestore);
-    else window.addEventListener('scroll', onScroll, true);
-    return () => {
-      cancelAnimationFrame(raf);
-      window.removeEventListener('scroll', onScroll, true);
-    };
-  }, [state?.mode, editTaskId]);
+  const { titleSentinelRef, stickyBarRef, showStickyTitle, scrollToTaskTop } = useStickyTitle(state, openTaskId, editTaskId);
 
   // autoFocus только на desktop — на мобильных клавиатура сразу перекрывает диалог.
   const isCoarsePointer =
@@ -1032,185 +848,6 @@ export function TaskDrawer({
     }
   };
 
-  // Закрытие шторки — двойная стрелка вправо (как «свернуть» у левой панели): окно
-  // «уезжает» обратно за правый край. Стоит слева в шапке, крестика справа больше нет.
-  // На телефоне окно — нижний лист, «уехать вправо» ему некуда: там обычный крестик.
-  const renderCloseButton = (): React.ReactElement => (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon"
-      className="group/x size-7 shrink-0 text-muted-foreground hover:text-foreground sm:size-7"
-      onClick={handleClose}
-      aria-label="Закрыть"
-      title="Закрыть"
-    >
-      {isDesktop || asPage ? (
-        <ChevronsRight className="size-3.5 motion-safe:transition-transform duration-200 group-hover/x:translate-x-0.5" />
-      ) : (
-        <X className="size-4" />
-      )}
-    </Button>
-  );
-
-  // Кнопка «развернуть/свернуть окно» — рядом с кнопкой закрытия. В обычном окне-оверлее
-  // открывает задачу ОТДЕЛЬНОЙ СТРАНИЦЕЙ (/projects/:id/tasks/:taskId). На самой странице
-  // НЕ исчезает (по просьбе): сворачивает обратно в окно-оверлей внутри проекта
-  // (/projects/:id?task=:taskId) — задача не закрывается, просто открывается окном, как было.
-  const renderMaximizeButton = (): React.ReactElement | null => {
-    const pageTask = state?.mode === 'edit' ? state.task : null;
-    if (!pageTask || !isDesktop) return null;
-    if (asPage) {
-      return (
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          className="size-7 shrink-0 text-muted-foreground hover:text-foreground sm:size-7"
-          onClick={() => navigate(`/projects/${pageTask.projectId}?task=${pageTask.id}`)}
-          aria-label="Открыть окном в проекте"
-          title="Открыть окном в проекте"
-        >
-          <Minimize2 className="size-3.5" />
-        </Button>
-      );
-    }
-    return (
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon"
-        className="size-7 shrink-0 text-muted-foreground hover:text-foreground sm:size-7"
-        onClick={() => navigate(`/projects/${pageTask.projectId}/tasks/${pageTask.id}`)}
-        aria-label="Развернуть на весь экран"
-        title="Развернуть на весь экран"
-      >
-        <Maximize2 className="size-3.5" />
-      </Button>
-    );
-  };
-
-  // Переключатель ширины колонки на странице задачи (asPage): по центру ↔ во всю ширину.
-  // Режим запоминается (localStorage), следующая открытая страница задачи стартует так же.
-  const renderPageWidthToggle = (): React.ReactElement | null => {
-    if (!asPage || !isDesktop) return null;
-    return (
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon"
-        className="size-7 shrink-0 text-muted-foreground hover:text-foreground sm:size-7"
-        onClick={toggleAsPageWide}
-        aria-label={asPageWide ? 'Колонка по центру' : 'Во всю ширину'}
-        title={asPageWide ? 'Колонка по центру' : 'Во всю ширину'}
-      >
-        {asPageWide ? (
-          <ChevronsRightLeft className="size-3.5" />
-        ) : (
-          <ChevronsLeftRight className="size-3.5" />
-        )}
-      </Button>
-    );
-  };
-
-  // Переключатель peek-режима окна (Notion «Open in»): сбоку / по центру / отдельная
-  // страница / новая вкладка. Первые два — layout-режимы (запоминаются), последние два —
-  // одноразовая навигация. Только desktop-оверлей (в asPage/мобиле не показываем).
-  const renderPeekSwitcher = (): React.ReactElement | null => {
-    const swTask = state?.mode === 'edit' ? state.task : null;
-    if (!swTask || asPage || !isDesktop) return null;
-    const taskUrl = `/projects/${swTask.projectId}/tasks/${swTask.id}`;
-    const CurrentIcon = peekMode === 'center' ? AppWindow : PanelRight;
-    return (
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="size-7 shrink-0 text-muted-foreground hover:text-foreground sm:size-7"
-            aria-label="Режим окна"
-            title="Режим окна"
-          >
-            <CurrentIcon className="size-3.5" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="min-w-[210px]">
-          <DropdownMenuItem onSelect={() => setPeekMode('right')}>
-            <PanelRight className="text-muted-foreground" />
-            <span className="flex-1">Сбоку</span>
-            {peekMode === 'right' && <Check className="size-4 text-foreground" />}
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => setPeekMode('center')}>
-            <AppWindow className="text-muted-foreground" />
-            <span className="flex-1">По центру</span>
-            {peekMode === 'center' && <Check className="size-4 text-foreground" />}
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => navigate(taskUrl)}>
-            <Maximize2 className="text-muted-foreground" />
-            <span className="flex-1">Отдельной страницей</span>
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            onSelect={() => {
-              try {
-                window.open(taskUrl, '_blank', 'noopener');
-              } catch {
-                /* окно недоступно */
-              }
-            }}
-          >
-            <ExternalLink className="text-muted-foreground" />
-            <span className="flex-1">Открыть в новой вкладке</span>
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-    );
-  };
-
-  // Hover-контролы в ТОПБАРЕ (Notion-style): при наведении на верхнюю панель после кнопок
-  // закрыть/развернуть проявляются | линия | переключатель peek | линия | пред/след.
-  // Пред/след всегда видны (серые/неактивные, если нет соседа по колонке). Пока открыт
-  // dropdown peek-режима — кластер не гаснет. Только desktop-оверлей.
-  const renderTopHoverControls = (): React.ReactElement | null => {
-    if (asPage || !isDesktop) return null;
-    return (
-      <div
-        className={cn(
-          'flex items-center gap-1 transition-opacity duration-150 focus-within:opacity-100 has-[[data-state=open]]:opacity-100',
-          topZoneHover ? 'opacity-100' : 'opacity-0',
-        )}
-      >
-        <span className="h-4 w-px shrink-0 bg-border" aria-hidden />
-        {renderPeekSwitcher()}
-        <span className="h-4 w-px shrink-0 bg-border" aria-hidden />
-        <div className="flex items-center">
-          <Button
-            variant="ghost"
-            size="icon"
-            className="size-7 text-muted-foreground hover:text-foreground disabled:opacity-30"
-            disabled={!onPrev}
-            onClick={onPrev}
-            aria-label="Предыдущая задача"
-            title="Предыдущая задача (задача выше)"
-          >
-            <ChevronUp className="size-4" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="size-7 text-muted-foreground hover:text-foreground disabled:opacity-30"
-            disabled={!onNext}
-            onClick={onNext}
-            aria-label="Следующая задача"
-            title="Следующая задача (задача ниже)"
-          >
-            <ChevronDown className="size-4" />
-          </Button>
-        </div>
-      </div>
-    );
-  };
-
   const sourceTask = state?.mode === 'edit' ? state.task : null;
   const [statusResult, setStatusResult] = useState<Task | null>(null);
   // Inbox can retain the initial task prop. Keep the acknowledged status until the
@@ -1309,6 +946,7 @@ export function TaskDrawer({
     );
   // В asPage — всегда одна центрированная колонка (Notion-style страница), без split.
   const isSplit = asPage ? false : isSplitRaw;
+  const { renderCloseButton, renderMaximizeButton, renderPageWidthToggle, renderTopHoverControls } = createDrawerHeaderControls({ state, asPage, isDesktop, navigate, handleClose, asPageWide, toggleAsPageWide, peekMode, setPeekMode, topZoneHover, onPrev, onNext });
 
   // E1: окно задачи — ОВЕРЛЕЙ поверх страницы. Ширину в главный <main> больше НЕ публикуем
   // (всегда 0), поэтому страница не сужается и крошки/обложка не «дёргаются» при ресайзе окна.
@@ -2441,3 +2079,4 @@ function TaskCommentsSection({
 }
 
 // =========================================================
+
