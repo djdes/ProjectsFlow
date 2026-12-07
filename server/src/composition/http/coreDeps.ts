@@ -2,6 +2,7 @@
 import type { AppDeps } from '../../presentation/http.js';
 import { AppErrorReports } from '../../application/app-errors/AppErrorReports.js';
 import { FileDeployedRevision } from '../../infrastructure/deployment/FileDeployedRevision.js';
+import { deployedBuildFile } from './deployedBuildFile.js';
 import { GetCurrentUser } from '../../application/auth/GetCurrentUser.js';
 import { GetDeploymentStatus } from '../../application/deployment/GetDeploymentStatus.js';
 import { GetProjectWorkerActivity } from '../../application/live/GetProjectWorkerActivity.js';
@@ -35,7 +36,7 @@ import { deploymentAuditRuns } from '../overview.js';
 
 export const deploymentHttpDeps: AppDeps['deployment'] = new GetDeploymentStatus({
   now,
-  revision: new FileDeployedRevision(new URL('../../client/dist/build.json', import.meta.url)),
+  revision: new FileDeployedRevision(deployedBuildFile),
   source: new GithubActionsDeploymentRepository({
     repository: 'djdes/ProjectsFlow', workflow: 'deploy.yml',
     getCredential: async () => {
