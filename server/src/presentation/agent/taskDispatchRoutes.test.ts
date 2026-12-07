@@ -55,6 +55,9 @@ test('agent API forbids delegation, defaults to drafts and preserves existing wo
     status = 'awaiting_clarification';
     assert.equal((await post('/task/comments', { body: '<!-- ralph-answer {"id":"question","value":"retry"} -->' })).status, 201);
     assert.equal(resumed, false, 'Agent markers cannot resume the worker');
+    // A parked task (already delegated by a person) may go back to the worker queue.
+    assert.equal((await post('/task/move', { targetStatus: 'todo' })).status, 200);
+    assert.equal(writes.at(-1)?.targetStatus, 'todo');
     assert.equal((await fetch(base, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ description: 'Без входа' }) })).status, 401);
   } finally {
     await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
