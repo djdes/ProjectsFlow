@@ -40,6 +40,7 @@ async function withServer(actor: string, run: (url: string, queued: string[]) =>
   app.use('/api/agent', agentApiRouter({
     authenticate: { async execute() { return { user: { id: actor }, token: { id: 'token', scopeKind: 'account' } }; } },
     broadcastTelegramByTask: broadcast,
+    maxAttachmentBytes: 1024 * 1024,
   } as unknown as Parameters<typeof agentApiRouter>[0]));
   app.use(errorHandler);
   const server = createServer(app);

@@ -22,6 +22,7 @@ test('agent API forbids delegation, defaults to drafts and preserves existing wo
     createComment: { async execute(input: Record<string, unknown>) { writes.push(input); return { ...input, id: 'comment', createdAt: new Date(), updatedAt: new Date() }; } },
     maybeReopenForClarification: { async execute() { resumed = true; return null; } },
     notifyCommentAdded() {}, notifyStatusChanged() {},
+    maxAttachmentBytes: 1024 * 1024,
   } as unknown as Parameters<typeof agentApiRouter>[0]));
   app.use(errorHandler);
   const server = createServer(app);

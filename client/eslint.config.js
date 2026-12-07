@@ -7,6 +7,12 @@ import jsxA11yX from 'eslint-plugin-jsx-a11y-x';
 import tseslint from 'typescript-eslint';
 import { defineConfig, globalIgnores } from 'eslint/config';
 
+// Политика boundaries: слой `from` может импортировать только слои из `to`.
+const layer = (from, to) => ({
+  from: { element: { type: from } },
+  allow: { to: { element: { types: to } } },
+});
+
 // Shared by the border rules below (see the comments there).
 const BORDER_SHADE = '/(^|[\\s:])(border|divide)-border\\/\\d/';
 const BORDER_PALETTE = '/(^|[\\s:])border-(gray|slate|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\\d/';
@@ -87,46 +93,31 @@ export default defineConfig([
       // (например, использование state-переменной внутри async-callback). Отключаем.
       'react-hooks/immutability': 'off',
       // Главное правило: однонаправленные зависимости между слоями.
-      'boundaries/element-types': [
+      'boundaries/dependencies': [
         'error',
         {
           default: 'disallow',
-          rules: [
+          policies: [
             // domain не может импортировать ничего из других слоёв
-            { from: 'domain', allow: ['domain'] },
+            layer('domain', ['domain']),
             // application видит только domain
-            { from: 'application', allow: ['domain', 'application'] },
+            layer('application', ['domain', 'application']),
             // infrastructure реализует порты application, тянет domain + shared (@/lib/HttpError)
-            { from: 'infrastructure', allow: ['domain', 'application', 'infrastructure', 'shared'] },
+            layer('infrastructure', ['domain', 'application', 'infrastructure', 'shared']),
             // DI-контейнер — единственный «мост»: собирает моки/http-адаптеры и отдаёт
             // use-case'ы наружу. Ему можно всё, что реализует порты + shared.
-            { from: 'di', allow: ['domain', 'application', 'infrastructure', 'di', 'shared'] },
+            layer('di', ['domain', 'application', 'infrastructure', 'di', 'shared']),
             // presentation видит application/domain + shared/ui-kit + di-мост. НЕ infrastructure/* напрямую.
-            {
-              from: 'presentation',
-              allow: ['domain', 'application', 'presentation', 'shared', 'ui-kit', 'di'],
-            },
+            layer('presentation', ['domain', 'application', 'presentation', 'shared', 'ui-kit', 'di']),
             // ui-kit (shadcn) использует shared/lib (cn helper) и React/Radix. Плюс несколько
             // примитивов потребляют app-провайдеры (Toaster→useTheme, SegmentedControl→useMotion,
             // auto-grow-textarea→useAutoGrowTextarea) — сознательный shadcn-компромисс, поэтому
             // presentation в allow. Важные направления (domain/application/infra чистота) остаются строгими.
-            { from: 'ui-kit', allow: ['shared', 'ui-kit', 'presentation'] },
+            layer('ui-kit', ['shared', 'ui-kit', 'presentation']),
             // shared/lib — листовой слой
-            { from: 'shared', allow: ['shared'] },
+            layer('shared', ['shared']),
             // entrypoint собирает всё
-            {
-              from: 'entrypoint',
-              allow: [
-                'domain',
-                'application',
-                'infrastructure',
-                'di',
-                'presentation',
-                'shared',
-                'ui-kit',
-                'styles',
-              ],
-            },
+            layer('entrypoint', ['domain', 'application', 'infrastructure', 'di', 'presentation', 'shared', 'ui-kit', 'styles']),
           ],
         },
       ],
