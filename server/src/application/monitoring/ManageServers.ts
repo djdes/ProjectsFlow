@@ -1,7 +1,7 @@
 import type { ProjectMemberRepository } from '../project/ProjectMemberRepository.js';
 import type { ProjectRepository } from '../project/ProjectRepository.js';
 import { requireProjectAccess } from '../project/projectAccess.js';
-import type { InMemoryRateLimiter } from '../../infrastructure/ratelimit/InMemoryRateLimiter.js';
+import type { RateLimiter } from '../ports/RateLimiter.js';
 import type { ServerRepository, UpdateServerPatch } from './ServerRepository.js';
 import type { CollectLocalSnapshot } from './CollectLocalSnapshot.js';
 import type { ProjectServer, ServerConfigInput } from '../../domain/monitoring/ProjectServer.js';
@@ -18,7 +18,7 @@ type Deps = {
   readonly servers: ServerRepository;
   readonly idGen: () => string;
   readonly collectLocal: CollectLocalSnapshot;
-  readonly rateLimiter: InMemoryRateLimiter;
+  readonly rateLimiter: RateLimiter;
 };
 
 // Абсолютный путь без traversal/NUL/control-символов. Defense-in-depth — сам collector

@@ -20,7 +20,7 @@ import {
   AiConversationRunNotFoundError,
   AiConversationValidationError,
 } from '../../domain/ai-conversation/errors.js';
-import type { AiConversationEventHub } from '../../infrastructure/realtime/AiConversationEventHub.js';
+import type { AiConversationEventPublisher } from './AiConversationEventPublisher.js';
 import { requireProjectAccess, type ProjectAccessDeps } from '../project/projectAccess.js';
 import type {
   AiConversationRepository,
@@ -38,7 +38,7 @@ const MAX_PAGE = 100;
 export type AiConversationServiceDeps = {
   readonly repo: AiConversationRepository;
   readonly projectAccess: ProjectAccessDeps;
-  readonly eventHub: AiConversationEventHub;
+  readonly eventHub: AiConversationEventPublisher;
   readonly idGen: () => string;
   readonly now?: () => Date;
   readonly resolvePersonalDispatcher: (userId: string) => Promise<string | null>;

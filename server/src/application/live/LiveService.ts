@@ -4,7 +4,7 @@ import { requireProjectAccess, requireDispatcherAccess } from '../project/projec
 import { isTaskHiddenByRules } from '../task/taskAuthorization.js';
 import type { ProjectEventBroadcaster } from '../realtime/ProjectEventBroadcaster.js';
 import type { LiveRepository, FinishLiveSessionInput } from './LiveRepository.js';
-import type { LiveEventHub } from '../../infrastructure/realtime/LiveEventHub.js';
+import type { LiveEventPublisher } from './LiveEventPublisher.js';
 import type { LiveSession, LiveSessionFinalStatus } from '../../domain/live/LiveSession.js';
 import type { LiveEvent, LiveEventInput } from '../../domain/live/LiveEvent.js';
 import type { LiveFileDiff, LiveFileChange } from '../../domain/live/LiveFileDiff.js';
@@ -26,7 +26,7 @@ export type LiveServiceDeps = {
   };
   readonly broadcaster: ProjectEventBroadcaster;
   // Firehose live-событий для открытых SSE-вкладок (task-scoped, не per-user bus).
-  readonly liveEventHub: LiveEventHub;
+  readonly liveEventHub: LiveEventPublisher;
   readonly idGen: () => string;
   // Метеринг расхода ИИ: списываем с профиля создателя задачи. Best-effort.
   readonly recordUsage?: RecordUsage;
