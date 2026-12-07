@@ -54,6 +54,7 @@ export function FeedRow({
 }): React.ReactElement {
   return (
     <TooltipProvider delayDuration={550} skipDelayDuration={120}>
+      {/* eslint-disable-next-line jsx-a11y-x/click-events-have-key-events, jsx-a11y-x/no-noninteractive-element-interactions -- вся строка — мышиная цель; действия внутри — вложенные кнопки */}
       <li onClick={onClick} className={cn('group flex gap-2.5 rounded-md px-2 py-1.5 transition-colors', className)}>
         <span className="shrink-0">{avatar}</span>
         <div className="min-w-0 flex-1">

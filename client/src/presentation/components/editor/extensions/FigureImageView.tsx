@@ -49,6 +49,7 @@ export function FigureImageView({ node, deleteNode }: NodeViewProps): React.Reac
         </div>
       ) : displaySrc && !displayError ? (
         <div className="group/img relative inline-block max-w-full" contentEditable={false}>
+          {/* eslint-disable-next-line jsx-a11y-x/click-events-have-key-events, jsx-a11y-x/no-noninteractive-element-interactions -- клик открывает лайтбокс; зум с клавиатуры пока не реализован (известный пробел) */}
           <img
             src={displaySrc}
             alt=""
@@ -103,6 +104,7 @@ export function FigureImageView({ node, deleteNode }: NodeViewProps): React.Reac
             className="fixed inset-0 z-[100] flex items-center justify-center p-4 focus:outline-none"
           >
             <DialogPrimitive.Title className="sr-only">Просмотр изображения</DialogPrimitive.Title>
+            {/* eslint-disable-next-line jsx-a11y-x/click-events-have-key-events, jsx-a11y-x/no-noninteractive-element-interactions -- клик по картинке в лайтбоксе не закрывает его (stopPropagation) */}
             <img
               src={displaySrc}
               alt=""

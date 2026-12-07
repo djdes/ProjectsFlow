@@ -236,6 +236,7 @@ export function ViewsOverflowMenu({
       </button>
       {open &&
         createPortal(
+          // eslint-disable-next-line jsx-a11y-x/no-noninteractive-element-interactions -- role=dialog с Escape-обработчиком; правило считает диалог неинтерактивным
           <div
             ref={popupRef}
             role="dialog"

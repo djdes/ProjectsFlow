@@ -388,6 +388,7 @@ function TaskLiveChat({
         onTouchStartCapture={pauseFollow}
         onKeyDownCapture={(event) => { if (['ArrowUp', 'PageUp', 'Home'].includes(event.key)) pauseFollow(); }}
         data-pf-worker-chat=""
+        // eslint-disable-next-line jsx-a11y-x/no-noninteractive-tabindex -- прокручиваемый лог: фокус для скролла с клавиатуры (WCAG 2.1.1)
         tabIndex={0}
         role="log"
         aria-live="off"

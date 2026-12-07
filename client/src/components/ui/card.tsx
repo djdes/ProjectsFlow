@@ -26,6 +26,7 @@ export function CardTitle({
   ...props
 }: React.HTMLAttributes<HTMLHeadingElement>): React.ReactElement {
   return (
+    // eslint-disable-next-line jsx-a11y-x/heading-has-content -- содержимое задаётся потребителем через children (shadcn-примитив)
     <h3 className={cn('text-base font-semibold leading-tight tracking-tight', className)} {...props} />
   );
 }

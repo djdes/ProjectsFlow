@@ -294,7 +294,7 @@ export function SettingsSection({
                 {socialImageUrl && (
                   <img
                     src={socialImageUrl}
-                    alt="Предпросмотр social image"
+                    alt="Превью для соцсетей"
                     className="h-20 w-full rounded-lg border object-cover"
                   />
                 )}

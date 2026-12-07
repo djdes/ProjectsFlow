@@ -105,9 +105,10 @@ export function KanbanColumnMenu({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-60">
-        <div className="px-2 py-1.5" onKeyDown={handleKeyDown}>
+        <div className="px-2 py-1.5">
           <input
             ref={inputRef}
+            onKeyDown={handleKeyDown}
             value={labelDraft}
             onChange={(e) => setLabelDraft(e.target.value)}
             onBlur={commitLabel}

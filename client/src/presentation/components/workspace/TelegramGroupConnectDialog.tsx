@@ -142,6 +142,7 @@ export function TelegramGroupConnectDialog({
             </Button>
           ) : (
             <Button asChild disabled={link.status !== 'ready'}>
+              {/* eslint-disable-next-line jsx-a11y-x/anchor-is-valid -- ссылка без href, пока она не готова; состояние выражено через aria-disabled */}
               <a
                 href={link.status === 'ready' ? link.url : undefined}
                 target="_blank"

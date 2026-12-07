@@ -817,6 +817,7 @@ export const RichTextEditor = React.forwardRef<RichTextEditorHandle, RichTextEdi
       {/* Меню типов блока по «+» (Notion-style): бэкдроп для клика-мимо + список у курсора. */}
       {blockMenu && editor ? (
         <>
+          {/* eslint-disable-next-line jsx-a11y-x/no-static-element-interactions -- невидимый бэкдроп для клика-мимо, не элемент управления */}
           <div
             className="fixed inset-0 z-[59]"
             onMouseDown={(e) => {

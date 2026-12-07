@@ -543,6 +543,7 @@ function ListRow({
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>
+        {/* eslint-disable-next-line jsx-a11y-x/click-events-have-key-events, jsx-a11y-x/no-static-element-interactions -- строка целиком — drag/клик-цель; действия внутри — кнопки и ссылки */}
         <div
           data-pf-task-id={task.id}
           // Notion: строку списка можно тащить за ЛЮБОЕ место (не только за «⋮⋮») —
@@ -598,6 +599,7 @@ function ListRow({
           {/* Hover-контролы в левом поле (Notion): «+», «⋮⋮» (клик-меню/drag) и чекбокс.
               На телефоне их нет: без наведения они были невидимыми, но нажимались. Меню
               задачи там открывается долгим нажатием на строку. */}
+          {/* eslint-disable-next-line jsx-a11y-x/click-events-have-key-events, jsx-a11y-x/no-static-element-interactions -- проглатывает всплытие клика, сам не управляет; внутри — настоящие кнопки */}
           <div
             className={cn(
               'absolute -start-14 inset-bs-1/2 flex -translate-y-1/2 items-center gap-0 transition-opacity duration-100 max-sm:hidden',

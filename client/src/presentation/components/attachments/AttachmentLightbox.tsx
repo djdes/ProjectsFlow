@@ -157,6 +157,7 @@ function AttachmentGallery({
             onToggleZoom={() => setZoomed((value) => !value)}
           />
         ) : mp4 ? (
+          // eslint-disable-next-line jsx-a11y-x/media-has-caption -- видео, загруженное пользователем; субтитров (track) у него нет
           <video
             key={attachment.id}
             src={attachment.url}
