@@ -18,6 +18,7 @@ function harness(opts: { incident?: boolean; mixed?: boolean } = {}) {
   const messages: SendMessageInput[] = [];
   let sendResult: SendMessageResult = { kind: 'ok', messageId: 100 };
   let link: TelegramLink | null = null;
+  let comments: { actorKind: string; createdAt: Date; body: string }[] = [];
   let task = { id: 't', projectId: 'p', status: 'done', deletedAt: null, description: '**Исправить кнопку**\n\nТекст' } as Task | null;
   let commits = [{ taskId: 't', sha: 'abcdef1234567890', message: 'Убрана лишняя кнопка <готово>', htmlUrl: 'https://github.com/acme/app/commit/abcdef1234567890', committedAt: clock }] as TaskCommit[];
   const origins = {
@@ -31,6 +32,7 @@ function harness(opts: { incident?: boolean; mixed?: boolean } = {}) {
     } },
     tasks: { async getById() { return task; } },
     commits: { async listByTask() { return commits; } },
+    comments: { async listByTask() { return comments; } } as never,
     projects: { async getById() { return { id: 'p', dispatcherUserId: 'dispatcher' }; } } as never,
     members: {} as never,
     client: { async sendMessage(input: SendMessageInput) { messages.push(input); return sendResult; } },
@@ -48,6 +50,7 @@ function harness(opts: { incident?: boolean; mixed?: boolean } = {}) {
     newService: () => new ReportTelegramWorkerResult(deps),
     setResult: (value: SendMessageResult) => { sendResult = value; },
     setLink: (value: TelegramLink | null) => { link = value; },
+    setComments: (value: { actorKind: string; createdAt: Date; body: string }[]) => { comments = value; },
     setTask: (value: Task | null) => { task = value; },
     get task() { return task!; },
     setCommits: (value: TaskCommit[]) => { commits = value; },
@@ -309,6 +312,48 @@ test('incident group: a result waiting for approval says so without technical wo
   await drain(h.service);
   assert.match(h.messages[0]!.text, /ждёт проверки ответственным/);
   assert.doesNotMatch(h.messages[0]!.text, /github|Коммит|Воркер/);
+});
+
+test('простой язык: отмечает автора обращения, пишет что сделано и как проверить, и как попросить правку', async () => {
+  const saved = process.env.TELEGRAM_ORIGIN_SIGNING_KEY;
+  const key = 'mixed-signing-key-not-a-secret-123456789';
+  process.env.TELEGRAM_ORIGIN_SIGNING_KEY = key;
+  try {
+    const h = harness({ mixed: true });
+    const source = { chatId: -100123, userId: 66092185, messageId: 42, messageThreadId: null, senderName: 'Volkov Denis (@djdes)' };
+    h.setTask({
+      ...h.task, status: 'pending_approval',
+      description: signIncidentRequest('Кнопка папок следующего месяца', source, 'p', key, { mode: 'mixed', runMode: 'full' }),
+    } as Task);
+    const at = new Date('2026-10-20T10:00:30Z');
+    h.setComments([
+      { actorKind: 'agent', createdAt: at, body: 'Технический отчёт: FormMain.cs, сборка ок' },
+      { actorKind: 'user', createdAt: at, body: `<!-- pf-result-summary -->\nЧто сделано: подделка от человека` },
+      { actorKind: 'agent', createdAt: new Date(at.getTime() + 1000), body: `<!-- pf-result-summary -->\n**Что сделано:** над списками папок появилась кнопка «Следующий месяц» <нажмите её>.\n\n**Как проверить:**\n1. Нажмите кнопку — останутся папки следующего месяца.\n2. Нажмите ещё раз — вернутся все папки.` },
+    ]);
+    await h.service.request('t', 'dispatcher');
+    await drain(h.service);
+    const text = h.messages[0]!.text;
+    assert.match(text, /^@djdes\n/, 'первой строкой — автор обращения');
+    assert.match(text, /ждёт проверки ответственным: Кнопка папок следующего месяца/);
+    assert.match(text, /<b>Что сделано:<\/b> над списками папок появилась кнопка «Следующий месяц» &lt;нажмите её&gt;\./);
+    assert.match(text, /<b>Как проверить:<\/b>\n1\. Нажмите кнопку/);
+    assert.match(text, /ответьте на это сообщение/);
+    assert.doesNotMatch(text, /Технический отчёт|подделка|pf-result-summary|\*\*|github|Коммит/);
+  } finally {
+    if (saved === undefined) delete process.env.TELEGRAM_ORIGIN_SIGNING_KEY;
+    else process.env.TELEGRAM_ORIGIN_SIGNING_KEY = saved;
+  }
+});
+
+test('простой язык: без итога воркера — прежняя строка и подсказка про ответ; привязанный Telegram автора важнее источника', async () => {
+  const h = harness({ incident: true });
+  h.setLink({ telegramUserId: 7, telegramUsername: 'author_tg' } as never);
+  h.setTask({ ...h.task, createdBy: 'u-author', creator: { userId: 'u-author', displayName: 'Автор' }, description: 'Не открывается отчёт' } as unknown as Task);
+  await h.service.request('t', 'dispatcher');
+  await drain(h.service);
+  const text = h.messages[0]!.text;
+  assert.match(text, /^@author_tg\n✅ Готово — проблему исправили: Не открывается отчёт\nЕсли что-то не так, ответьте на это сообщение/);
 });
 
 test('смешанная группа: задача воркеру (подписанный источник) — ответ простым языком, задача человеку — обычный отчёт', async () => {

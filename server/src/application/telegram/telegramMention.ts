@@ -5,7 +5,7 @@ import { escapeHtml } from '../../domain/task/digestFormat.js';
 // Telegram сам делает из него mention и присылает уведомление. Без username — ссылка
 // tg://user на привязанный аккаунт. Telegram не привязан — просто имя: в общей сводке
 // человек всё равно должен быть виден, даже если уведомление ему не придёт.
-export function telegramPersonMention(displayName: string, link: TelegramLink | null): string {
+export function telegramPersonMention(displayName: string, link: Pick<TelegramLink, 'telegramUserId' | 'telegramUsername'> | null): string {
   if (!link) return escapeHtml(displayName);
   const username = link.telegramUsername?.replace(/^@/, '').trim();
   if (username && /^[A-Za-z0-9_]{5,32}$/.test(username)) return `@${escapeHtml(username)}`;

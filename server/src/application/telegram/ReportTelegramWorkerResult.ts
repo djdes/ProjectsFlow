@@ -121,13 +121,19 @@ export class ReportTelegramWorkerResult {
       const description = stripIntakeOrigin(task.description ?? '') || 'Задача';
       const title = compact(description.split('\n')[0] ?? description, 140);
       if (await this.isIncident(origin.chatId) || (await this.isMixedWorkerTask(origin.chatId, task))) {
-        // Автор жалобы — не разработчик: ни коммитов, ни упоминаний, только итог по-человечески.
+        // Автор обращения — не разработчик: без коммитов и технических слов. Отмечаем его самого
+        // (не исполнителя), пишем простыми словами, что сделано и как проверить, и как попросить правку.
         const base = task.status === 'pending_approval'
           ? `✅ Исправление по вашему обращению готово и ждёт проверки ответственным: ${escapeTelegramHtml(title)}`
-          : `✅ Готово — проблему исправили: ${escapeTelegramHtml(title)}\nЕсли что-то всё ещё не так, ответьте на это сообщение.`;
+          : `✅ Готово — проблему исправили: ${escapeTelegramHtml(title)}`;
+        const author = await this.authorMention(task);
+        const summary = await this.resultSummary(task.id, completion.startedAt);
         const prod = await this.prodLine(task.id, completion.startedAt);
-        await this.send(origin, token, now, task.id, prod ? `${base}
-${prod}` : base);
+        const text = [
+          author, base, summary, prod,
+          'Если что-то не так, ответьте на это сообщение — опишите, что поправить.',
+        ].filter(Boolean).join('\n');
+        await this.send(origin, token, now, task.id, text);
         return;
       }
       const commits = await this.deps.commits.listByTask(task.id);
@@ -167,6 +173,34 @@ ${prod}` : base);
       .map((c) => c.body));
   }
 
+  // Кто поставил задачу: привязанный Telegram создателя, иначе отправитель из подписанного
+  // источника обращения (id и «Имя (@username)» из группы).
+  private async authorMention(task: Task): Promise<string> {
+    if (task.createdBy && this.deps.users) {
+      const link = await this.deps.users.getTelegramLink(task.createdBy).catch(() => null);
+      if (link) return telegramPersonMention(task.creator?.displayName ?? link.telegramFirstName ?? 'Автор', link);
+    }
+    const signed = readIncidentOrigin(task.description ?? '', incidentSigningKey());
+    if (!signed || !Number.isSafeInteger(signed.userId) || signed.userId <= 0) return '';
+    const m = /^(.*?)\s*\(@([A-Za-z0-9_]{5,32})\)\s*$/.exec(signed.senderName ?? '');
+    const name = (m ? m[1] : signed.senderName)?.trim() || 'Автор';
+    return telegramPersonMention(name, {
+      telegramUserId: signed.userId, telegramUsername: m ? m[2]! : null,
+    });
+  }
+
+  // Итог простыми словами: воркер пишет его последним комментарием прогона с меткой
+  // `<!-- pf-result-summary -->` («Что сделано» + «Как проверить»). Нет такого — без итога.
+  private async resultSummary(taskId: string, since: Date): Promise<string | null> {
+    if (!this.deps.comments) return null;
+    const comments = await this.deps.comments.listByTask(taskId).catch(() => []);
+    const last = comments
+      .filter((c) => c.actorKind !== 'user' && c.createdAt.getTime() >= since.getTime() && c.body.includes(RESULT_SUMMARY_MARKER))
+      .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
+      .at(-1);
+    return last ? formatResultSummary(last.body) : null;
+  }
+
   private async isMixedWorkerTask(chatId: number, task: Task): Promise<boolean> {
     if (!this.deps.incidentChats?.isMixed) return false;
     const signed = readIncidentOrigin(task.description ?? '', incidentSigningKey());
@@ -196,6 +230,24 @@ ${prod}` : base);
       await this.deps.outbox.retry(origin.id, token, new Date(now.getTime() + delay));
     }
   }
+}
+
+export const RESULT_SUMMARY_MARKER = '<!-- pf-result-summary -->';
+const SUMMARY_MAX = 1500;
+
+// Комментарий воркера → текст для Telegram (HTML): без HTML-комментариев и markdown-разметки,
+// заголовки разделов жирным, не длиннее SUMMARY_MAX.
+export function formatResultSummary(body: string): string | null {
+  const plain = body
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/\r/g, '')
+    .replace(/^#{1,6}\s*/gm, '')
+    .replace(/\*\*|__|`/g, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  if (!plain) return null;
+  const cut = plain.length > SUMMARY_MAX ? plain.slice(0, SUMMARY_MAX).replace(/\s+\S*$/, '') + '…' : plain;
+  return escapeTelegramHtml(cut).replace(/^(Что сделано|Как проверить):/gm, '<b>$1:</b>');
 }
 
 export function prodStatusLine(workerCommentBodies: readonly string[]): string | null {
