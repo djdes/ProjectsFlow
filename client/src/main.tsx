@@ -15,6 +15,7 @@ import { MotionProvider } from '@/presentation/components/motion/MotionProvider'
 import { AuthProvider } from '@/presentation/auth/AuthProvider';
 import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { ConfirmProvider } from '@/components/ui/confirm-dialog';
 import { ErrorBoundary } from '@/presentation/components/ErrorBoundary';
 import { router } from '@/presentation/app/routes';
 import { trackInputModality } from '@/lib/inputModality';
@@ -60,7 +61,9 @@ ReactDOM.createRoot(root).render(
                   диалогах). Один провайдер на корень покрывает всё; локальные вложенные — их
                   настройки перекрывают этот дефолт для своих поддеревьев. */}
               <TooltipProvider delayDuration={550} skipDelayDuration={120}>
-                <RouterProvider router={router} />
+                <ConfirmProvider>
+                  <RouterProvider router={router} />
+                </ConfirmProvider>
                 <OfflineBanner />
                 <Toaster />
                 <BootReady />

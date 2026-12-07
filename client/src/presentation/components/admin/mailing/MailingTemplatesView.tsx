@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ArrowLeft, FilePlus2, Loader2, Mail, Megaphone, Save, Send, Sparkles, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { LoadingRegion, Skeleton } from '@/components/ui/skeleton';
@@ -62,7 +63,9 @@ export function MailingTemplatesView({ onUseTemplate }: { onUseTemplate: (templa
   const patch = (p: Partial<MailingTemplateDraft>): void => setDraft((d) => ({ ...d, ...p }));
   const patchOffer = (p: Partial<{ badge: string; deadline: string; caption: string; price: string }>): void =>
     setDraft((d) => ({ ...d, offer: { badge: '', deadline: '', ...d.offer, ...p } }));
-  const confirmLeave = (): boolean => !dirty || window.confirm('Есть несохранённые изменения. Закрыть без сохранения?');
+  const confirm = useConfirm();
+  const confirmLeave = async (): Promise<boolean> =>
+    !dirty || (await confirm({ description: 'Есть несохранённые изменения. Закрыть без сохранения?', confirmLabel: 'Закрыть', destructive: true }));
 
   const save = async (): Promise<void> => {
     if (!selection || busy) return;
@@ -86,7 +89,7 @@ export function MailingTemplatesView({ onUseTemplate }: { onUseTemplate: (templa
 
   const remove = async (): Promise<void> => {
     if (selection?.kind !== 'template' || busy) return;
-    if (!window.confirm(`Удалить шаблон «${baseline.name}»? Уже отправленные рассылки сохранятся.`)) return;
+    if (!(await confirm({ description: `Удалить шаблон «${baseline.name}»? Уже отправленные рассылки сохранятся.`, confirmLabel: 'Удалить', destructive: true }))) return;
     setBusy('delete');
     try {
       await mailingRepository.deleteTemplate(selection.id);
@@ -136,7 +139,7 @@ export function MailingTemplatesView({ onUseTemplate }: { onUseTemplate: (templa
   return (
     <div className="grid items-start gap-4 lg:grid-cols-[17rem_minmax(0,1fr)]">
       <aside className={cn('min-w-0 space-y-4', selection && 'max-lg:hidden')} aria-label="Шаблоны писем">
-        <Button className="w-full" onClick={() => confirmLeave() && open({ kind: 'new', starterKey: null }, EMPTY_DRAFT)}>
+        <Button className="w-full" onClick={async () => { if (await confirmLeave()) open({ kind: 'new', starterKey: null }, EMPTY_DRAFT); }}>
           <FilePlus2 className="size-4" /> Новый шаблон
         </Button>
         <div>
@@ -152,7 +155,7 @@ export function MailingTemplatesView({ onUseTemplate }: { onUseTemplate: (templa
                   <button
                     type="button"
                     aria-current={isSelected({ kind: 'template', id: t.id }) ? 'true' : undefined}
-                    onClick={() => confirmLeave() && open({ kind: 'template', id: t.id }, draftOf(t))}
+                    onClick={async () => { if (await confirmLeave()) open({ kind: 'template', id: t.id }, draftOf(t)); }}
                     className={cn(ROW_CLASS, isSelected({ kind: 'template', id: t.id }) ? 'bg-primary-soft text-primary-ink' : 'hover:bg-hover')}
                   >
                     <Mail className="mbs-0.5 size-3.5 shrink-0 text-muted-foreground" />
@@ -174,7 +177,7 @@ export function MailingTemplatesView({ onUseTemplate }: { onUseTemplate: (templa
                 <button
                   type="button"
                   aria-current={isSelected({ kind: 'new', starterKey: s.key }) ? 'true' : undefined}
-                  onClick={() => confirmLeave() && open({ kind: 'new', starterKey: s.key }, draftOf(s))}
+                  onClick={async () => { if (await confirmLeave()) open({ kind: 'new', starterKey: s.key }, draftOf(s)); }}
                   className={cn(ROW_CLASS, isSelected({ kind: 'new', starterKey: s.key }) ? 'bg-primary-soft text-primary-ink' : 'hover:bg-hover')}
                 >
                   <Sparkles className="mbs-0.5 size-3.5 shrink-0 text-muted-foreground" />
@@ -193,7 +196,7 @@ export function MailingTemplatesView({ onUseTemplate }: { onUseTemplate: (templa
         <div className="grid min-w-0 items-start gap-4 2xl:grid-cols-2">
           <section className="min-w-0 space-y-4 rounded-lg bg-card p-3 shadow-card sm:p-4" aria-label="Редактор шаблона">
             <div className="flex items-center gap-2">
-              <Button variant="ghost" size="sm" className="-ms-2 lg:hidden" onClick={() => confirmLeave() && setSelection(null)}>
+              <Button variant="ghost" size="sm" className="-ms-2 lg:hidden" onClick={async () => { if (await confirmLeave()) setSelection(null); }}>
                 <ArrowLeft className="size-4" /> Шаблоны
               </Button>
               <h3 className="min-w-0 flex-1 truncate text-sm font-medium max-lg:text-end">

@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Bot, Check, Copy, Loader2, Plus, Trash2, TriangleAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 import {
   Card,
   CardContent,
@@ -69,8 +70,9 @@ export function AgentAccessCard(): React.ReactElement {
     setCreatedToken(plaintext);
   };
 
+  const confirm = useConfirm();
   const handleRevoke = async (id: string, name: string): Promise<void> => {
-    if (!window.confirm(`Отозвать токен "${name}"? Агенты, использующие его, потеряют доступ.`)) {
+    if (!(await confirm({ description: `Отозвать токен "${name}"? Агенты, использующие его, потеряют доступ.`, confirmLabel: 'Отозвать', destructive: true }))) {
       return;
     }
     try {

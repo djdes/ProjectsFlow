@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ExternalLink, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 import {
   Card,
   CardContent,
@@ -138,8 +139,9 @@ export function TelegramSection(): React.ReactElement {
     }
   };
 
+  const confirm = useConfirm();
   const disconnect = async (): Promise<void> => {
-    if (!confirm('Отвязать Telegram? Уведомления перестанут приходить.')) return;
+    if (!(await confirm({ description: 'Отвязать Telegram? Уведомления перестанут приходить.', confirmLabel: 'Отвязать', destructive: true }))) return;
     try {
       await telegramRepository.disconnect();
       const next = await telegramRepository.getStatus();

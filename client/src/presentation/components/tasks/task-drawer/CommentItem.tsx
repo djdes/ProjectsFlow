@@ -4,6 +4,7 @@ import { Suspense, useRef, useState } from 'react';
 import { CornerDownRight, Download, FileText, Pencil, Reply } from 'lucide-react';
 import { CommentAcknowledgement } from '../CommentAcknowledgement';
 import { Button } from '@/components/ui/button';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 import { toast } from '@/components/ui/sonner';
 import { cn } from '@/lib/utils';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -88,8 +89,9 @@ export function CommentItem({
     }
   };
 
+  const confirm = useConfirm();
   const remove = async (): Promise<void> => {
-    if (!window.confirm('Удалить комментарий?')) return;
+    if (!(await confirm({ description: 'Удалить комментарий?', confirmLabel: 'Удалить', destructive: true }))) return;
     try {
       await taskRepository.deleteComment(projectId, taskId, comment.id);
       onDeleted(comment.id);

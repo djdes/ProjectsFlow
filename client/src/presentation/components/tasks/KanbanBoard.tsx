@@ -33,6 +33,7 @@ import {
   X,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 import { cn } from '@/lib/utils';
 import { DIALOG_CLOSE_MS, playTaskExit } from '@/lib/taskExitFx';
 import {
@@ -513,6 +514,7 @@ export function KanbanBoard({
   // (доска не перемонтируется) — реагируем на смену значения. Сброс ref при пустом query
   // позволяет переоткрыть ту же задачу повторным кликом.
   const deepLinkedTaskRef = useRef<string | null>(null);
+  const confirm = useConfirm();
   useEffect(() => {
     if (loading) return;
     const taskId = searchParams.get('task');
@@ -530,11 +532,13 @@ export function KanbanBoard({
     // С подтверждением: защита от случайного клика и префетча почтовых сканеров
     // (действие идёт в уже авторизованной сессии, право write_project гейтит сервер).
     if (task && task.canEdit !== false && canEdit && searchParams.get('done') === '1') {
-      if (window.confirm('Перенести задачу в «Готово»?')) {
-        void move(task.id, { targetStatus: 'done', beforeTaskId: null, afterTaskId: null })
+      const taskId = task.id;
+      void confirm({ description: 'Перенести задачу в «Готово»?', confirmLabel: 'Перенести' }).then((ok) => {
+        if (!ok) return;
+        void move(taskId, { targetStatus: 'done', beforeTaskId: null, afterTaskId: null })
           .then(() => toast.success('Задача перенесена в «Готово»'))
           .catch((err) => toast.error(`Не удалось: ${(err as Error).message}`));
-      }
+      });
     } else if (task) {
       setDialog({ mode: 'edit', task, scrollToCommentId });
     }
@@ -543,7 +547,7 @@ export function KanbanBoard({
     next.delete('task');
     next.delete('done');
     setSearchParams(next, { replace: true });
-  }, [loading, tasks, searchParams, setSearchParams, move, canEdit]);
+  }, [loading, tasks, searchParams, setSearchParams, move, canEdit, confirm]);
   const [activeId, setActiveId] = useState<string | null>(null);
   // Множество taskId с активной (running) LIVE-сессией — для 🔴 точки на карточке.
   // Обновляется по realtime-событию 'pf:live-changed' (debounce 100мс коалесцирует пачку).

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Clock3, Copy, Mail, RotateCw, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 import { toast } from '@/components/ui/sonner';
 import { useContainer } from '@/infrastructure/di/container';
 import { useCurrentUser } from '@/presentation/hooks/useCurrentUser';
@@ -23,9 +24,10 @@ export function WorkspaceInvitationsList({ workspace, invites, projects, onChang
   const [busy, setBusy] = useState<string | null>(null);
   const [now, setNow] = useState(Date.now);
   useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(timer); }, []);
+  const confirm = useConfirm();
   const act = async (invite: WorkspaceInvite, action: 'copy' | 'resend' | 'revoke'): Promise<void> => {
     if (busy) return;
-    if (action === 'revoke' && !window.confirm(`Отозвать приглашение для ${invite.email ?? 'этой ссылки'}?`)) return;
+    if (action === 'revoke' && !(await confirm({ description: `Отозвать приглашение для ${invite.email ?? 'этой ссылки'}?`, confirmLabel: 'Отозвать', destructive: true }))) return;
     setBusy(invite.id);
     try {
       if (action === 'copy') {

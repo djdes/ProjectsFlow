@@ -13,6 +13,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 import {
   Card,
   CardContent,
@@ -434,10 +435,13 @@ function KanbanColumnsCard({
     }
   };
 
+  const confirm = useConfirm();
   const deleteEverywhere = async (name: string): Promise<void> => {
-    const ok = window.confirm(
-      `Удалить колонку «${name}» во всех проектах пространства? Её задачи переедут в «Черновики».`,
-    );
+    const ok = await confirm({
+      description: `Удалить колонку «${name}» во всех проектах пространства? Её задачи переедут в «Черновики».`,
+      confirmLabel: 'Удалить',
+      destructive: true,
+    });
     if (!ok || busy) return;
     setBusy(true);
     try {
