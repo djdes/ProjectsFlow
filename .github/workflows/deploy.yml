@@ -23,6 +23,10 @@ jobs:
     timeout-minutes: 15
     env:
       RELEASE_NAME: release-${{ github.run_id }}-${{ github.run_attempt }}.tar.gz
+    # Имя архива отдаём деплою: при «Re-run failed jobs» package не пересобирается, и деплой
+    # должен взять архив прошлой попытки, а не искать файл с новым run_attempt.
+    outputs:
+      release_name: ${{ env.RELEASE_NAME }}
 
     steps:
       - uses: actions/checkout@v4
@@ -61,7 +65,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      RELEASE_NAME: release-${{ github.run_id }}-${{ github.run_attempt }}.tar.gz
+      RELEASE_NAME: ${{ needs.package.outputs.release_name }}
 
     steps:
       - uses: actions/download-artifact@v4
