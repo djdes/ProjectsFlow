@@ -121,3 +121,33 @@ jobs:
             pm2 save
           ' _ "$RELEASE_NAME" "$stage" "$DEPLOY_PATH"
           REMOTE
+
+  indexnow:
+    # Сообщаем Яндексу и Bing об изменившихся публичных страницах (IndexNow): новая статья
+    # журнала или новая цена попадают в поиск за часы, а не после планового обхода. Шлём только
+    # то, что менялось в этой выкладке; правки кабинета и сервера ничего не отправляют.
+    # Ошибка здесь выкладку не роняет.
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Submit changed pages to IndexNow
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ -n "$BEFORE" ] && git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
+            git diff --name-only "$BEFORE" "$GITHUB_SHA" | node scripts/submit-indexnow.mjs
+          else
+            echo "Ручной запуск или нет прошлого коммита — список правок неизвестен, ничего не шлём."
+            echo "Всё сразу: node scripts/submit-indexnow.mjs --all"
+          fi
