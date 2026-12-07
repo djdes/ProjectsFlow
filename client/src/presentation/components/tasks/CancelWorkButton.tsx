@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Loader2, Octagon, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 import { toast } from '@/components/ui/sonner';
 import type { Task } from '@/domain/task/Task';
 import { useContainer } from '@/infrastructure/di/container';
@@ -48,13 +49,16 @@ export function CancelWorkButton({ task: sourceTask, onChanged, workerRunning = 
 
   const pending = task.ralphCancelRequestedAt !== null;
 
+  const confirm = useConfirm();
   const handleRequest = async (): Promise<void> => {
     if (busy) return;
     if (
-      !window.confirm(
-        'Отправить запрос на остановку воркера? Диспетчер подтвердит остановку. ' +
+      !(await confirm({
+        description:
+          'Отправить запрос на остановку воркера? Диспетчер подтвердит остановку. ' +
           'Локальные изменения и уже опубликованные коммиты сохранятся.',
-      )
+        confirmLabel: 'Отправить запрос',
+      }))
     )
       return;
     setBusy(true);

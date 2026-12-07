@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, Copy, ExternalLink, KeyRound, Loader2, PlugZap, RefreshCw, Unplug } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
@@ -135,8 +136,9 @@ export function AdminLlmPanel(): React.ReactElement {
     }
   };
 
+  const confirm = useConfirm();
   const disconnect = async (): Promise<void> => {
-    if (!window.confirm('Отключить подписку? Короткие задания вернутся диспетчеру, а шлюз для Ralph перестанет отвечать.')) {
+    if (!(await confirm({ description: 'Отключить подписку? Короткие задания вернутся диспетчеру, а шлюз для Ralph перестанет отвечать.', confirmLabel: 'Отключить', destructive: true }))) {
       return;
     }
     setBusy('disconnect');

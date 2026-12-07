@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, Loader2, Megaphone, Rocket, Send, Square, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Progress } from '@/components/ui/progress';
@@ -326,8 +327,9 @@ function CampaignRow({
       .catch((e: unknown) => toast.error(mailingErrorText(e, 'Не удалось загрузить подробности')));
   }, [open, c.id, problemCount, mailingRepository]);
 
+  const confirm = useConfirm();
   const cancel = async (): Promise<void> => {
-    if (!window.confirm('Остановить рассылку? Неотправленные письма не уйдут.')) return;
+    if (!(await confirm({ description: 'Остановить рассылку? Неотправленные письма не уйдут.', confirmLabel: 'Остановить', destructive: true }))) return;
     setCancelling(true);
     try {
       onChange(await mailingRepository.cancel(c.id));

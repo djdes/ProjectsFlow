@@ -38,6 +38,7 @@ async function component(name: 'LiveTab' | 'WorkerActivityBadge' | 'AiPage' | 'A
         '@/components/ui/sonner': 'export const toast={error:(m)=>{(globalThis.__workerChatTest.toasts||=[]).push(m);},success:()=>{},info:()=>{}};',
         './TaskDrawerComposer': `import React from 'react';export const TaskDrawerComposer=p=>React.createElement('button',{onClick:()=>{p.onCommentCreated(globalThis.__workerChatTest.nextComment);p.onWorkerQueued({...p.task,status:'todo'});}},'Отправить воркеру');`,
         './CancelWorkButton': `import React from 'react';export const CancelWorkButton=()=>React.createElement('button',null,'Отменить работу');`,
+        '@/components/ui/confirm-dialog': 'export const useConfirm=()=>()=>Promise.resolve(true);',
         '@/presentation/hooks/useWorkerEnabled': 'export const useWorkerEnabled=()=>true;',
         './CommentBody': `import React from 'react';export const CommentBody=({body})=>React.createElement('div',null,body);`,
         'react-router-dom': `import React from 'react';export const Link=({to,children})=>React.createElement('a',{href:to},children);export const useParams=()=>globalThis.__workerChatTest.params||{};export const useNavigate=()=>globalThis.__workerChatTest.navigate;export const useLocation=()=>globalThis.__workerChatTest.location||{};export const useSearchParams=()=>[new URLSearchParams()];`,

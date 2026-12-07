@@ -3,6 +3,7 @@ import { Bell, BellOff, Pencil, RefreshCw, Server, Sparkles, Trash2 } from 'luci
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 import { cn } from '@/lib/utils';
 import { relativeTime } from '@/lib/relativeTime';
 import { useContainer } from '@/infrastructure/di/container';
@@ -75,9 +76,10 @@ export function ServerDetailSheet({
     }
   };
 
+  const confirm = useConfirm();
   const remove = async (): Promise<void> => {
     if (!server) return;
-    if (!window.confirm(`Удалить сервер «${server.name}» из мониторинга?`)) return;
+    if (!(await confirm({ description: `Удалить сервер «${server.name}» из мониторинга?`, confirmLabel: 'Удалить', destructive: true }))) return;
     setBusy(true);
     try {
       await monitoringRepository.deleteServer(projectId, server.id);

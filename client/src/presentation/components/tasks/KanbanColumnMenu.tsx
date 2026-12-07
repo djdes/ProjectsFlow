@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Check, EyeOff, ListChecks, MoreHorizontal, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -79,13 +80,18 @@ export function KanbanColumnMenu({
     }
   };
 
-  const handleHide = (): void => {
+  const confirm = useConfirm();
+  const handleHide = async (): Promise<void> => {
     // todo-колонка показывает in_progress/awaiting_clarification — предупреждаем.
     if (status === 'todo') {
-      const ok = window.confirm(
-        'В колонке «ВОРКЕР» отображаются задачи в работе и на уточнении. ' +
+      // Меню закрываем до диалога: иначе модальное меню держит фокус поверх подтверждения.
+      setOpen(false);
+      const ok = await confirm({
+        description:
+          'В колонке «ВОРКЕР» отображаются задачи в работе и на уточнении. ' +
           'Если скрыть её, эти задачи пропадут с доски (вернутся при показе колонки). Скрыть?',
-      );
+        confirmLabel: 'Скрыть',
+      });
       if (!ok) return;
     }
     onHide();
@@ -169,13 +175,15 @@ export function KanbanColumnMenu({
         </DropdownMenuItem>
         {onDelete && (
           <DropdownMenuItem
-            onClick={() => {
+            onClick={async () => {
               // Колонка исчезает у всей команды, а её задачи переезжают — подтверждаем.
-              const ok = window.confirm(
-                `Удалить колонку «${currentLabel}»? Её задачи переедут в «Черновики».`,
-              );
-              if (!ok) return;
               setOpen(false);
+              const ok = await confirm({
+                description: `Удалить колонку «${currentLabel}»? Её задачи переедут в «Черновики».`,
+                confirmLabel: 'Удалить',
+                destructive: true,
+              });
+              if (!ok) return;
               onDelete();
             }}
             className="text-destructive focus:text-destructive"

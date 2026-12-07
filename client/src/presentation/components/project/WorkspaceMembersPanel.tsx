@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { LockKeyhole, Trash2, Users, FolderOpen } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 import { toast } from '@/components/ui/sonner';
 import { WORKSPACE_ROLE_LABEL, type Workspace, type WorkspaceMember, type WorkspaceRole } from '@/domain/workspace/Workspace';
 import type { WorkspaceProjectAccess } from '@/domain/workspace/WorkspaceProjectAccess';
@@ -90,9 +91,10 @@ export function WorkspaceMembersPanel({ workspace, projectId, manageRoles = true
     } catch (failure) { setData(previous); toast.error(failure instanceof Error ? failure.message : 'Не удалось изменить доступ'); }
     finally { busy.current = false; setSaving(null); }
   };
+  const confirm = useConfirm();
   const updateMember = async (member: WorkspaceMember, role?: WorkspaceRole): Promise<void> => {
     if (busy.current) return;
-    if (!role && !window.confirm(`Удалить участника «${member.displayName ?? member.email}» из пространства?`)) return;
+    if (!role && !(await confirm({ description: `Удалить участника «${member.displayName ?? member.email}» из пространства?`, confirmLabel: 'Удалить', destructive: true }))) return;
     busy.current = true;
     setSaving(member.userId);
     try {

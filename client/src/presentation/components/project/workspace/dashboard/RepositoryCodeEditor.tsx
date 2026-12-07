@@ -24,6 +24,7 @@ import type {
   ProjectCodeTreeEntry,
 } from "@/application/project-code/ProjectCodeRepository";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { useContainer } from "@/infrastructure/di/container";
 import { HttpError } from "@/lib/HttpError";
 import { cn } from "@/lib/utils";
@@ -100,6 +101,7 @@ export function RepositoryCodeEditor({
     [expanded, tree?.entries],
   );
 
+  const confirm = useConfirm();
   const openFile = async (
     entry: ProjectCodeTreeEntry,
     force = false,
@@ -113,9 +115,11 @@ export function RepositoryCodeEditor({
       !force &&
       file?.path !== entry.path &&
       dirty &&
-      !window.confirm(
-        "Есть несохранённые изменения. Открыть другой файл без сохранения?",
-      )
+      !(await confirm({
+        description: "Есть несохранённые изменения. Открыть другой файл без сохранения?",
+        confirmLabel: "Открыть без сохранения",
+        destructive: true,
+      }))
     )
       return;
     setFileLoading(true);
@@ -136,9 +140,11 @@ export function RepositoryCodeEditor({
     if (!file) return;
     if (
       dirty &&
-      !window.confirm(
-        "Отменить несохранённые изменения и загрузить версию из GitHub?",
-      )
+      !(await confirm({
+        description: "Отменить несохранённые изменения и загрузить версию из GitHub?",
+        confirmLabel: "Загрузить из GitHub",
+        destructive: true,
+      }))
     )
       return;
     const entry = tree?.entries.find((item) => item.path === file.path);
