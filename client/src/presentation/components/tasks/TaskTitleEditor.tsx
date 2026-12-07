@@ -15,6 +15,7 @@ export function TaskTitleEditor({ value, onChange, onCommit, onEnter, onCancel, 
   className?: string;
 }): React.ReactElement {
   const finished = useRef(false);
+  // eslint-disable-next-line jsx-a11y-x/click-events-have-key-events, jsx-a11y-x/no-static-element-interactions -- проглатывает всплытие клика, сам не управляет; внутри — настоящие кнопки
   return <div className={className} onClick={e => e.stopPropagation()} aria-describedby={errorId}>
     <Suspense fallback={<TaskTitleText title={value} />}>
       <RichTextEditor value={value} variant="title" autoFocus disabled={disabled}

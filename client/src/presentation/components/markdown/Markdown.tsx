@@ -74,6 +74,7 @@ function MarkdownImpl({
             return (
               <a
                 {...props}
+                href={props.href}
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={(e) => e.stopPropagation()}

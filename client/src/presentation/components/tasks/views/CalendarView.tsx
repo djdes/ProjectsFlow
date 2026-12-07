@@ -700,6 +700,7 @@ function EdgeHandle({
     data: { type: side, task },
   });
   return (
+    // eslint-disable-next-line jsx-a11y-x/click-events-have-key-events, jsx-a11y-x/no-noninteractive-element-interactions -- dnd-kit ручка изменения даты: role/tabIndex/клавиатура — из listeners/attributes
     <span
       ref={setNodeRef}
       {...listeners}
@@ -738,6 +739,7 @@ function TaskChip({
   });
   const chip = (
     <div className="group/chip relative" data-pf-task-id={task.id}>
+      {/* eslint-disable-next-line jsx-a11y-x/click-events-have-key-events, jsx-a11y-x/no-static-element-interactions -- dnd-kit: role/tabIndex и клавиатура приходят из listeners/attributes (их не трогаем) */}
       <div
         ref={setNodeRef}
         {...listeners}

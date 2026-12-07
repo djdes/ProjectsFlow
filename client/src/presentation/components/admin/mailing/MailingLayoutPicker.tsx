@@ -21,6 +21,7 @@ export function MailingLayoutPicker({ value, onChange }: { value: MailingLayout;
   return (
     <div className="space-y-1.5">
       <span id="mailing-layout-label" className="text-sm font-medium">Макет</span>
+      {/* eslint-disable-next-line jsx-a11y-x/interactive-supports-focus -- фокус у радио-кнопок (roving tabIndex), сама группа не фокусируется */}
       <div
         role="radiogroup"
         aria-labelledby="mailing-layout-label"

@@ -159,6 +159,7 @@ export function ChatMessageList(props: Props): React.ReactElement {
 
   return (
     <div className="relative min-h-0 flex-1">
+      {/* eslint-disable-next-line jsx-a11y-x/no-static-element-interactions -- drag-выделение текста в чате мышью; клавиатурное выделение — нативное */}
       <div
         ref={scrollRef}
         onScroll={onScroll}

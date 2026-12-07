@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
 import { Loader2, Shuffle, Trash2, Search, ImageUp, Link2 } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -370,6 +370,7 @@ export function IconsPane({
 // ── Вкладка «Загрузить» ─────────────────────────────────────────────────────
 export function UploadPane({ onPick }: { onPick: (url: string) => void }): React.ReactElement {
   const fileRef = useRef<HTMLInputElement>(null);
+  const linkId = useId();
   const [busy, setBusy] = useState(false);
   const [link, setLink] = useState('');
 
@@ -407,11 +408,12 @@ export function UploadPane({ onPick }: { onPick: (url: string) => void }): React
 
       {/* Ссылка на изображение. */}
       <div className="space-y-1.5">
-        <label className="text-xs text-muted-foreground">Или вставьте ссылку на картинку</label>
+        <label htmlFor={linkId} className="text-xs text-muted-foreground">Или вставьте ссылку на картинку</label>
         <div className="flex items-center gap-1.5">
           <div className="relative flex-1">
             <Link2 className="pointer-events-none absolute start-2 inset-bs-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
             <input
+              id={linkId}
               value={link}
               onChange={(e) => setLink(e.target.value)}
               placeholder="https://…"

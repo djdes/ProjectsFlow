@@ -153,8 +153,10 @@ export function HeaderCell({
       </DropdownMenu>
       {/* Ручка resize на правой кромке (Notion): drag меняет ширину колонки. */}
       {onResizeStart && (
+        // eslint-disable-next-line jsx-a11y-x/no-noninteractive-element-interactions -- ручка ширины колонки — фокусируемый window-splitter (ARIA 1.2, интерактивный)
         <div
           role="separator"
+          // eslint-disable-next-line jsx-a11y-x/no-noninteractive-tabindex -- ручка ширины колонки — фокусируемый window-splitter (ARIA 1.2, интерактивный)
           tabIndex={0}
           aria-orientation="vertical"
           aria-label={`Изменить ширину колонки ${label}`}

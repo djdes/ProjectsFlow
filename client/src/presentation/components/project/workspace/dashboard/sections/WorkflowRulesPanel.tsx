@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Loader2, Trash2, Workflow } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/sonner";
@@ -45,6 +45,8 @@ export function WorkflowRulesPanel({
   members: readonly ProjectMember[];
 }): React.ReactElement {
   const { workflowRepository } = useContainer();
+  const triggerId = useId();
+  const actionId = useId();
   const [rules, setRules] = useState<readonly WorkflowRule[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
@@ -252,8 +254,9 @@ export function WorkflowRulesPanel({
           />
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-2">
-              <label className="text-xs font-medium text-muted-foreground">Событие (триггер)</label>
+              <label htmlFor={triggerId} className="text-xs font-medium text-muted-foreground">Событие (триггер)</label>
               <select
+                id={triggerId}
                 value={triggerType}
                 onChange={(e) => setTriggerType(e.target.value as WorkflowTrigger["type"])}
                 className={selectCls}
@@ -297,8 +300,9 @@ export function WorkflowRulesPanel({
               )}
             </div>
             <div className="space-y-2">
-              <label className="text-xs font-medium text-muted-foreground">Действие</label>
+              <label htmlFor={actionId} className="text-xs font-medium text-muted-foreground">Действие</label>
               <select
+                id={actionId}
                 value={actionType}
                 onChange={(e) => setActionType(e.target.value as WorkflowAction["type"])}
                 className={selectCls}

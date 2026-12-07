@@ -3,6 +3,7 @@ import globals from 'globals';
 import reactHooks from 'eslint-plugin-react-hooks';
 import reactRefresh from 'eslint-plugin-react-refresh';
 import boundaries from 'eslint-plugin-boundaries';
+import jsxA11yX from 'eslint-plugin-jsx-a11y-x';
 import tseslint from 'typescript-eslint';
 import { defineConfig, globalIgnores } from 'eslint/config';
 
@@ -170,6 +171,26 @@ export default defineConfig([
                 'Не импортируй конкретные адаптеры из presentation. Используй use-case через useContainer().',
             },
           ],
+        },
+      ],
+    },
+  },
+  // Доступность (jsx-a11y-x: форк eslint-community, поддерживает ESLint 10; оригинальный jsx-a11y — нет).
+  {
+    files: ['src/**/*.tsx'],
+    ...jsxA11yX.configs.recommended,
+    rules: {
+      ...jsxA11yX.configs.recommended.rules,
+      // autoFocus намеренный: поля в диалогах и панелях фокусируются при открытии.
+      'jsx-a11y-x/no-autofocus': 'off',
+      // label оборачивает shadcn/Radix-контролы (<Checkbox>, <Switch>…), которые правило
+      // не видит как поле ввода без явного списка. Дефолты (assert/depth) сохранены.
+      'jsx-a11y-x/label-has-associated-control': [
+        'error',
+        {
+          assert: 'either',
+          depth: 4,
+          controlComponents: ['Checkbox', 'Input', 'RadioGroupItem', 'Switch', 'Textarea'],
         },
       ],
     },

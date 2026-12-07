@@ -383,6 +383,7 @@ export function AcceptedCard({
           )}
 
           {footer && (
+            // eslint-disable-next-line jsx-a11y-x/click-events-have-key-events, jsx-a11y-x/no-static-element-interactions -- проглатывает всплытие клика, сам не управляет; внутри — настоящие кнопки
             <div
               className="relative z-[1] pbs-0.5"
               onClick={(e) => e.stopPropagation()}
@@ -394,6 +395,7 @@ export function AcceptedCard({
 
           {/* Быстрые действия — ДЕСКТОП: плашка в правом верхнем углу по hover/фокусу. */}
           {showActions && (
+            // eslint-disable-next-line jsx-a11y-x/click-events-have-key-events, jsx-a11y-x/no-static-element-interactions -- быстрые действия карточки; div гасит всплытие, кнопки внутри
             <div
               className="pointer-events-none absolute end-[5px] inset-bs-[5px] z-20 hidden items-center gap-px rounded-[7px] bg-raised p-0.5 opacity-0 shadow-[0_2px_6px_oklch(16.84%_0_none/0.08)] ring-1 ring-border transition-opacity duration-150 group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100 sm:flex dark:shadow-none"
               onClick={(e) => e.stopPropagation()}
@@ -411,6 +413,7 @@ export function AcceptedCard({
               </div>
               {/* Тач-размер 40px у всех кнопок ряда — задаёт .pf-task-action (как в мобильном
                   ряду карточки доски). Порядок — зеркальный десктопному (см. mobileActions). */}
+              {/* eslint-disable-next-line jsx-a11y-x/click-events-have-key-events, jsx-a11y-x/no-static-element-interactions -- мобильный ряд действий; div гасит всплытие, кнопки внутри */}
               <div
                 className="flex shrink-0 items-center"
                 onClick={(e) => e.stopPropagation()}

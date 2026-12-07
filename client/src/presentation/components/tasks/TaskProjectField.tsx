@@ -80,6 +80,7 @@ export function TaskProjectField({ task, projectName, isInbox, disabled, beforeC
         {error ? <Button variant="ghost" onClick={() => void load()}>Не удалось загрузить. Повторить</Button>
           : !projects ? <p className="p-3 text-sm text-muted-foreground">Загрузка…</p>
           : filtered?.length === 0 ? <p className="p-3 text-sm text-muted-foreground">Проекты не найдены</p>
+          // eslint-disable-next-line jsx-a11y-x/interactive-supports-focus -- listbox-контейнер: фокус у кнопок-опций, стрелки обрабатывает onKeyDown
           : <div role="listbox" aria-label="Проекты" className="max-h-72 overflow-y-auto overscroll-contain" onKeyDown={(event) => {
               if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
               const options = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')];
