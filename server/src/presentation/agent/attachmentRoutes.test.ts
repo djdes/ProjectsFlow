@@ -56,6 +56,7 @@ async function withAgentServer(run: (baseUrl: string) => Promise<void>): Promise
         return { attachment: item, data: { data: BYTES, mimeType: item.mimeType } };
       },
     },
+    maxAttachmentBytes: 1024 * 1024,
   } as unknown as Deps;
 
   const app = express();
