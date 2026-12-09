@@ -662,6 +662,8 @@ function getRoutes(state, workspaceId = WORKSPACE_ID) {
           (!since || new Date(n.createdAt) > since || ACTIONABLE_NOTIFICATIONS.includes(n.payload.type))).length,
       });
     }],
+    // Непрочитанные «для меня» в других пространствах — счётчик в переключателе пространств.
+    [/^\/notifications\/unread-by-workspace$/, () => json({ counts: state.otherWorkspaceUnread ?? {} })],
     [/^\/recent-task-views$/, () => json({ recent: [] })],
     [/^\/integrations\/github\/me$/, () => json({ connection: null })],
     [/^\/me\/telegram$/, () =>

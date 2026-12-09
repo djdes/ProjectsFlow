@@ -177,6 +177,16 @@ export function notificationsRouter(deps: Deps): Router {
     }
   });
 
+  // GET /api/notifications/unread-by-workspace — непрочитанные «для меня» в ДРУГИХ
+  // пространствах: переключатель пространств ставит счётчик, чтобы их не пропустить.
+  router.get('/unread-by-workspace', async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      res.json({ counts: await deps.countUnread.byOtherWorkspaces(req.user!.id) });
+    } catch (e) {
+      next(e);
+    }
+  });
+
   router.post('/:id/read', async (req: Request, res: Response, next: NextFunction) => {
     try {
       const id = req.params['id'];
