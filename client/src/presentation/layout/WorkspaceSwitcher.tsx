@@ -17,6 +17,7 @@ import { useAuth } from '@/presentation/auth/AuthProvider';
 import { useWorkspaces } from '@/presentation/hooks/useWorkspaces';
 import { useCurrentWorkspace } from '@/presentation/hooks/useCurrentWorkspace';
 import { useSwitchWorkspace } from '@/presentation/hooks/useSwitchWorkspace';
+import { formatUnreadCount, useOtherWorkspacesUnread } from '@/presentation/hooks/useOtherWorkspacesUnread';
 import { NewWorkspaceDialog } from '@/presentation/components/forms/NewWorkspaceDialog';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { WorkspaceIcon } from './WorkspaceIcon';
@@ -52,6 +53,7 @@ export function WorkspaceSwitcher({ compact = false }: { compact?: boolean } = {
   const { data: workspaces } = useWorkspaces();
   const { workspace: current, loading: wsLoading } = useCurrentWorkspace();
   const { switchTo } = useSwitchWorkspace();
+  const otherUnread = useOtherWorkspacesUnread();
   const usageDialog = useUsageDialog();
   const upgrade = useUpgradeDialog();
   const { usage } = useUsage();
@@ -97,19 +99,35 @@ export function WorkspaceSwitcher({ compact = false }: { compact?: boolean } = {
 
   return (
     <>
-      <DropdownMenu open={open} onOpenChange={setOpen}>
+      <DropdownMenu
+        open={open}
+        onOpenChange={(next) => {
+          setOpen(next);
+          if (next) otherUnread.refresh();
+        }}
+      >
         <DropdownMenuTrigger
-          title={user.displayName}
+          title={otherUnread.total > 0 ? `${user.displayName} · новое в других пространствах` : user.displayName}
           className={cn(
             'group flex min-h-11 items-center rounded-lg text-start text-sm transition-colors active:bg-accent data-[state=open]:bg-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring [@media(hover:hover)_and_(pointer:fine)]:hover:bg-hover',
             compact ? 'justify-center p-1' : 'min-w-0 flex-1 gap-2 px-2 py-1.5',
           )}
         >
-          <UserAvatar
-            displayName={user.displayName}
-            avatarUrl={user.avatarUrl}
-            className={compact ? 'size-7 text-sm' : 'size-6 text-xs'}
-          />
+          <span className="relative inline-flex shrink-0">
+            <UserAvatar
+              displayName={user.displayName}
+              avatarUrl={user.avatarUrl}
+              className={compact ? 'size-7 text-sm' : 'size-6 text-xs'}
+            />
+            {/* Точка: в другом пространстве ждут (назначили, упомянули) — колокольчик считает
+                только активное, и раньше об этом нигде не было видно. */}
+            {otherUnread.total > 0 && (
+              <span
+                aria-hidden="true"
+                className="absolute -end-0.5 -inset-bs-0.5 size-2.5 rounded-full bg-primary ring-2 ring-background"
+              />
+            )}
+          </span>
           {!compact && (
             <>
               <span className="min-w-0 flex-1 truncate font-semibold tracking-tight">
@@ -223,6 +241,14 @@ export function WorkspaceSwitcher({ compact = false }: { compact?: boolean } = {
                         {ws.kind === 'default' && (
                           <span title="Пространство по умолчанию" className="inline-flex shrink-0 text-muted-foreground">
                             <Home className="size-3.5" aria-hidden="true" />
+                          </span>
+                        )}
+                        {!ws.isCurrent && (otherUnread.counts[ws.id] ?? 0) > 0 && (
+                          <span
+                            title="Непрочитанные уведомления для вас"
+                            className="ms-auto inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-primary px-1 text-2xs font-semibold tabular-nums text-primary-foreground"
+                          >
+                            {formatUnreadCount(otherUnread.counts[ws.id] ?? 0)}
                           </span>
                         )}
                       </button>

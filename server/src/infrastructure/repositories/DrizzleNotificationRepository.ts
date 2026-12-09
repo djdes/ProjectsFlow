@@ -162,6 +162,22 @@ export class DrizzleNotificationRepository implements NotificationRepository {
     return Number(rows[0]?.count ?? 0);
   }
 
+  async countUnreadMineByWorkspace(userId: string): Promise<ReadonlyMap<string, number>> {
+    const rows = await this.db
+      .select({ workspaceId: notifications.workspaceId, count: sql<number>`COUNT(*)` })
+      .from(notifications)
+      .innerJoin(
+        workspaceMembers,
+        and(eq(workspaceMembers.workspaceId, notifications.workspaceId), eq(workspaceMembers.userId, userId)),
+      )
+      .where(and(eq(notifications.userId, userId), isNull(notifications.readAt),
+        notInArray(notifications.type, [...PERSONAL_NOTIFICATION_TYPES]), mineFor(userId)))
+      .groupBy(notifications.workspaceId);
+    const counts = new Map<string, number>();
+    for (const r of rows) if (r.workspaceId) counts.set(r.workspaceId, Number(r.count));
+    return counts;
+  }
+
   async countActionableUnread(userId: string, workspaceId?: string): Promise<number> {
     const rows = await this.db
       .select({ count: sql<number>`COUNT(*)` })

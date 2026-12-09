@@ -30,6 +30,9 @@ export interface NotificationRepository {
   // все неотвеченные с действием (приглашения не гаснут от одного взгляда).
   // mineOnly — только «для меня» (MINE_NOTIFICATION_TYPES и задачи, где он исполнитель или автор).
   countUnread(userId: string, workspaceId?: string, opts?: { since?: Date; mineOnly?: boolean }): Promise<number>;
+  // Непрочитанные «для меня» по каждому пространству, где человек участник (без личных видов —
+  // они видны в любом пространстве). Переключатель пространств показывает, где его ждут.
+  countUnreadMineByWorkspace(userId: string): Promise<ReadonlyMap<string, number>>;
   // Непрочитанные actionable-уведомления (инвайты/join) — для бейджа «Действие».
   countActionableUnread(userId: string, workspaceId?: string): Promise<number>;
   markRead(id: string, userId: string, readAt: Date, workspaceId?: string): Promise<boolean>;

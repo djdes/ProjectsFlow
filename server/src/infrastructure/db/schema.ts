@@ -1034,7 +1034,9 @@ export const taskComments = mysqlTable(
     // Перенесён из задачи-дубля при слиянии (db/195): её id и первая строка описания.
     mergedFromTaskId: char('merged_from_task_id', { length: 36 }),
     mergedFromLabel: varchar('merged_from_label', { length: 255 }),
-    createdAt: createdAtCol(),
+    // fsp 3 (db/196): комментарии одной секунды (ответ сразу за вопросом, серия от агента)
+    // иначе шли вперемешку — порядок по created_at с точностью до секунды не определён.
+    createdAt: timestamp('created_at', { fsp: 3 }).notNull().default(sql`CURRENT_TIMESTAMP(3)`),
     updatedAt: updatedAtCol(),
   },
   (t) => [index('idx_task_comments_task_created').on(t.taskId, t.createdAt)],

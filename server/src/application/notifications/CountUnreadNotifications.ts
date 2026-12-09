@@ -28,4 +28,15 @@ export class CountUnreadNotifications {
           ...(opts.mineOnly ? { mineOnly: true } : {}),
         });
   }
+
+  // Счётчики «для меня» по пространствам — кроме активного (его показывает колокольчик).
+  async byOtherWorkspaces(userId: string): Promise<Record<string, number>> {
+    const [workspace, counts] = await Promise.all([
+      this.deps.resolveActiveWorkspace(userId),
+      this.deps.repo.countUnreadMineByWorkspace(userId),
+    ]);
+    const out: Record<string, number> = {};
+    for (const [id, n] of counts) if (id !== workspace?.id && n > 0) out[id] = n;
+    return out;
+  }
 }
