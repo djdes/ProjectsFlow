@@ -1592,7 +1592,7 @@ export function TaskDrawer({
                   обсудить вовсе, а красная кнопка отменяла несуществующую работу. */}
               {activeTab === 'discussion' &&
                 (task.status === 'in_progress' && (liveRunning || task.ralphCancelRequestedAt) ? (
-                  canEdit ? <CancelWorkButton task={task} onChanged={() => notifyChanged()} /> : null
+                  canEdit || task.canCancelWork === true ? <CancelWorkButton task={task} onChanged={() => notifyChanged()} /> : null
                 ) : (
                   // Один ребёнок: иначе на awaiting_clarification фрагмент из двух
                   // элементов создаёт лишний неявный flex-ребёнок и ломает раскладку.
@@ -1609,7 +1609,7 @@ export function TaskDrawer({
                     )}
                   >
                     {/* На awaiting_clarification — композер для ralph-answer'а + cancel над ним. */}
-                    {canEdit && task.status === 'awaiting_clarification' && (
+                    {(canEdit || task.canCancelWork === true) && task.status === 'awaiting_clarification' && (
                       <CancelWorkButton task={task} onChanged={() => notifyChanged()} />
                     )}
                     {frozenByApproval ? (

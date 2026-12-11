@@ -6,7 +6,7 @@ import type { TaskRepository } from './TaskRepository.js';
 import type { TaskCommitRepository } from './TaskCommitRepository.js';
 import type { TaskAttachmentRepository } from './TaskAttachmentRepository.js';
 import type { TaskCommentRepository } from './TaskCommentRepository.js';
-import { hasOwnerRights } from '../../domain/project/permissions.js';
+import { canMember, hasOwnerRights } from '../../domain/project/permissions.js';
 
 type Deps = {
   readonly projects: ProjectRepository;
@@ -20,6 +20,7 @@ type Deps = {
 export type TaskWithCounts = Task & {
   // Non-interactive digest projections also reuse this type.
   readonly canEdit?: boolean;
+  readonly canCancelWork?: boolean;
   readonly commitCount: number;
   readonly attachmentCount: number;
   readonly commentCount: number;
@@ -44,12 +45,17 @@ export class ListTasks {
     const commitCounts = await this.deps.taskCommits.countsByTasks(ids);
     const attachmentCounts = await this.deps.attachments.countsByTasks(ids);
     const commentCounts = await this.deps.comments.countsByTasks(ids);
-    return tasks.map((t) => ({
-      ...t,
-      canEdit: t.assignee.userId === ownerUserId || hasOwnerRights(membership.role),
-      commitCount: commitCounts.get(t.id) ?? 0,
-      attachmentCount: attachmentCounts.get(t.id) ?? 0,
-      commentCount: commentCounts.get(t.id) ?? 0,
-    }));
+    return tasks.map((t) => {
+      const canEdit = t.assignee.userId === ownerUserId || hasOwnerRights(membership.role);
+      return {
+        ...t,
+        canEdit,
+        // Остановка воркера — для любого редактора проекта (см. checkTaskModifyAccess).
+        canCancelWork: canEdit || canMember(membership, 'cancel_agent_job'),
+        commitCount: commitCounts.get(t.id) ?? 0,
+        attachmentCount: attachmentCounts.get(t.id) ?? 0,
+        commentCount: commentCounts.get(t.id) ?? 0,
+      };
+    });
   }
 }

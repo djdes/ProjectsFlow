@@ -100,7 +100,8 @@ export function CancelWorkButton({ task: sourceTask, onChanged, workerRunning = 
     }
   };
 
-  if (sourceTask.canEdit === false) return null;
+  // Остановить работу может и редактор, которому задача не назначена (canCancelWork); прочее — по canEdit.
+  if (sourceTask.canEdit === false && sourceTask.canCancelWork !== true) return null;
   if (pending) {
     const when = task.ralphCancelRequestedAt!;
     const who = task.ralphCancelRequestedByDisplayName;
