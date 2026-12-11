@@ -455,7 +455,7 @@ function TaskLiveChat({
         {/* «Отменить работу» — только пока воркер реально работает (или ждём подтверждения
             уже запрошенной отмены). Запаркованная/упавшая задача получает «Запустить снова». */}
         {isWorking || task.ralphCancelRequestedAt ? (
-          canEdit ? <CancelWorkButton task={task} workerRunning={isWorking} onChanged={handleCancelChanged} /> : null
+          canEdit || sourceTask.canCancelWork === true ? <CancelWorkButton task={task} workerRunning={isWorking} onChanged={handleCancelChanged} /> : null
         ) : task.status === 'awaiting_clarification' ? (
           <>
             <TaskDrawerComposer
