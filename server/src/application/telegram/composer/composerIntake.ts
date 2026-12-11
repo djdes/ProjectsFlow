@@ -163,7 +163,7 @@ export async function startFromMessage(
     return;
   }
 
-  let hint: { projectId: string | null; taskText: string; ambiguous?: boolean };
+  let hint: { projectId: string | null; taskText: string; ambiguous?: boolean; pinned: boolean };
   try {
     hint = await resolveProjectHint(c, userId, parsedEff, chatId);
   } catch (err) {
@@ -181,7 +181,8 @@ export async function startFromMessage(
     );
     return;
   }
-  if (parsedEff.projectQuery === null && inherited?.projectId) hint = { ...hint, projectId: inherited.projectId };
+  // Проект из ответа на задачу — явный: пинит сегменты как +Проект.
+  if (parsedEff.projectQuery === null && inherited?.projectId) hint = { ...hint, projectId: inherited.projectId, pinned: true };
   // Рабочая группа с выбранными проектами (db/189): проект вне списка не берём, единственный
   // доступный — выбираем без вопросов.
   const groupScope = await chatProjectScope(c, chatId);
@@ -196,7 +197,7 @@ export async function startFromMessage(
     }
     if (!hint.projectId && !hint.ambiguous) {
       const available = (await chatProjects(c, userId, chatId)).filter((p) => !p.isInbox);
-      if (available.length === 1) hint = { ...hint, projectId: available[0]!.id };
+      if (available.length === 1) hint = { ...hint, projectId: available[0]!.id, pinned: true };
     }
   }
   if (hint.ambiguous) {
@@ -209,7 +210,8 @@ export async function startFromMessage(
   let coAssignees: CoAssignee[] = [];
   const coQueries = extractAssigneeQueries(worker.text);
   if (coQueries.length >= 2) {
-    const co = await resolveCoAssignees(c, userId, chatId, hint.projectId, parsedEff.projectQuery !== null, coQueries);
+    // Угаданный по тексту проект не должен отвергать названных исполнителей (help-ответ).
+    const co = await resolveCoAssignees(c, userId, chatId, hint.pinned ? hint.projectId : null, parsedEff.projectQuery !== null, coQueries);
     if (co.kind === 'help') {
       await send(c, chatId, co.text);
       return;
@@ -233,7 +235,8 @@ export async function startFromMessage(
     }
     // Рабочая группа (db/190): названный ответственный должен быть участником проекта
     // (или его основного пространства). Не нашли — отвечаем в группе, кого можно назначить.
-    if (hint.projectId && parsedEff.assigneeQuery?.trim() && (await standardGroup(c, chatId))) {
+    // Для угаданного проекта проверку участника пропускаем: ответственного уточнит ИИ/ручной путь.
+    if (hint.pinned && hint.projectId && parsedEff.assigneeQuery?.trim() && (await standardGroup(c, chatId))) {
       const candidates = await assigneeCandidates(c, userId, hint.projectId);
       const match = await matchAssignee(c, parsedEff.assigneeQuery, candidates);
       if (!match.unique) {
@@ -315,7 +318,7 @@ export async function enrichDraft(
   chatId: number,
   rawText: string,
   parsed: ReturnType<typeof parseComposerMessage>,
-  hint: { projectId: string | null; taskText: string },
+  hint: { projectId: string | null; taskText: string; pinned: boolean },
   aiText: string,
   // «Готово»-режим: все AI-сегменты создаём сразу в этой колонке (см. startFromMessage).
   forceStatus: VisibleKanbanStatus | null = null,
@@ -338,7 +341,8 @@ export async function enrichDraft(
     const job = await c.deps.enqueueAiPromptJob.execute({
       userId,
       text: aiText,
-      projectId: hint.projectId,
+      // Угаданный по тексту проект не смещает модель: ей передаём только явный (см. toDraftSegments).
+      projectId: hint.pinned ? hint.projectId : null,
       mode: 'compose',
       // Сообщение может быть про любой проект пользователя, а не только про пространство,
       // открытое в браузере. В рабочей группе с выбранными проектами — только про них.
@@ -359,21 +363,24 @@ export async function enrichDraft(
       stopSpinner = null;
     }
     const coAssignees = coAssigneesOf(draft.segments);
+    // Явный проект пинит все сегменты; угаданный — только запасной для пустых (см. toDraftSegments).
+    const pinnedProjectId = hint.pinned ? hint.projectId : null;
+    const guessedProjectId = hint.pinned ? null : hint.projectId;
     let segments: TelegramDraftSegment[];
     let attachments: TelegramDraftAttachment[] | undefined;
     if (coAssignees.length >= 2) {
       // Совместная задача: разбор как обычно, затем каждая задача — копией каждому исполнителю.
-      const base = await toDraftSegments(c, parsedSegs, hint.projectId, userId, forceStatus, null, allowAppend, null, chatId);
-      const fanned = await fanOutForCoAssignees(c, base, coAssignees, hint.projectId, userId);
+      const base = await toDraftSegments(c, parsedSegs, pinnedProjectId, userId, forceStatus, null, allowAppend, null, chatId, guessedProjectId);
+      const fanned = await fanOutForCoAssignees(c, base, coAssignees, pinnedProjectId, userId);
       segments = fanned.segments;
       // Файлы — во все копии первой задачи (обычный черновик кладёт их в первую задачу).
       const firstCopies = fanned.origin.flatMap((origin, index) => (origin === 0 ? [index] : []));
       attachments = draft.attachments.map((attachment) => ({ ...attachment, targetSegmentIndexes: firstCopies }));
     } else {
-      segments = await toDraftSegments(c, parsedSegs, hint.projectId, userId, forceStatus,
+      segments = await toDraftSegments(c, parsedSegs, pinnedProjectId, userId, forceStatus,
         forceStatus === 'todo' ? draft.assigneeUserId ?? userId : parsed.assigneeQuery?.trim() ? draft.assigneeUserId : null, allowAppend,
         // Без явного @ответственного — тот, что в черновике (из задачи, на которую ответили).
-        parsed.assigneeQuery?.trim() ? null : draft.assigneeUserId, chatId);
+        parsed.assigneeQuery?.trim() ? null : draft.assigneeUserId, chatId, guessedProjectId);
     }
     const patched = await c.deps.drafts.patchComposing(draft.id, {
       taskText: aiText,
