@@ -3,7 +3,7 @@ import type { TelegramCallbackQuery } from '../composer/TelegramComposerService.
 import type { TelegramDraftAttachment } from '../TelegramTaskDraftRepository.js';
 
 // Минимальный набор полей TG Update, которые мы реально обрабатываем (allowed_updates
-// = message + callback_query + inline_query). Структура совпадает с Telegram Bot API:
+// = message + edited_message + callback_query + inline_query). Структура совпадает с Telegram Bot API:
 // https://core.telegram.org/bots/api#update
 export type TelegramUpdate = {
   readonly update_id: number;
@@ -111,6 +111,9 @@ export type TelegramUpdate = {
     readonly migrate_to_chat_id?: number;
     readonly migrate_from_chat_id?: number;
   };
+  // Правка уже отправленного сообщения (тот же вид, что message). Нужна, когда @упоминание
+  // бота дописали правкой: без неё бот не видит обращения.
+  readonly edited_message?: TelegramMessage;
   // Нажатие inline-кнопки (конструктор задач, Принять/Отказать, /tasks-навигация).
   readonly callback_query?: TelegramCallbackQuery;
   // Бота добавили в группу или удалили из неё (db/189): черновик/отключение рабочей группы.

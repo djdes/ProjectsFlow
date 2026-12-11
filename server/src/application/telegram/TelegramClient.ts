@@ -242,6 +242,8 @@ export interface TelegramClient {
 // при setWebhook/getUpdates — снижает шум и включает доставку нажатий кнопок и inline.
 export const TELEGRAM_ALLOWED_UPDATES = [
   'message',
+  // Правка сообщения: в группе люди дописывают @упоминание бота уже после отправки (см. handleEditedMessage).
+  'edited_message',
   'callback_query',
   'inline_query',
   // Бота добавили в группу или удалили из неё — черновик/отключение рабочей группы (db/189).

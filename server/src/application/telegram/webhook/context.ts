@@ -24,7 +24,10 @@ import type { TelegramGroupOnboarding } from '../TelegramGroupOnboarding.js';
 import type { TelegramGroupOwnerRepository } from '../TelegramGroupOwnerRepository.js';
 import type { TelegramMessageTaskRepository } from '../TelegramMessageTaskRepository.js';
 import type { TelegramRalphQuestionRepository } from '../TelegramRalphQuestionRepository.js';
-import type { TelegramDraftAttachment } from '../TelegramTaskDraftRepository.js';
+import type {
+  TelegramDraftAttachment,
+  TelegramTaskDraftRepository,
+} from '../TelegramTaskDraftRepository.js';
 import type { TelegramTaskMessageRepository } from '../TelegramTaskMessageRepository.js';
 import type { VoiceTranscriber } from '../VoiceTranscriber.js';
 import type { TelegramMessage } from './types.js';
@@ -34,6 +37,8 @@ export type Deps = {
   readonly users: UserRepository;
   readonly members: ProjectMemberRepository;
   readonly tasks: TaskRepository;
+  // Черновики по sourceKey: правка сообщения не создаёт второй черновик поверх уже существующего.
+  readonly drafts: Pick<TelegramTaskDraftRepository, 'findBySourceKey'>;
   readonly projects: ProjectRepository;
   readonly attachments: TaskAttachmentRepository;
   readonly attachmentStorage: Pick<AttachmentStorage, 'read'>;
@@ -120,6 +125,8 @@ export type Ctx = {
   readonly deps: Deps;
   readonly mediaGroups: Map<string, MediaGroupBuffer>;
   readonly processedVoiceSources: Map<string, number>;
+  // sourceKey сообщений, правка которых уже запустила обработку (см. handleEditedMessage).
+  readonly processedEditSources: Set<string>;
   // Комментарии к сводке, ждущие выбора задачи кнопкой (rc:<id>:<n>).
   readonly pendingReplyComments: PendingReplyComments;
   // Группы, только что подключённые кодом: им приветствие «как меня подключить» не нужно.
@@ -131,6 +138,7 @@ export function createWebhookContext(deps: Deps): Ctx {
     deps,
     mediaGroups: new Map(),
     processedVoiceSources: new Map(),
+    processedEditSources: new Set(),
     pendingReplyComments: new PendingReplyComments(),
     recentlyBoundChats: new Map(),
   };

@@ -12,6 +12,10 @@ function makeHarness(opts?: {
   composerGate?: Promise<void>;
   voiceTranscript?: string | Error;
   downloadedVoice?: { data: Buffer; filename: string; mimeType: string } | null;
+  // sourceKey сообщений, по которым черновик уже создан (правка таких не должна запускать задачу).
+  existingDraftSourceKeys?: string[];
+  // Сообщение уже связано с задачей (telegram_message_tasks и т.п.).
+  taskLinked?: boolean;
 }) {
   const composerCalls: {
     tgUserId: number;
@@ -52,7 +56,14 @@ function makeHarness(opts?: {
     appUrl: 'https://pf.test',
     botUsername: 'ProjectsFlow_Bot',
     ralphQuestionMessages: { async findByMessage() { ralphLookups += 1; return null; } },
-    taskMessages: { async findByMessage() { taskLookups += 1; return null; } },
+    taskMessages: {
+      async findByMessage() { taskLookups += 1; return opts?.taskLinked ? { taskId: 't1' } : null; },
+    },
+    drafts: {
+      async findBySourceKey(sourceKey: string) {
+        return (opts?.existingDraftSourceKeys ?? []).includes(sourceKey) ? { id: 'd1', sourceKey } : null;
+      },
+    },
     createComment: {},
     dispatchCommentNotifications: {},
     groupOwners: {
@@ -862,4 +873,81 @@ test('Telegram next-page callback uses the current actor and the source message'
   const anonymous = makeCbHarness({ userId: null });
   await anonymous.h.execute(cbUpdate(`np:${workspaceId}`));
   assert.deepEqual(anonymous.pages, []);
+});
+
+// Правка сообщения (edited_message): @упоминание, дописанное правкой, должно запускать обработку.
+function editUpdate(
+  text: string,
+  opts: { chatType?: string; messageId?: number; reply?: { is_bot: boolean } } = {},
+): TelegramUpdate {
+  return {
+    update_id: 4,
+    edited_message: {
+      message_id: opts.messageId ?? 10,
+      from: { id: 111, first_name: 'U' },
+      chat: { id: 500, type: opts.chatType ?? 'supergroup' },
+      text,
+      ...(opts.reply
+        ? { reply_to_message: { message_id: 9, from: { id: 999, is_bot: opts.reply.is_bot } } }
+        : {}),
+    },
+  };
+}
+
+test('правка: @упоминание, дописанное в сообщение без упоминания, запускает обработку один раз', async () => {
+  const h = makeHarness();
+  await h.h.execute(msgUpdate({ text: 'купить молоко', chatType: 'supergroup' }));
+  assert.equal(h.composerCalls.length, 0);
+
+  await h.h.execute(editUpdate('купить молоко @ProjectsFlow_Bot'));
+  assert.equal(h.composerCalls.length, 1);
+  assert.equal(h.composerCalls[0]!.text, 'купить молоко');
+  assert.equal(h.composerCalls[0]!.options.sourceKey, 'm:500:10');
+  assert.equal(h.composerCalls[0]!.options.sourceMessageId, 10);
+});
+
+test('правка: сообщение, по которому черновик уже есть, игнорируется', async () => {
+  const h = makeHarness({ existingDraftSourceKeys: ['m:500:10'] });
+  await h.h.execute(editUpdate('купить молоко @ProjectsFlow_Bot'));
+  assert.equal(h.composerCalls.length, 0);
+});
+
+test('правка: сообщение, связанное с задачей, игнорируется', async () => {
+  const h = makeHarness({ taskLinked: true });
+  await h.h.execute(editUpdate('купить молоко @ProjectsFlow_Bot'));
+  assert.equal(h.composerCalls.length, 0);
+  assert.equal(h.sent.length, 0);
+});
+
+test('правка: два одинаковых edited_message с упоминанием — одна обработка', async () => {
+  const h = makeHarness();
+  await h.h.execute(editUpdate('купить молоко @ProjectsFlow_Bot'));
+  await h.h.execute(editUpdate('купить молоко @ProjectsFlow_Bot'));
+  assert.equal(h.composerCalls.length, 1);
+});
+
+test('правка: в личке игнорируется', async () => {
+  const h = makeHarness();
+  await h.h.execute(editUpdate('купить молоко @ProjectsFlow_Bot', { chatType: 'private' }));
+  assert.equal(h.composerCalls.length, 0);
+  assert.equal(h.sent.length, 0);
+});
+
+test('правка: без упоминания бота игнорируется', async () => {
+  const h = makeHarness();
+  await h.h.execute(editUpdate('купить молоко и хлеб'));
+  assert.equal(h.composerCalls.length, 0);
+});
+
+test('правка: reply на сообщение бота и команды не запускают обработку повторно', async () => {
+  const h = makeHarness();
+  await h.h.execute(editUpdate('@ProjectsFlow_Bot ещё раз', { reply: { is_bot: true } }));
+  await h.h.execute(editUpdate('/help@ProjectsFlow_Bot', { messageId: 11 }));
+  assert.equal(h.composerCalls.length, 0);
+  assert.equal(h.sent.length, 0);
+});
+
+test('allowed_updates: правки сообщений подписаны', async () => {
+  const { TELEGRAM_ALLOWED_UPDATES } = await import('./TelegramClient.js');
+  assert.ok((TELEGRAM_ALLOWED_UPDATES as readonly string[]).includes('edited_message'));
 });
