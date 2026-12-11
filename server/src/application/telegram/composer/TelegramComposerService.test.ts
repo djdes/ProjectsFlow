@@ -126,6 +126,8 @@ function makeHarness(opts?: {
   const groupOrigins: any[] = [];
   let seq = 0;
   const createTaskCalls: CreateTaskCall[] = [];
+  // Входы задания ИИ-разбора (проверяем, с каким проектом-фокусом ушла компоновка).
+  const enqueuedJobs: any[] = [];
   const moveTaskCalls: any[] = [];
   const sent: { chatId: number; text: string }[] = [];
   const edits: { messageId: number; text: string; replyMarkup?: any }[] = [];
@@ -465,7 +467,8 @@ function makeHarness(opts?: {
       },
     },
     enqueueAiPromptJob: {
-      async execute(_input: any) {
+      async execute(input: any) {
+        enqueuedJobs.push(input);
         if (aiOutcome === 'enqueue-throw') throw new Error('ai disabled (тест → ручной флоу)');
         return { id: 'job1' } as any;
       },
@@ -583,6 +586,7 @@ function makeHarness(opts?: {
     groupOrigins,
     drafts,
     createTaskCalls,
+    enqueuedJobs,
     moveTaskCalls,
     sent,
     edits,
@@ -2887,6 +2891,49 @@ test('рабочая группа: «+псевдоним» выбирает пр
   const h = makeHarness({ projects: HINTED_PROJECTS, groupProjects: { [GROUP_CHAT]: ['p1', 'p2'] }, standardGroups: { [GROUP_CHAT]: null } });
   await h.service.startFromMessage(111, GROUP_CHAT, '+кассы добавить поле', gctx('u1'));
   assert.equal([...h.drafts.values()][0]!.projectId, 'p1');
+});
+
+// --- Проект, угаданный по тексту, не пинит сегменты (прод: задачи магдея ушли в Subexpress.ru) ---
+const SUB_PROJECTS = [
+  { id: 'mag', name: 'Magday' },
+  { id: 'sub', name: 'Subexpress.ru' },
+  { id: 'dox', name: 'DocsFlow' },
+];
+const subOpts = { projects: SUB_PROJECTS, groupProjects: { [GROUP_CHAT]: ['mag', 'sub', 'dox'] }, standardGroups: { [GROUP_CHAT]: 'Скрипты' } };
+const SUB_TEXT = 'по магдей 1) Вернуть предзаказы 2) условия по опту взять от subexpress.ru';
+
+test('группа без «+проекта»: проект, упомянутый в тексте (сайт конкурента), не пинит сегменты ИИ', async () => {
+  const h = makeHarness({ ...subOpts, aiSegments: [
+    seg1({ id: 's1', title: 'Предзаказы', projectId: 'mag', projectName: 'Magday' }),
+    seg1({ id: 's2', title: 'Опт', projectId: 'dox', projectName: 'DocsFlow' }),
+    seg1({ id: 's3', title: 'Оплата', projectId: 'mag', projectName: 'Magday' }),
+  ] });
+  await h.service.startFromMessage(111, GROUP_CHAT, SUB_TEXT, gctx('u1'));
+  const draft = [...h.drafts.values()][0]!;
+  assert.deepEqual(draft.segments!.map((s) => s.projectId), ['mag', 'dox', 'mag']);
+  // Угаданный проект не уходит в ИИ как фокус: модель выбирает по пространству группы.
+  assert.equal(h.enqueuedJobs[0]!.projectId, null);
+});
+
+test('группа без «+проекта»: сегмент, где ИИ проект не выбрал, получает угаданный проект', async () => {
+  const h = makeHarness({ ...subOpts, aiSegments: [
+    seg1({ id: 's1', title: 'Предзаказы', projectId: 'mag', projectName: 'Magday' }),
+    seg1({ id: 's2', title: 'Опт', projectId: null, projectName: null }),
+  ] });
+  await h.service.startFromMessage(111, GROUP_CHAT, SUB_TEXT, gctx('u1'));
+  const draft = [...h.drafts.values()][0]!;
+  assert.deepEqual(draft.segments!.map((s) => s.projectId), ['mag', 'sub']);
+});
+
+test('+Проект пинит все сегменты, даже если ИИ выбрал другие проекты', async () => {
+  const h = makeHarness({ ...subOpts, aiSegments: [
+    seg1({ id: 's1', title: 'Раз', projectId: 'dox', projectName: 'DocsFlow' }),
+    seg1({ id: 's2', title: 'Два', projectId: 'sub', projectName: 'Subexpress.ru' }),
+  ] });
+  await h.service.startFromMessage(111, GROUP_CHAT, '+Magday 1) раз 2) два subexpress.ru', gctx('u1'));
+  const draft = [...h.drafts.values()][0]!;
+  assert.deepEqual(draft.segments!.map((s) => s.projectId), ['mag', 'mag']);
+  assert.equal(h.enqueuedJobs[0]!.projectId, 'mag');
 });
 
 // --- Режим группы incident (spec 2026-11-17, раздел 3) ---
