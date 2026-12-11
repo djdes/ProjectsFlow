@@ -355,6 +355,7 @@ export const handleTelegramWebhook = new HandleTelegramWebhook({
   taskMessages: telegramTaskMessageRepo,
   messageTasks: telegramMessageTaskRepo,
   groupOwners: telegramGroupOwnerRepo,
+  drafts: telegramTaskDraftRepo,
   workGroups: telegramWorkGroups,
   groupMembers: telegramGroupMembers,
   onboarding: telegramGroupOnboarding,
