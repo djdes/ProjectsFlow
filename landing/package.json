@@ -18,5 +18,9 @@
     "astro": "^5.0.5",
     "tailwindcss": "^3.4.17",
     "typescript": "^5.7.2"
+  },
+  "devDependencies": {
+    "@fontsource/golos-text": "^5.3.1",
+    "@resvg/resvg-js": "^2.6.2"
   }
 }
