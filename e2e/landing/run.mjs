@@ -505,6 +505,12 @@ function checkData({ check }) {
   check('/index.md: раздел «Гарантии»', md.includes('## Гарантии'));
   const full = existsSync(join(DIST, 'llms-full.txt')) ? readFileSync(join(DIST, 'llms-full.txt'), 'utf8') : '';
   check('/llms-full.txt: раздел «Как это работает»', full.includes('Как это работает'));
+  const rss = existsSync(join(DIST, 'blog', 'rss.xml')) ? readFileSync(join(DIST, 'blog', 'rss.xml'), 'utf8') : '';
+  const rssItems = (rss.match(/<item>/g) || []).length;
+  check('/blog/rss.xml: RSS 2.0 со статьями и self-ссылкой', rss.includes('<rss version="2.0"') && rss.includes('rel="self"') && rssItems > 0, `статей: ${rssItems}`);
+  check('/blog/rss.xml: нет неэкранированного &', !/&(?!amp;|lt;|gt;|quot;|#)/.test(rss));
+  const home = existsSync(join(DIST, 'index.html')) ? readFileSync(join(DIST, 'index.html'), 'utf8') : '';
+  check('<head>: ссылка на RSS для читалок', home.includes('type="application/rss+xml"'));
   const grep = (dir) =>
     readdirSync(dir, { withFileTypes: true }).some((d) =>
       d.isDirectory() ? grep(join(dir, d.name)) : /\.(ts|tsx|astro|mjs)$/.test(d.name) && readFileSync(join(dir, d.name), 'utf8').includes('STACK_LAYERS'),
