@@ -76,7 +76,13 @@ export class DrizzleAdminRepository implements AdminRepository {
         lastSeenAt: users.lastSeenAt,
         deletedAt: users.deletedAt,
         workspaceCount: sql<number>`(SELECT COUNT(*) FROM workspace_members wm WHERE wm.user_id = users.id)`,
-        projectCount: sql<number>`(SELECT COUNT(*) FROM project_members pm WHERE pm.user_id = users.id)`,
+        // Без личного inbox: он скрыт из «Мои проекты», и админка показывала на один проект
+        // больше, чем видит сам пользователь («3 проекта» при двух в сайдбаре).
+        projectCount: sql<number>`(
+          SELECT COUNT(*) FROM project_members pm
+          INNER JOIN projects p ON p.id = pm.project_id
+          WHERE pm.user_id = users.id AND p.is_inbox = FALSE
+        )`,
         // Сколько проектов где юзер OWNER (для знаменателя «X/Y» делегации).
         // Исключаем inbox — он персональный, делегация для него не имеет смысла.
         ownedProjectCount: sql<number>`(
