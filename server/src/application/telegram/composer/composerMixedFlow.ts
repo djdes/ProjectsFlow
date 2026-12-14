@@ -1,4 +1,5 @@
 import { pickGroupProjectWithAi } from './pickGroupProjectWithAi.js';
+import { rephraseMixedTask, rephrasedDescription } from './rephraseMixedTask.js';
 import { PENDING_PROJECT_ID, incidentSigningKey, pickIncidentProject, readIncidentOrigin, resignIncidentForProject, signIncidentRequest, stripIntakeOrigin } from './incidentIntake.js';
 import { type TelegramDraftAttachment } from '../TelegramTaskDraftRepository.js';
 import { extractWorkerMention } from './workerMention.js';
@@ -201,16 +202,27 @@ export async function onMixedAssignee(c: ComposerCtx, cq: TelegramCallbackQuery)
     return;
   }
   const plain = stripIntakeOrigin(draft.taskText ?? '').trim();
-  const taskText = `${plain}
+  const signature = `
 
 — от ${origin.senderName} из Telegram`;
-  const updated = await c.deps.drafts.patchComposing(draft.id, { taskText, assigneeUserId: assigneeId, targetStatus: null });
-  if (!updated) {
+  // Сначала фиксируем выбор исполнителя (повторное нажатие увидит уже не подписанный текст),
+  // затем перефразируем: ИИ думает до ~25 с, а callback Telegram живёт меньше — отвечаем сразу.
+  const claimed = await c.deps.drafts.patchComposing(draft.id, {
+    taskText: `${plain}${signature}`, assigneeUserId: assigneeId, targetStatus: null,
+  });
+  if (!claimed) {
     await c.deps.client.answerCallbackQuery(cq.id, { text: 'Этот запрос уже обработан.' });
     return;
   }
+  await c.deps.client.answerCallbackQuery(cq.id);
   const messageId = cq.message?.message_id ?? draft.tgMessageId ?? undefined;
-  await finalize(c, updated, draft.creatorUserId, chatId, messageId, cq.id);
+  const project = await c.deps.projects.getById(draft.projectId).catch(() => null);
+  if (messageId) await edit(c, chatId, messageId, '⏳ Перефразирую задачу…');
+  const rephrased = await rephraseMixedTask(c.deps.llm, draft.creatorUserId, plain, project?.name ?? '');
+  const updated = rephrased
+    ? (await c.deps.drafts.patchComposing(draft.id, { taskText: `${rephrasedDescription(rephrased)}${signature}` })) ?? claimed
+    : claimed;
+  await finalize(c, updated, draft.creatorUserId, chatId, messageId, null, { originalText: plain });
 }
 
 // wc:<draftId>:<y|n> — подтвердить/отменить задачу воркеру смешанной группы. Только автор
