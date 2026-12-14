@@ -928,6 +928,21 @@ function CreateOptionInput({
 }
 
 // Ячейка значения кастомного свойства: рендер + редактор по типу.
+// Значение даты хранится как YYYY-MM-DD (так его отдаёт <input type="date">). В ячейке —
+// по-русски, как остальные даты доски: «20 дек. 2026 г.», а не «2026-12-20».
+const PROPERTY_DATE_FORMAT = new Intl.DateTimeFormat('ru-RU', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+});
+
+export function formatPropertyDate(value: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!m) return value;
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return Number.isNaN(d.getTime()) ? value : PROPERTY_DATE_FORMAT.format(d);
+}
+
 export function PropertyValueCell({
   property,
   ariaColIndex,
@@ -1069,9 +1084,13 @@ export function PropertyValueCell({
       >
         {value ? (
           property.type === 'url' ? (
-            <span className="truncate text-primary-ink underline-offset-2 hover:underline">{value}</span>
+            // block: у строчного span `truncate` не обрезает — длинная ссылка вылезала из
+            // ячейки поверх соседних колонок (флажок, теги).
+            <span className="block truncate text-primary-ink underline-offset-2 hover:underline">{value}</span>
           ) : (
-            <span className="block truncate">{value}</span>
+            <span className="block truncate">
+              {property.type === 'date' ? formatPropertyDate(value) : value}
+            </span>
           )
         ) : (
           <span className="text-muted-foreground/0">—</span>
@@ -1200,7 +1219,9 @@ export function PropertyValueCell({
                 <span
                   key={oid}
                   className={cn(
-                    'inline-flex max-w-full items-center truncate rounded px-1.5 py-0.5 text-xs',
+                    // inline-block, не inline-flex: у flex-контейнера многоточие не ставится —
+                    // длинный вариант («Разработка и тестирование на…») обрезался по краю.
+                    'inline-block max-w-full truncate rounded px-1.5 py-0.5 text-xs',
                     OPTION_PILL[opt.color] ?? OPTION_PILL['gray'],
                   )}
                 >

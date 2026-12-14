@@ -101,6 +101,10 @@ function buildWeekGrid(anchor: Date): Date[] {
 // Сетка месяца, задачи в день дедлайна. Drag чипа на другой день = смена дедлайна;
 // клик — окно задачи; hover-«+» в ячейке — создать задачу с этим сроком;
 // «Без срока (N)» — поповер со списком (оттуда тоже можно тащить на дни).
+function capitalizeFirst(text: string): string {
+  return text ? text.charAt(0).toLocaleUpperCase('ru-RU') + text.slice(1) : text;
+}
+
 export function CalendarView({
   projectId,
   projectName,
@@ -116,9 +120,11 @@ export function CalendarView({
   const { taskTemplateRepository } = useContainer();
   const tasks = useMemo(() => allTasks.filter((t) => matchesFilters(t, filters)), [allTasks, filters]);
   const isShared = (memberCount ?? 0) > 1;
+  // Якорь сетки: в месяце — 1-е число, в неделе — день внутри недели. Неделя открывается
+  // на сегодняшней, а не на первой неделе месяца (было «30 нояб. — 6 дек.» 14 декабря).
   const [monthStart, setMonthStart] = useState<Date>(() => {
     const now = new Date();
-    return new Date(now.getFullYear(), now.getMonth(), 1);
+    return mode === 'week' ? startOfDay(now) : new Date(now.getFullYear(), now.getMonth(), 1);
   });
   const [drawer, setDrawer] = useState<TaskDrawerState | null>(null);
   // Создание из ячейки: дедлайн дня подмешивается при сабмите create-формы drawer'а.
@@ -367,7 +373,9 @@ export function CalendarView({
       />
       {/* Шапка: месяц + «Без срока (N)» + навигация ‹ Сегодня ›. */}
       <div className="flex flex-wrap items-center justify-between gap-2 pbe-2">
-        <p className="text-sm font-semibold capitalize">{monthLabel}</p>
+        {/* Заглавная — только первая буква: CSS capitalize поднимал каждое слово
+            («Декабрь 2026 Г.», «14 Дек. — 20 Дек.»). */}
+        <p className="text-sm font-semibold">{capitalizeFirst(monthLabel)}</p>
         <div className="flex items-center gap-1">
           {/* Переключатель Месяц/Неделя (Notion Week view). */}
           <div className="me-1 inline-flex overflow-clip rounded-md border">
@@ -380,7 +388,26 @@ export function CalendarView({
               <button
                 key={m}
                 type="button"
-                onClick={() => onModeChange(m)}
+                onClick={() => {
+                  if (m === mode) return;
+                  if (m === 'week') {
+                    // Месяц на экране — текущий → неделя с сегодня, иначе первая неделя месяца.
+                    const now = new Date();
+                    const sameMonth =
+                      visibleMonth.getFullYear() === now.getFullYear() &&
+                      visibleMonth.getMonth() === now.getMonth();
+                    setMonthStart(
+                      sameMonth
+                        ? startOfDay(now)
+                        : new Date(visibleMonth.getFullYear(), visibleMonth.getMonth(), 1),
+                    );
+                  } else {
+                    const first = new Date(monthStart.getFullYear(), monthStart.getMonth(), 1);
+                    setMonthStart(first);
+                    setVisibleMonth(first);
+                  }
+                  onModeChange(m);
+                }}
                 className={cn(
                   'px-2 py-0.5 text-xs transition-colors',
                   mode === m ? 'bg-active font-medium text-foreground' : 'text-muted-foreground hover:bg-hover hover:text-foreground',
@@ -631,17 +658,19 @@ function DayCell({
           (у 1-го числа — с месяцем), сегодня — кружок цвета «срок сегодня» (today):
           тот же смысл, что у бейджа срока на карточке. */}
       <div className="flex items-center justify-between">
+        {/* «+» не занимает ширину на телефоне: ячейка там ~50px, и невидимая кнопка 20px
+            переносила «1 дек.» на две строки. Создание по дню — с ПК (hover). */}
         <button
           type="button"
           onClick={onCreate}
           aria-label="Создать задачу в этот день"
-          className="grid size-5 place-items-center rounded text-muted-foreground opacity-0 transition-opacity hover:bg-hover group-hover/cell:opacity-100"
+          className="hidden size-5 place-items-center rounded text-muted-foreground opacity-0 transition-opacity hover:bg-hover group-hover/cell:opacity-100 sm:grid"
         >
           <Plus className="size-3.5" />
         </button>
         <span
           className={cn(
-            'inline-flex h-5 items-center justify-center rounded-full text-2xs',
+            'ms-auto inline-flex h-5 shrink-0 items-center justify-center whitespace-nowrap rounded-full text-2xs',
             isToday ? 'size-5 bg-today font-semibold text-background' : 'text-muted-foreground',
             monthAnchor && !isToday && 'px-1 font-medium text-foreground',
           )}
@@ -746,7 +775,7 @@ function TaskChip({
         {...attributes}
         onClick={onOpen}
         className={cn(
-          'flex cursor-pointer items-center gap-1 border bg-card px-1.5 py-0.5 text-xs transition-colors hover:bg-hover',
+          'flex cursor-pointer items-center gap-1 border bg-card px-1 py-0.5 text-2xs transition-colors hover:bg-hover sm:px-1.5 sm:text-xs',
           // Сегменты полосы (Notion date range): скругление только на краях диапазона.
           seg === 'single' && 'rounded-md',
           seg === 'start' && '-me-1 rounded-s-md rounded-e-none border-e-0',
@@ -759,12 +788,14 @@ function TaskChip({
         {showLabel ? (
           <>
             <span className={cn('size-1.5 shrink-0 rounded-full', STATUS_DOT[task.status])} />
+            {/* На телефоне в ячейке ~40px: значок съедал всё место, и от названия оставалась
+                «(» — обрез первой буквы. Там — только точка статуса и название. */}
             {task.icon ? (
-              <span className="grid size-3.5 shrink-0 place-items-center overflow-hidden">
+              <span className="hidden size-3.5 shrink-0 place-items-center overflow-hidden sm:grid">
                 <ProjectIconView icon={task.icon} pixelSize={12} className="text-2xs" />
               </span>
             ) : (
-              <FileText className="size-3 shrink-0 text-muted-foreground/50" />
+              <FileText className="hidden size-3 shrink-0 text-muted-foreground/50 sm:block" />
             )}
             <span className="min-w-0 truncate">{taskTitle(task)}</span>
           </>
