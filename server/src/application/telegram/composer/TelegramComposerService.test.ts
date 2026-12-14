@@ -108,6 +108,8 @@ function makeHarness(opts?: {
   standardGroups?: Record<number, string | null>;
   // Мок ИИ-выбора проекта смешанной группы (db/193): id проекта или '' — «не уверен».
   llmProjectPick?: string;
+  // Мок ИИ-перефразирования задачи человеку из смешанной группы.
+  llmRephrase?: { title: string; body: string } | 'fail';
 }) {
   const projects: { id: string; name: string; workspaceId?: string }[] = opts?.projects ?? [
     { id: 'p1', name: 'Альфа' },
@@ -527,6 +529,20 @@ function makeHarness(opts?: {
           async resolveDelegatedInboxWorkspace(ownerId: string, actorId: string) {
             delegatedResolverCalls.push([ownerId, actorId]);
             return opts.delegatedInboxWorkspace ?? null;
+          },
+        }
+      : {}),
+    ...(opts?.llmRephrase !== undefined
+      ? {
+          llm: {
+            async generate(input: any) {
+              llmPrompts.push(input.input);
+              if (input.jsonSchema?.name !== 'rephrase_group_task') {
+                return { text: JSON.stringify({ projectId: '', reason: 't' }), model: 'test-llm', usage: null, costUsd: null };
+              }
+              if (opts.llmRephrase === 'fail') throw new Error('llm down');
+              return { text: JSON.stringify(opts.llmRephrase), model: 'test-llm', usage: null, costUsd: null };
+            },
           },
         }
       : {}),
@@ -3433,6 +3449,37 @@ test('смешанная группа: «Другой проект» — авт�
     assert.equal(h.createTaskCalls.length, 1);
     assert.equal((h.createTaskCalls[0] as any).projectId, 'yb');
     assert.match(h.edits.at(-1)?.text ?? '', /Подтверждено автором/);
+  }));
+
+test('смешанная группа: задача человеку перефразируется ИИ, оригинал — в комментарии', () =>
+  withIncidentKey(async () => {
+    const h = mixedHarness({ llmRephrase: { title: 'Сменить баннер на витрине', body: 'Заменить баннер на главной витрине.' } });
+    await h.service.startFromMessage(999, MIXED_CHAT, 'на витрине поменять баннер', mctx('u1', 'Ирина'), [], {
+      sourceKey: `m:${MIXED_CHAT}:41`, sourceMessageId: 41,
+    });
+    const card = h.sent.at(-1) as any;
+    const pick = card.replyMarkup.inline_keyboard.flat().find((b: any) => b.text === '👤 Создатель');
+    await h.service.handleCallback(mixedCq(pick.callback_data, 'pick'));
+    // Повторное нажатие после выбора — уже обработано, второй задачи нет.
+    await h.service.handleCallback(mixedCq(pick.callback_data, 'pick2'));
+    assert.equal(h.createTaskCalls.length, 1);
+    const call = h.createTaskCalls[0] as any;
+    assert.match(call.description, /^\*\*Сменить баннер на витрине\*\*\n\nЗаменить баннер на главной витрине\./);
+    assert.match(call.description, /от Ирина из Telegram/);
+    assert.ok((h as any).comments.some((cm: any) => /Оригинал сообщения:\*\*\n\nна витрине поменять баннер/.test(cm.body)));
+  }));
+
+test('смешанная группа: ИИ недоступен — задача человеку создаётся исходным текстом', () =>
+  withIncidentKey(async () => {
+    const h = mixedHarness({ llmRephrase: 'fail' });
+    await h.service.startFromMessage(999, MIXED_CHAT, 'на витрине поменять баннер', mctx('u1', 'Ирина'), [], {
+      sourceKey: `m:${MIXED_CHAT}:42`, sourceMessageId: 42,
+    });
+    const card = h.sent.at(-1) as any;
+    const pick = card.replyMarkup.inline_keyboard.flat().find((b: any) => b.text === '👤 Создатель');
+    await h.service.handleCallback(mixedCq(pick.callback_data, 'pick'));
+    assert.equal(h.createTaskCalls.length, 1);
+    assert.match((h.createTaskCalls[0] as any).description, /^на витрине поменять баннер\n\n— от Ирина из Telegram/);
   }));
 
 test('смешанная группа: у проекта нет воркера — автор выбирает исполнителя-человека', () =>

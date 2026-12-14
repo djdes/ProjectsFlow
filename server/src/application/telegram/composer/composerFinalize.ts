@@ -21,7 +21,12 @@ export async function finalize(
   chatId: number,
   messageId: number | undefined,
   cqId: string | null,
-  opts: { readonly alreadyClaimed?: boolean; readonly automatic?: boolean } = {},
+  opts: {
+    readonly alreadyClaimed?: boolean;
+    readonly automatic?: boolean;
+    // Текст задачи перефразирован — в комментарий «Оригинал сообщения» кладём исходный.
+    readonly originalText?: string;
+  } = {},
 ): Promise<void> {
   const claimed = opts.alreadyClaimed
     ? draft
@@ -98,7 +103,7 @@ export async function finalize(
     await rememberOrigin(c, chatId, draft.tgMessageId, task.id, targetId, text);
     if (mixedOrigin) await markMixedWorkerFromGroup(c, group, chatId, task.id, mixedOrigin.senderName);
     else await markFromGroup(c, group, chatId, task, targetId, userId, text);
-    await postOriginalComment(c, task.id, targetId, userId, text, [], draft.replyContext);
+    await postOriginalComment(c, task.id, targetId, userId, opts.originalText ?? text, [], draft.replyContext);
     const attachmentResult = await attachDraftAttachments(c,
       draft.attachments,
       task.id,
