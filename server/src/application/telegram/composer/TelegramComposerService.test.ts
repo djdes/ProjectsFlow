@@ -3480,6 +3480,26 @@ test('смешанная группа: ИИ недоступен — задач�
     await h.service.handleCallback(mixedCq(pick.callback_data, 'pick'));
     assert.equal(h.createTaskCalls.length, 1);
     assert.match((h.createTaskCalls[0] as any).description, /^на витрине поменять баннер\n\n— от Ирина из Telegram/);
+    // Причина сбоя ИИ видна автору, а не только в логе.
+    assert.ok(h.edits.some((e) => /Не удалось перефразировать: llm down/.test(e.text)));
+    assert.doesNotMatch(h.edits.at(-1)?.text ?? '', /Перефразирую/);
+  }));
+
+test('смешанная группа: временный сбой создания задачи человеку — бот сообщает, а не висит на «Перефразирую»', () =>
+  withIncidentKey(async () => {
+    const h = mixedHarness({
+      llmRephrase: { title: 'Сменить баннер', body: 'Заменить баннер.' },
+      createTaskError: () => new Error('connect ENOENT /run/mysqld/mysqld.sock'),
+    });
+    await h.service.startFromMessage(999, MIXED_CHAT, 'на витрине поменять баннер', mctx('u1', 'Ирина'), [], {
+      sourceKey: `m:${MIXED_CHAT}:43`, sourceMessageId: 43,
+    });
+    const card = h.sent.at(-1) as any;
+    const pick = card.replyMarkup.inline_keyboard.flat().find((b: any) => b.text === '👤 Создатель');
+    await h.service.handleCallback(mixedCq(pick.callback_data, 'pick'));
+    const last = h.edits.at(-1)?.text ?? '';
+    assert.doesNotMatch(last, /Перефразирую|Создаю задачу/);
+    assert.match(last, /Не получилось создать задачу|Не удалось создать задачу/);
   }));
 
 test('смешанная группа: у проекта нет воркера — автор выбирает исполнителя-человека', () =>

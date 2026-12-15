@@ -1,5 +1,5 @@
 import { pickGroupProjectWithAi } from './pickGroupProjectWithAi.js';
-import { rephraseMixedTask, rephrasedDescription } from './rephraseMixedTask.js';
+import { REPHRASE_HARD_LIMIT_MS, errorText, rephraseMixedTaskDetailed, rephrasedDescription } from './rephraseMixedTask.js';
 import { PENDING_PROJECT_ID, incidentSigningKey, pickIncidentProject, readIncidentOrigin, resignIncidentForProject, signIncidentRequest, stripIntakeOrigin } from './incidentIntake.js';
 import { type TelegramDraftAttachment } from '../TelegramTaskDraftRepository.js';
 import { extractWorkerMention } from './workerMention.js';
@@ -217,12 +217,37 @@ export async function onMixedAssignee(c: ComposerCtx, cq: TelegramCallbackQuery)
   await c.deps.client.answerCallbackQuery(cq.id);
   const messageId = cq.message?.message_id ?? draft.tgMessageId ?? undefined;
   const project = await c.deps.projects.getById(draft.projectId).catch(() => null);
-  if (messageId) await edit(c, chatId, messageId, '⏳ Перефразирую задачу…');
-  const rephrased = await rephraseMixedTask(c.deps.llm, draft.creatorUserId, plain, project?.name ?? '');
-  const updated = rephrased
-    ? (await c.deps.drafts.patchComposing(draft.id, { taskText: `${rephrasedDescription(rephrased)}${signature}` })) ?? claimed
-    : claimed;
-  await finalize(c, updated, draft.creatorUserId, chatId, messageId, null, { originalText: plain });
+  // Каждый шаг виден в сообщении: раньше любой сбой после «⏳ Перефразирую задачу…» (ошибка
+  // вне try у finalize, временный сбой создания с тихим авто-повтором) оставлял карточку висеть.
+  try {
+    if (messageId) {
+      await edit(c, chatId, messageId,
+        `⏳ Перефразирую задачу… (до ${Math.round(REPHRASE_HARD_LIMIT_MS / 1000)} с)`);
+    }
+    const outcome = await rephraseMixedTaskDetailed(c.deps.llm, draft.creatorUserId, plain, project?.name ?? '');
+    if (outcome.failure !== null && messageId) {
+      await edit(c, chatId, messageId,
+        `⚠️ Не удалось перефразировать: ${escapeHtml(outcome.failure)}.\n⏳ Создаю задачу из исходного текста…`);
+    }
+    const updated = outcome.task
+      ? (await c.deps.drafts.patchComposing(draft.id, { taskText: `${rephrasedDescription(outcome.task)}${signature}` })) ?? claimed
+      : claimed;
+    if (outcome.task && messageId) await edit(c, chatId, messageId, '⏳ Создаю задачу…');
+    await finalize(c, updated, draft.creatorUserId, chatId, messageId, null, { originalText: plain });
+    // finalize при временной ошибке молча ставит авто-повтор (cqId нет — некому показать alert).
+    const after = await c.deps.drafts.getById(draft.id).catch(() => null);
+    if (messageId && after?.status === 'composing' && after.autoCreateAt) {
+      await edit(c, chatId, messageId,
+        '⚠️ Не получилось создать задачу с первого раза (временный сбой). Повторю автоматически через минуту — результат появится здесь.');
+    }
+  } catch (err) {
+    console.warn('[tg-mixed] assignee flow failed:', err);
+    if (messageId) {
+      await edit(c, chatId, messageId,
+        `⚠️ Не удалось создать задачу: ${escapeHtml(errorText(err))}.\nНапишите сообщение в группу ещё раз.`)
+        .catch(() => {});
+    }
+  }
 }
 
 // wc:<draftId>:<y|n> — подтвердить/отменить задачу воркеру смешанной группы. Только автор
