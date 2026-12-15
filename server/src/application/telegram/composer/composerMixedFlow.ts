@@ -219,35 +219,72 @@ export async function onMixedAssignee(c: ComposerCtx, cq: TelegramCallbackQuery)
   const project = await c.deps.projects.getById(draft.projectId).catch(() => null);
   // Каждый шаг виден в сообщении: раньше любой сбой после «⏳ Перефразирую задачу…» (ошибка
   // вне try у finalize, временный сбой создания с тихим авто-повтором) оставлял карточку висеть.
+  // И каждый шаг пишется в лог [tg-mixed] с id черновика и временем — см. README «Логи».
+  const started = Date.now();
+  const log = mixedAssigneeLogger(draft.id, chatId, started);
+  log.info('assignee-picked', { assignee: assigneeId, project: draft.projectId, message: messageId ?? null });
   try {
     if (messageId) {
       await edit(c, chatId, messageId,
         `⏳ Перефразирую задачу… (до ${Math.round(REPHRASE_HARD_LIMIT_MS / 1000)} с)`);
     }
+    const rephraseStarted = Date.now();
+    log.info('rephrase-start', { chars: plain.length });
     const outcome = await rephraseMixedTaskDetailed(c.deps.llm, draft.creatorUserId, plain, project?.name ?? '');
-    if (outcome.failure !== null && messageId) {
-      await edit(c, chatId, messageId,
-        `⚠️ Не удалось перефразировать: ${escapeHtml(outcome.failure)}.\n⏳ Создаю задачу из исходного текста…`);
+    const rephraseMs = Date.now() - rephraseStarted;
+    if (outcome.failure !== null) {
+      log.warn('rephrase-failed', { ms: rephraseMs, reason: outcome.failure });
+      if (messageId) {
+        await edit(c, chatId, messageId,
+          `⚠️ Не удалось перефразировать: ${escapeHtml(outcome.failure)}.\n⏳ Создаю задачу из исходного текста…`);
+      }
+    } else {
+      log.info('rephrase-ok', { ms: rephraseMs });
     }
     const updated = outcome.task
       ? (await c.deps.drafts.patchComposing(draft.id, { taskText: `${rephrasedDescription(outcome.task)}${signature}` })) ?? claimed
       : claimed;
     if (outcome.task && messageId) await edit(c, chatId, messageId, '⏳ Создаю задачу…');
+    log.info('finalize-start');
     await finalize(c, updated, draft.creatorUserId, chatId, messageId, null, { originalText: plain });
     // finalize при временной ошибке молча ставит авто-повтор (cqId нет — некому показать alert).
     const after = await c.deps.drafts.getById(draft.id).catch(() => null);
-    if (messageId && after?.status === 'composing' && after.autoCreateAt) {
-      await edit(c, chatId, messageId,
-        '⚠️ Не получилось создать задачу с первого раза (временный сбой). Повторю автоматически через минуту — результат появится здесь.');
+    if (after?.status === 'composing' && after.autoCreateAt) {
+      log.warn('finalize-retry-scheduled', { retryAt: after.autoCreateAt.toISOString() });
+      if (messageId) {
+        await edit(c, chatId, messageId,
+          '⚠️ Не получилось создать задачу с первого раза (временный сбой). Повторю автоматически через минуту — результат появится здесь.');
+      }
+    } else {
+      log.info('done', { status: after?.status ?? 'unknown' });
     }
   } catch (err) {
-    console.warn('[tg-mixed] assignee flow failed:', err);
+    log.error('failed', { error: errorText(err) }, err);
     if (messageId) {
       await edit(c, chatId, messageId,
         `⚠️ Не удалось создать задачу: ${escapeHtml(errorText(err))}.\nНапишите сообщение в группу ещё раз.`)
-        .catch(() => {});
+        .catch((editErr: unknown) => log.error('report-edit-failed', { error: errorText(editErr) }));
     }
   }
+}
+
+type LogFields = Record<string, string | number | null>;
+
+// Одна строка на шаг: «[tg-mixed] <шаг> draft=… chat=… t=…ms ключ=значение». t — от нажатия
+// кнопки исполнителя, по нему видно, на каком шаге карточка «зависла».
+function mixedAssigneeLogger(draftId: string, chatId: number, started: number) {
+  const line = (step: string, fields: LogFields = {}) => {
+    const extra = Object.entries(fields)
+      .map(([k, v]) => `${k}=${typeof v === 'string' && /\s/.test(v) ? JSON.stringify(v) : String(v)}`)
+      .join(' ');
+    return `[tg-mixed] ${step} draft=${draftId} chat=${chatId} t=${Date.now() - started}ms${extra ? ` ${extra}` : ''}`;
+  };
+  return {
+    info: (step: string, fields?: LogFields) => console.log(line(step, fields)),
+    warn: (step: string, fields?: LogFields) => console.warn(line(step, fields)),
+    error: (step: string, fields?: LogFields, err?: unknown) =>
+      err === undefined ? console.error(line(step, fields)) : console.error(line(step, fields), err),
+  };
 }
 
 // wc:<draftId>:<y|n> — подтвердить/отменить задачу воркеру смешанной группы. Только автор

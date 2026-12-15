@@ -46,6 +46,50 @@ npm run dev                # клиент :5173, API :4317 (proxy /api → 4317)
 | Залить сид | `npm run db:seed` |
 | Задеплоить на projectsflow.ru | `npm run deploy` |
 
+## Логи
+
+На проде сервер работает под PM2 (`ecosystem.config.cjs`), всё из `console.*` попадает в:
+
+| Поток | Файл |
+| --- | --- |
+| `console.log` (info) | `/var/www/projectsflow/data/logs/projectsflow.out.log` |
+| `console.warn` / `console.error` | `/var/www/projectsflow/data/logs/projectsflow.err.log` |
+
+То же самое онлайн: `pm2 logs projectsflow`. Строки начинаются с тега подсистемы в квадратных
+скобках, по нему и ищем: `[tg-composer]` — разбор сообщений боту, `[tg-mixed]` — смешанные
+рабочие группы, `[tg-incident]` — группы-инциденты, `[llm-fallback]` — запасная модель ИИ.
+
+### Смешанная группа: задача человеку (`[tg-mixed]`)
+
+Когда автор выбирает исполнителя-человека, бот перефразирует задачу ИИ и создаёт её. Каждый
+шаг — одна строка с id черновика, чатом и временем от нажатия кнопки (`t=`):
+
+```text
+[tg-mixed] assignee-picked draft=… chat=… t=0ms assignee=… project=… message=…
+[tg-mixed] rephrase-start  draft=… chat=… t=120ms chars=57
+[tg-mixed] rephrase-ok     draft=… chat=… t=6400ms ms=6280
+[tg-mixed] finalize-start  draft=… chat=… t=6450ms
+[tg-mixed] done            draft=… chat=… t=7100ms status=confirmed
+```
+
+Сбойные шаги (в `projectsflow.err.log`):
+
+| Шаг | Что значит | Что видит автор в Telegram |
+| --- | --- | --- |
+| `rephrase-failed reason=…` | ИИ не ответил (потолок 40 с), лимит подписки, битый ответ | «⚠️ Не удалось перефразировать: … Создаю задачу из исходного текста…» |
+| `finalize-retry-scheduled retryAt=…` | временный сбой создания задачи, авто-повтор через минуту | «⚠️ Не получилось создать задачу с первого раза… Повторю автоматически» |
+| `failed error=…` (+ стек) | неожиданная ошибка | «⚠️ Не удалось создать задачу: …» |
+| `report-edit-failed` | не удалось даже отредактировать сообщение в Telegram | — |
+
+Карточка «зависла» — ищем по id черновика или чату и смотрим последний шаг:
+
+```bash
+grep '\[tg-mixed\]' /var/www/projectsflow/data/logs/projectsflow.*.log | grep 'chat=-100…' | tail -20
+```
+
+Если последний шаг `rephrase-start`, то завис ИИ. Если `finalize-start`, то создание задачи:
+рядом будет `[tg-composer] finalize failed:` с причиной.
+
 ## Полный гайд для следующего разработчика
 
 - **[docs/ONBOARDING.md](docs/ONBOARDING.md)** — доступы (SSH, MySQL, git),
