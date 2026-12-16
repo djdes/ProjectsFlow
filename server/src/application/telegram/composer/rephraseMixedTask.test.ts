@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { GenerateLlmText, GenerateLlmTextInput } from '../../llm/LlmTextGenerator.js';
-import { rephraseMixedTask, rephrasedDescription } from './rephraseMixedTask.js';
+import { rephraseMixedTask, rephraseMixedTaskDetailed, rephrasedDescription } from './rephraseMixedTask.js';
 
 function fakeLlm(reply: string | Error, calls: GenerateLlmTextInput[] = []): GenerateLlmText {
   return {
@@ -33,4 +33,27 @@ test('сбой, битый JSON или пустые поля → null (зада�
   assert.equal(await rephraseMixedTask(fakeLlm('не json'), 'u1', 'текст', 'P'), null);
   assert.equal(await rephraseMixedTask(fakeLlm('{"title":"","body":"x"}'), 'u1', 'текст', 'P'), null);
   assert.equal(await rephraseMixedTask(undefined, 'u1', 'текст', 'P'), null);
+});
+
+test('подробный результат: причина сбоя для показа автору', async () => {
+  assert.deepEqual(
+    await rephraseMixedTaskDetailed(fakeLlm(new Error('Достигнут лимит подписки ChatGPT')), 'u1', 'текст', 'P'),
+    { task: null, failure: 'Достигнут лимит подписки ChatGPT' },
+  );
+  assert.equal((await rephraseMixedTaskDetailed(fakeLlm('не json'), 'u1', 'текст', 'P')).failure, 'ИИ вернул ответ не в том формате');
+  assert.equal((await rephraseMixedTaskDetailed(undefined, 'u1', 'текст', 'P')).failure, 'ИИ не настроен на сервере');
+});
+
+test('зависший ИИ обрывается жёстким потолком, а не висит бесконечно', async () => {
+  let signal: AbortSignal | undefined;
+  const hanging: GenerateLlmText = {
+    generate: (input) => {
+      signal = input.signal;
+      return new Promise(() => {});
+    },
+  };
+  const res = await rephraseMixedTaskDetailed(hanging, 'u1', 'текст', 'P', 20);
+  assert.equal(res.task, null);
+  assert.match(res.failure ?? '', /не ответил/);
+  assert.equal(signal?.aborted, true);
 });
