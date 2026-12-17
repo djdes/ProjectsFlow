@@ -934,8 +934,8 @@ export function createApp(deps: AppDeps): CreatedApp {
   );
   app.use(['/api/ai/stt', '/api/ai/transcribe', '/api/agent/stt', '/api/agent/transcribe'], express.json({ limit: '35mb' }));
   // Текстовый шлюз Codex: до 100000 символов текста + 20000 инструкции — в кириллице это
-  // больше общего лимита 256kb.
-  app.use('/api/ai/text-jobs', express.json({ limit: '1mb' }));
+  // больше общего лимита 256kb. Плюс до 8 картинок base64 по ~1,5 МБ (кадры видео, скриншоты).
+  app.use('/api/ai/text-jobs', express.json({ limit: '14mb' }));
   // Отчёты об ошибках программ — до общего express.json: хвост лога больше 256 КБ.
   if (deps.appErrors) {
     app.use('/api/app-errors', appErrorIngestRouter(deps.appErrors));

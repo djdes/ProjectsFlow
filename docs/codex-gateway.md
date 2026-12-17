@@ -34,6 +34,10 @@ Content-Type: application/json
 |---|---|---|---|
 | `input` | да | 1..100 000 символов | текст для обработки; без `instructions` — сам запрос («Напиши пост про …») |
 | `instructions` | нет | до 20 000 символов | что сделать с `input` |
+| `images` | нет | до 8 штук, base64 до 1 500 000 символов каждая | картинки к запросу: `[{ "mime": "image/jpeg" \| "image/png" \| "image/webp", "data": "<base64 без data:-префикса>" }]` — модель их видит (кадры видео, скриншоты) |
+
+С картинками тело может весить до 14 МБ. Ответ — по-прежнему текст: нужен вердикт — опишите
+JSON-формат в `instructions`.
 
 Ответ `202 { id, status: "queued", createdAt }`.
 
@@ -108,7 +112,8 @@ export async function codexText(input: string, instructions?: string, timeoutMs 
 ## Как устроено внутри
 
 - Очередь — таблица `ai_prompt_jobs`, `mode = 'text'` (db/180), `input_text` — JSON-конверт
-  `{ v: 1, instructions, input }`. Маршрут — [server/src/presentation/ai-text/routes.ts](../server/src/presentation/ai-text/routes.ts).
+  `{ v: 1, instructions, input }`, с картинками — `{ v: 2, instructions, input, images }`
+  (воркер пишет их файлами во временную папку прогона и передаёт `codex exec -i`). Маршрут — [server/src/presentation/ai-text/routes.ts](../server/src/presentation/ai-text/routes.ts).
 - Диспетчер по умолчанию (`AI_PROMPT_DEFAULT_DISPATCHER_EMAIL`) — аккаунт Ralph. Ralph берёт
   все не-`assistant` job'ы и запускает `ai-job-worker.ps1` на каждую задачу; ветка `Do-Text`
   разбирает конверт и вызывает `Invoke-PfLlmText` (`llm-client.psm1` → локальный `codex exec`,
