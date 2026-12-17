@@ -13,6 +13,12 @@ interface Props {
   markdownPath?: string;
   /** Цвет панели браузера: у чёрной главной — #000000, у блога — прежний. */
   themeColor?: string;
+  /** Своя картинка превью ссылки (путь от корня сайта, PNG 1200×630). По умолчанию — общая /og.png. */
+  ogImagePath?: string;
+  /** Подпись к картинке превью. По умолчанию — слоган сайта. */
+  ogImageAlt?: string;
+  /** Тип страницы для Open Graph: у статей журнала — article. */
+  ogType?: 'website' | 'article';
 }
 
 const SITE = 'https://projectsflow.ru/';
@@ -24,8 +30,11 @@ const {
   jsonLd,
   markdownPath,
   themeColor = '#0b0414',
+  ogImagePath = '/og.png',
+  ogImageAlt = 'ProjectsFlow — опиши идею, получи готовый продукт',
+  ogType = 'website',
 } = Astro.props;
-const ogImage = new URL('/og.png', SITE).href;
+const ogImage = new URL(ogImagePath, SITE).href;
 const canonical = new URL(Astro.url.pathname, SITE).href;
 
 const cleanPath = Astro.url.pathname.replace(/\/+$/, '');
@@ -46,7 +55,7 @@ const markdownHref = new URL(markdownPath ?? defaultMdPath, SITE).href;
     <link rel="alternate" type="text/markdown" href={markdownHref} />
 
     <!-- Open Graph -->
-    <meta property="og:type" content="website" />
+    <meta property="og:type" content={ogType} />
     <meta property="og:site_name" content="ProjectsFlow" />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
@@ -55,7 +64,7 @@ const markdownHref = new URL(markdownPath ?? defaultMdPath, SITE).href;
     <meta property="og:image" content={ogImage} />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="ProjectsFlow — опиши идею, получи готовый продукт" />
+    <meta property="og:image:alt" content={ogImageAlt} />
 
     <!-- Twitter -->
     <meta name="twitter:card" content="summary_large_image" />

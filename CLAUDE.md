@@ -134,6 +134,10 @@ HTTP-репозиториях. Запрет на импорт `@/infrastructure/
   только `onTabReturn` (`lib/tabReturn`: один сигнал, после ≥15 с отсутствия), без голых
   `focus`/`visibilitychange`.
 - Шрифты подключаются через `@fontsource-variable/*` в `main.tsx`, без CDN.
+- Обложка статьи журнала для превью ссылки — `/og/<slug>.png` (1200×630, `landing/src/pages/og/[slug].png.ts`,
+  рисунок — `landing/src/lib/ogCover.ts`: SVG → PNG через `@resvg/resvg-js`, шрифт Golos Text из `@fontsource/golos-text`,
+  одно начертание). Собирается сама из `title` и `topic` статьи; главная и список журнала — общая `/og.png`.
+  Смоук — случай `blog-covers` в `npm run test:landing`.
 - `/llms.txt` (описание сайта для ИИ-помощников, llmstxt.org) — `landing/src/pages/llms.txt.ts`: собирается при
   сборке лендинга из `data/site.ts`, `data/pricing.ts`, `data/faq.ts` и коллекции блога; своего текста не содержит.
 - Миграции БД — новый файл `db/00N_*.sql` (append-only, MariaDB-совместимый синтаксис).
