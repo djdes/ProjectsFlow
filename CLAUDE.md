@@ -136,6 +136,11 @@ HTTP-репозиториях. Запрет на импорт `@/infrastructure/
 - Шрифты подключаются через `@fontsource-variable/*` в `main.tsx`, без CDN.
 - `/llms.txt` (описание сайта для ИИ-помощников, llmstxt.org) — `landing/src/pages/llms.txt.ts`: собирается при
   сборке лендинга из `data/site.ts`, `data/pricing.ts`, `data/faq.ts` и коллекции блога; своего текста не содержит.
+- IndexNow (Яндекс и Bing узнают об изменившихся страницах сразу после выкладки): ключ — файл
+  `landing/public/<ключ>.txt`, job `indexnow` в `deploy.yml` передаёт список изменённых файлов выкладки в
+  `scripts/submit-indexnow.mjs` (без зависимостей). Статья `landing/src/content/blog/*.md` → её адрес и `/blog/`;
+  остальной `landing/` → главная и `/blog/`; кабинет и сервер ничего не шлют, доски `/p/…` — никогда. Всё вручную —
+  `node scripts/submit-indexnow.mjs --all` (`--dry-run` — только показать). Тест — `node --test scripts/submit-indexnow.test.mjs`.
 - Миграции БД — новый файл `db/00N_*.sql` (append-only, MariaDB-совместимый синтаксис).
 
 ## Переменные окружения

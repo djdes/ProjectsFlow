@@ -25,6 +25,9 @@ jobs:
         run: npm run typecheck
       - name: Lint
         run: npm run lint
+      # IndexNow: ключ на сайте совпадает с ключом скрипта, отправляются только изменённые страницы.
+      - name: IndexNow script tests
+        run: node --test scripts/submit-indexnow.test.mjs
 
   client-tests:
     name: Client tests
