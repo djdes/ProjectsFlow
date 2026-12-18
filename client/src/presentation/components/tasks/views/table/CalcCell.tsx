@@ -10,6 +10,7 @@ import type { TaskProperty } from '@/domain/task/TaskProperty';
 import { VIEW_CALC_LABELS, type ViewCalc, type ViewColumn } from '../viewShared';
 import { DropdownEntries, type MenuEntry } from '../menuEntries';
 import { hasValue } from './tableHelpers';
+import { formatPropertyNumber } from '../customProperties';
 
 // Ячейка подсчёта под колонкой (Notion Calculate): «Подсчёт ⌄» при наведении → меню;
 // выбранный подсчёт показывается всегда.
@@ -120,8 +121,8 @@ export function PropCalcCell({
   const vals = rows.map((t) => valueFor(t.id, property.id));
   const filled = vals.filter((v) => !isEmpty(v)).length;
   const nums = property.type === 'number' ? vals.filter((v) => v !== '').map((v) => parseFloat(v) || 0) : [];
-  const fmt = (n: number): string =>
-    Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/\.?0+$/, '');
+  // Сумма и среднее — по-русски, как сами ячейки: «1 246 612,25», а не «1246612.25».
+  const fmt = (n: number): string => formatPropertyNumber(String(Math.round(n * 100) / 100), 2);
   const text = (v: ViewCalc): string => {
     switch (v) {
       case 'count':

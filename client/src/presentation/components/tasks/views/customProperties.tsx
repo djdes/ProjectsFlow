@@ -943,6 +943,22 @@ export function formatPropertyDate(value: string): string {
   return Number.isNaN(d.getTime()) ? value : PROPERTY_DATE_FORMAT.format(d);
 }
 
+// Число хранится строкой как ввёл <input type="number"> («1250000», «-3400.75»). В ячейке —
+// по-русски: разряды, запятая и минус «−» («1 250 000», «−3 400,75»), а не «1250000» и «12.5».
+const PROPERTY_NUMBER_FORMAT = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 10 });
+
+export function formatPropertyNumber(value: string, maxFractionDigits?: number): string {
+  const t = value.trim();
+  if (!/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(t)) return value;
+  const n = Number(t);
+  if (!Number.isFinite(n)) return value;
+  const fmt =
+    maxFractionDigits === undefined
+      ? PROPERTY_NUMBER_FORMAT
+      : new Intl.NumberFormat('ru-RU', { maximumFractionDigits: maxFractionDigits });
+  return fmt.format(n).replace(/^-/, '\u2212');
+}
+
 export function PropertyValueCell({
   property,
   ariaColIndex,
@@ -1088,8 +1104,12 @@ export function PropertyValueCell({
             // ячейки поверх соседних колонок (флажок, теги).
             <span className="block truncate text-primary-ink underline-offset-2 hover:underline">{value}</span>
           ) : (
-            <span className="block truncate">
-              {property.type === 'date' ? formatPropertyDate(value) : value}
+            <span className={cn('block truncate', property.type === 'number' && 'tabular-nums')}>
+              {property.type === 'date'
+                ? formatPropertyDate(value)
+                : property.type === 'number'
+                  ? formatPropertyNumber(value)
+                  : value}
             </span>
           )
         ) : (

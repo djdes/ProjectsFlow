@@ -1,8 +1,8 @@
 import { DocumentSkeleton } from '@/presentation/components/loading/LoadingLayouts';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Calendar, Copy, Flag, Maximize2 } from 'lucide-react';
-import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
+import { Calendar, Copy, Flag, Maximize2, X } from 'lucide-react';
+import { Sheet, SheetClose, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { toast } from '@/components/ui/sonner';
 import { useContainer } from '@/infrastructure/di/container';
 import { splitTitleBody } from '@/lib/taskTitleBody';
@@ -110,8 +110,11 @@ export function PublicTaskPanel({
       <SheetContent
         side="right"
         className="flex w-full flex-col gap-0 overflow-y-auto p-0 sm:max-w-xl"
+        // Свой крестик — в панели действий: общий (absolute в углу) оказывался под липкой
+        // панелью (z-10) ровно под «Копировать ссылку», и на ПК окно было нечем закрыть.
+        showClose={false}
       >
-        {/* Верхняя панель действий (read-only: только развернуть + копировать). */}
+        {/* Верхняя панель действий (read-only: развернуть, копировать, закрыть). */}
         <div className="sticky inset-bs-0 z-10 flex items-center justify-end gap-1 border-be bg-background px-2 py-1.5">
           <button
             type="button"
@@ -129,6 +132,9 @@ export function PublicTaskPanel({
           >
             <Copy className="size-4" />
           </button>
+          <SheetClose aria-label="Закрыть" className={PANEL_ICON_CLS}>
+            <X className="size-4" />
+          </SheetClose>
         </div>
 
         {status === 'loading' && (
