@@ -110,7 +110,7 @@ export function KbSection({ project }: Props): React.ReactElement {
             )}
             <div className="flex flex-wrap gap-2">
               <Button asChild size="sm">
-                <RouterLink to={`/projects/${project.id}/kb`}>Открыть KB</RouterLink>
+                <RouterLink to={`/projects/${project.id}/kb`}>Открыть базу знаний</RouterLink>
               </Button>
               <Button
                 variant="ghost"
