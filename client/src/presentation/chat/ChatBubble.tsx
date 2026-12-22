@@ -7,23 +7,10 @@ import { avatarColor, getInitials } from '@/presentation/layout/projectIcons';
 import { useMotion } from '@/presentation/components/motion/MotionProvider';
 import { ChatMessageMenu, type ChatMenuTarget } from './ChatMessageMenu';
 import type { ChatMessage } from '@/domain/chat/ChatMessage';
+import { renderBody } from './chatBody';
 
 function formatTime(d: Date): string {
   return d.toLocaleTimeString('ru', { hour: '2-digit', minute: '2-digit' });
-}
-
-// Подсветка @упоминаний (приблизительно: токен @… до пробела). Линкификация опущена в v1.
-function renderBody(body: string): React.ReactNode {
-  const parts = body.split(/(@[^\s@]+)/g);
-  return parts.map((p, i) =>
-    p.startsWith('@') ? (
-      <span key={i} className="font-medium text-primary-ink">
-        {p}
-      </span>
-    ) : (
-      <span key={i}>{p}</span>
-    ),
-  );
 }
 
 type Props = {
