@@ -42,6 +42,8 @@ import { HttpTaskPropertyRepository } from "@/infrastructure/http/HttpTaskProper
 import { HttpSiteEditorRepository } from "@/infrastructure/http/HttpSiteEditorRepository";
 import { HttpProjectCodeRepository } from "@/infrastructure/http/HttpProjectCodeRepository";
 import { HttpHelpRepository } from "@/infrastructure/http/HttpHelpRepository";
+import type { HumanCheckRepository } from '@/application/security/HumanCheckRepository';
+import { HttpHumanCheckRepository } from '@/infrastructure/http/HttpHumanCheckRepository';
 import { HttpAiConversationRepository } from "@/infrastructure/http/HttpAiConversationRepository";
 import { SubmitSupport } from "@/application/help/SubmitSupport";
 import type { HelpRepository } from "@/application/help/HelpRepository";
@@ -178,6 +180,7 @@ type Container = {
   recordTaskView: RecordTaskView;
   listRecentTaskViews: ListRecentTaskViews;
   helpRepository: HelpRepository;
+  humanCheckRepository: HumanCheckRepository;
   submitSupport: SubmitSupport;
   usageRepository: UsageRepository;
   getUsage: GetUsage;
@@ -293,6 +296,7 @@ function buildContainer(): Container {
     recordTaskView: new RecordTaskView(recentTaskViewRepo),
     listRecentTaskViews: new ListRecentTaskViews(recentTaskViewRepo),
     helpRepository: helpRepo,
+    humanCheckRepository: new HttpHumanCheckRepository(),
     submitSupport: new SubmitSupport(helpRepo),
     deploymentRepository: deploymentRepo,
     usageRepository: usageRepo,

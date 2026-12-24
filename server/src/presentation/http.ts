@@ -300,6 +300,7 @@ import { taskAssigneesRouter } from './assignees/routes.js';
 import { meStatsRouter } from './stats/routes.js';
 import { desktopNotesRouter } from './desktop-notes/routes.js';
 import { accountTokenOnTaskPaths } from './desktop-notes/accountTokenPaths.js';
+import { antiCloneGuard, securityCheckRouter, type AntiCloneDeps } from './security/antiClone.js';
 import type { DesktopNotesService } from '../application/desktop-notes/DesktopNotesService.js';
 import { pushRouter } from './push/routes.js';
 import type { ManagePushSubscriptions } from '../application/push/ManagePushSubscriptions.js';
@@ -385,6 +386,8 @@ export type AppDeps = {
   readonly imageGeneration?: ImageGenerationService;
   // Who may spend the shared AI subscription, and the per-account limiter.
   readonly aiSpend: AiSpend;
+  // Copy protection for signed-in browser sessions.
+  readonly antiClone?: AntiCloneDeps;
   readonly appErrors?: AppErrorReports;
   readonly voiceTranscriber?: VoiceTranscriber;
   readonly workspaceScope?: RequestHandler;
@@ -1018,6 +1021,10 @@ export function createApp(deps: AppDeps): CreatedApp {
   if (deps.workspaceScope) app.use('/api', deps.workspaceScope);
   if (deps.requestMemoScope) app.use('/api', deps.requestMemoScope);
   app.use('/api', requestTabScope());
+  if (deps.antiClone) {
+    app.use('/api', antiCloneGuard(deps.antiClone));
+    app.use('/api/security', securityCheckRouter(deps.antiClone));
+  }
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true });

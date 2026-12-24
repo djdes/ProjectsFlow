@@ -2030,6 +2030,54 @@ export const scenarios = [
   },
 
   {
+    id: 'human-check',
+    title: 'Подтверждение по коду при подозрительной активности',
+    matrix: [
+      ['desktop', 'light'],
+      ['desktop', 'dark'],
+      ['phone', 'light'],
+      ['phone', 'dark'],
+      ['narrow', 'light'],
+    ],
+    async run(t) {
+      const { page } = t;
+      const blocked = { error: 'human_check_required', code: 'human_check_required', channel: 'email', hint: 'a***@example.com' };
+      t.state.failReads = { [`${WORKSPACE_ID}:/assignees/overview`]: { status: 403, error: blocked.error, body: blocked } };
+      const dialog = () => page.getByRole('dialog', { name: 'Подтвердите, что это вы' });
+      await t.goto('/', { ready: dialog, readyName: 'окно подтверждения' });
+      await t.check('текст с адресом почты и три действия', async () => {
+        await t.visible(dialog().getByText('отправили код на a***@example.com'), 'адрес почты');
+        for (const name of ['Подтвердить', 'Отправить ещё раз', 'Выйти']) {
+          await t.visible(dialog().getByRole('button', { name, exact: true }), `кнопка «${name}»`);
+        }
+        await t.waitForMutation((m) => m.path === '/security/check/send', 'код запрошен');
+      });
+      await t.boxFitsCheck('окно подтверждения', '[role="dialog"]');
+      await t.check('Escape окно не закрывает', async () => {
+        await page.keyboard.press('Escape');
+        await t.visible(dialog(), 'окно на месте');
+      });
+      await t.check('неверный код: сообщение, окно остаётся', async () => {
+        await dialog().getByLabel('Код подтверждения').fill('000000');
+        await dialog().getByRole('button', { name: 'Подтвердить', exact: true }).click();
+        await t.visible(dialog().getByText('Неверный код.'), 'сообщение о неверном коде');
+      });
+      await t.step('верный код: окно уходит, страница перечитывается', async () => {
+        await dialog().getByLabel('Код подтверждения').fill('123456');
+        await dialog().getByRole('button', { name: 'Подтвердить', exact: true }).click();
+        await t.hidden(dialog(), 'окно подтверждения');
+      });
+      await t.check('скрытая ссылка есть в разметке и не видна', async () => {
+        const link = page.locator('a[href="/api/security/full-export"]');
+        await t.waitFor(async () => (await link.count()) === 1, 'ссылка отрисована один раз');
+        const box = await link.boundingBox();
+        t.assert(!box || box.x + box.width <= 0, `ссылка видна: ${JSON.stringify(box)}`);
+      });
+      await t.pageChecks('/ после подтверждения');
+    },
+  },
+
+  {
     id: 'not-found',
     title: 'Несуществующий адрес → 404',
     matrix: [

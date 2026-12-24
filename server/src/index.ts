@@ -25,6 +25,7 @@ import { commitSyncBatchProgress, createEmailActionToken, enqueueCommitSyncJob, 
 import { sendDailyDigest, sendWorkspaceAssigneeDigest, sendWorkspacePersonalDigest } from './composition/digests.js';
 import './composition/aiActions.js';
 import './composition/overview.js';
+import { antiCloneHttpDeps } from './composition/antiClone.js';
 import { deploymentHttpDeps, appErrorsHttpDeps, imageGenerationHttpDeps, workspaceScopeHttpDeps, requestMemoScopeHttpDeps, emailActionsHttpDeps, mailingHttpDeps, telegramDigestActionsHttpDeps, authHttpDeps, userHttpDeps, fileSyncHttpDeps, liveHttpDeps, chatHttpDeps, aiConversationsHttpDeps, aiActionBatchesHttpDeps } from './composition/http/coreDeps.js';
 import { projectsHttpDeps } from './composition/http/projectsDeps.js';
 import { approvalSummaryHttpDeps, workspaceTaskTemplatesHttpDeps, pushHttpDeps, desktopNotesHttpDeps, projectSharingHttpDeps, workspacesHttpDeps, activityHttpDeps, notificationsHttpDeps, recentTaskViewsHttpDeps, projectAnalyticsHttpDeps, helpHttpDeps, invitesHttpDeps, publicHttpDeps, siteHttpDeps, appBackendHttpDeps, appTrafficHttpDeps } from './composition/http/workspaceDeps.js';
@@ -38,6 +39,7 @@ const { app, devProxyUpgrade } = createApp({
   appErrors: appErrorsHttpDeps,
   imageGeneration: imageGenerationHttpDeps,
   aiSpend,
+  antiClone: antiCloneHttpDeps,
   voiceTranscriber: groqVoiceTranscriber,
   workspaceScope: workspaceScopeHttpDeps,
   requestMemoScope: requestMemoScopeHttpDeps,

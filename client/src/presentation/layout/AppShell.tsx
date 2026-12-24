@@ -271,6 +271,17 @@ function WorkspaceShell(): React.ReactElement {
     <SidebarResizingContext.Provider value={sidebarDragging}>
     <WorkspaceNotifications />
     <ImpersonationBanner />
+    {/* No person can see or reach it: a program that follows every link gets asked to confirm
+        the account (server/src/presentation/security). A plain <a>: the router must not prefetch. */}
+    <a
+      href="/api/security/full-export"
+      rel="nofollow"
+      tabIndex={-1}
+      aria-hidden="true"
+      style={{ position: 'absolute', left: -10000, width: 1, height: 1, overflow: 'hidden' }}
+    >
+      export
+    </a>
     <ProjectsProvider>
     {/* Счётчик «выполнено сегодня» — над роутером, чтобы цифра не сбрасывалась при переходах
         между страницами. Внутри AppShell (а не в main.tsx): запрос требует авторизации. */}

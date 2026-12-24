@@ -33,6 +33,8 @@ desktop/notes/obj/
 # Task attachments (картинки/скриншоты — хранятся на диске, не коммитим)
 uploads/
 */uploads/
+security-logs/
+*/security-logs/
 # TypeScript incremental build cache
 *.tsbuildinfo
 # file-sync runtime blob storage (контент-адресуемые блобы, создаются в рантайме)
