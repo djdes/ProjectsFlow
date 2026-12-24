@@ -23,6 +23,7 @@ import { RequestPasswordReset } from '../application/auth/RequestPasswordReset.j
 import { RunCommitSyncJobWithLlm } from '../application/commit-sync/RunCommitSyncJobWithLlm.js';
 import { SendWorkspaceCommitReview } from '../application/commit-sync/SendWorkspaceCommitReview.js';
 import { WriteKbDocument } from '../application/kb/WriteKbDocument.js';
+import { isSystemAdmin } from '../application/project/projectAccess.js';
 import { commitSyncServerQueue } from '../application/commit-sync/commitSyncServerQueue.js';
 import { db } from '../infrastructure/db/index.js';
 import { idGenerator } from '../infrastructure/id/idGenerator.js';
@@ -194,6 +195,9 @@ if (monitoringLocalCollectEnabled) {
         if (nowMs - last < intervalMs) continue;
         localCollectLast.set(s.id, nowMs);
         try {
+          // The local server is this host: only collect it for projects of platform admins.
+          const project = await projectRepo.getById(s.projectId);
+          if (!project || !(await isSystemAdmin(project.ownerId))) continue;
           await collectLocalSnapshot.collect(s, { force: true });
         } catch (e) {
           console.warn('[monitoring] local collect failed for', s.id, e);

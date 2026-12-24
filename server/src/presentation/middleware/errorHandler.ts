@@ -138,6 +138,7 @@ import {
 } from '../../domain/finance/errors.js';
 import {
   LogPathNotAllowedError,
+  LocalServerAdminOnlyError,
   NotLocalServerError,
   ServerNameInvalidError,
   ServerNotFoundError,
@@ -892,6 +893,10 @@ export function errorHandler(
   }
   if (err instanceof NotLocalServerError) {
     res.status(409).json({ error: 'not_local_server', message: err.message });
+    return;
+  }
+  if (err instanceof LocalServerAdminOnlyError) {
+    res.status(403).json({ error: 'local_server_admin_only', message: err.message });
     return;
   }
   if (err instanceof LogPathNotAllowedError) {

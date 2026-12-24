@@ -19,6 +19,7 @@ import type {
   SslCheck,
   SystemSnapshot,
 } from '../../domain/monitoring/ServerSnapshot.js';
+import { isLogFilePath } from '../../domain/monitoring/logPath.js';
 import { redactSecrets } from '../../domain/monitoring/redactSecrets.js';
 
 const execFileAsync = promisify(execFile);
@@ -270,6 +271,13 @@ export class ShellLocalServerCollector implements LocalServerCollector {
     if (!path) return { available: false, reason: 'no_path' };
     if (!this.isAllowed(path)) return { available: false, reason: 'forbidden' };
     try {
+      // A symlink named like a log must not lead to another file.
+      const real = await fs.realpath(path);
+      const roots = await Promise.all(
+        ALLOWED_LOG_ROOTS.map((root) => fs.realpath(root).catch(() => root)),
+      );
+      if (!this.isAllowed(real, roots)) return { available: false, reason: 'forbidden' };
+      path = real;
       const stat = await fs.stat(path);
       if (!stat.isFile()) return { available: false, reason: 'not_found' };
       const size = stat.size;
@@ -362,10 +370,10 @@ export class ShellLocalServerCollector implements LocalServerCollector {
     });
   }
 
-  private isAllowed(path: string): boolean {
-    if (!path.startsWith('/') || path.includes('..')) return false;
+  private isAllowed(path: string, roots: readonly string[] = ALLOWED_LOG_ROOTS): boolean {
+    if (!isLogFilePath(path)) return false;
     const norm = resolvePath(path);
-    return ALLOWED_LOG_ROOTS.some((root) => norm === root || norm.startsWith(`${root}/`));
+    return roots.some((root) => norm.startsWith(`${root}/`));
   }
 }
 
