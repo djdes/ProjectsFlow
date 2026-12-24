@@ -240,3 +240,12 @@ test('completeGoogleSignIn: без серверного провайдера →
     AppAuthError,
   );
 });
+
+test('a client secret saved under a former key is still readable after the key changes', () => {
+  const service = (secret: string, legacySecrets?: readonly string[]) =>
+    new AppAuthService({ appDb: {} as never, idGen: () => 'id', now: () => new Date(), secret, legacySecrets });
+  type Crypt = { encryptSecret(v: string): string; decryptSecret(v: string): string };
+  const stored = (service('old-key') as unknown as Crypt).encryptSecret('client-secret');
+  assert.equal((service('new-key', ['old-key']) as unknown as Crypt).decryptSecret(stored), 'client-secret');
+  assert.equal((service('new-key') as unknown as Crypt).decryptSecret(stored), '');
+});
