@@ -3,6 +3,15 @@ import { Link } from 'react-router-dom';
 import { ProductMark } from '@/presentation/auth/AuthFormCard';
 import { LEGAL_OPERATOR, LEGAL_REVISION } from './operator';
 
+// Unfilled «[…]» values are not shown: the line appears once the owner fills them in operator.ts.
+const filled = (value: string): boolean => !value.startsWith('[');
+const DETAILS = [
+  LEGAL_OPERATOR.name,
+  filled(LEGAL_OPERATOR.inn) ? `ИНН ${LEGAL_OPERATOR.inn}` : LEGAL_OPERATOR.inn,
+  filled(LEGAL_OPERATOR.ogrn) ? `ОГРН ${LEGAL_OPERATOR.ogrn}` : LEGAL_OPERATOR.ogrn,
+  LEGAL_OPERATOR.address,
+].filter((part) => !part.startsWith('['));
+
 // Public legal document: a plain readable column, no sign-in needed.
 export function LegalPage({ title, children }: { title: string; children: ReactNode }): React.ReactElement {
   return (
@@ -17,8 +26,12 @@ export function LegalPage({ title, children }: { title: string; children: ReactN
         {children}
         <h2>Реквизиты и контакты</h2>
         <p>
-          {LEGAL_OPERATOR.name}, ИНН {LEGAL_OPERATOR.inn}, ОГРН {LEGAL_OPERATOR.ogrn}, {LEGAL_OPERATOR.address}.
-          <br />
+          {DETAILS.length > 0 && (
+            <>
+              {DETAILS.join(', ')}.
+              <br />
+            </>
+          )}
           Электронная почта для обращений:{' '}
           <a href={`mailto:${LEGAL_OPERATOR.email}`} className="text-primary-ink underline">
             {LEGAL_OPERATOR.email}
