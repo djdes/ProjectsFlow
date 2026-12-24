@@ -1,3 +1,4 @@
+import type { AgentTokenRepository } from '../agent/AgentTokenRepository.js';
 import type { PasswordHasher } from '../crypto/PasswordHasher.js';
 import type { SessionRepository } from '../session/SessionRepository.js';
 import type { UserRepository } from '../user/UserRepository.js';
@@ -11,6 +12,7 @@ type Deps = {
   readonly users: UserRepository;
   readonly tokens: PasswordResetTokenRepository;
   readonly sessions: SessionRepository;
+  readonly agentTokens: Pick<AgentTokenRepository, 'revokeDeviceIssued'>;
   readonly passwordHasher: PasswordHasher;
   readonly now: () => Date;
 };
@@ -42,5 +44,7 @@ export class ResetPassword {
     await this.deps.tokens.markUsed(found.id, now);
     // Разлогиниваем везде — свежий пароль = чистый старт.
     await this.deps.sessions.deleteAllForUser(found.userId);
+    // A token obtained by approving a device code must not outlive the password reset.
+    await this.deps.agentTokens.revokeDeviceIssued(found.userId);
   }
 }

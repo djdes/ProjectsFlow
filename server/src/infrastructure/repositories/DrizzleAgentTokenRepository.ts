@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, isNull, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNull, or, sql } from 'drizzle-orm';
 import type { Database } from '../db/index.js';
 import { agentTokens, type AgentTokenRow } from '../db/schema.js';
 import type { AgentToken } from '../../domain/agent/AgentToken.js';
@@ -39,6 +39,7 @@ export class DrizzleAgentTokenRepository implements AgentTokenRepository {
       taskId: input.taskId ?? null,
       parentTokenId: input.parentTokenId ?? null,
       expiresAt: input.expiresAt ?? null,
+      issuedVia: input.issuedVia ?? null,
     });
     const rows = await this.db
       .select()
@@ -115,6 +116,25 @@ export class DrizzleAgentTokenRepository implements AgentTokenRepository {
       );
     const affected = (result as unknown as [{ affectedRows: number }])[0]?.affectedRows ?? 0;
     return affected > 0;
+  }
+
+  async revokeDeviceIssued(userId: string): Promise<void> {
+    const rows = await this.db
+      .select({ id: agentTokens.id })
+      .from(agentTokens)
+      .where(and(eq(agentTokens.userId, userId), eq(agentTokens.issuedVia, 'device'), isNull(agentTokens.revokedAt)));
+    const ids = rows.map((row) => row.id);
+    if (ids.length === 0) return;
+    await this.db
+      .update(agentTokens)
+      .set({ revokedAt: new Date() })
+      .where(
+        and(
+          eq(agentTokens.userId, userId),
+          isNull(agentTokens.revokedAt),
+          or(inArray(agentTokens.id, ids), inArray(agentTokens.parentTokenId, ids)),
+        ),
+      );
   }
 
   async revokeProjectCapability(
