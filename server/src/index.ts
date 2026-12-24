@@ -15,7 +15,7 @@ import { scheduledBroadcastsPaused } from './infrastructure/scheduler/broadcastP
 // composition root: модули ниже выполняются в порядке импорта — это порядок инициализации.
 import { projectMemberRepo, projectRepo, userRepo, workspaceRepo } from './composition/core.js';
 import './composition/notifications.js';
-import { appBaseUrl, automationRepo, digestSettingsRepo, emailSender, groqVoiceTranscriber, manageProjectRepositoryCode, sendAgentTelegramNotification, taskRepo, telegramBotToken, telegramClient, telegramMessageTaskRepo, telegramWebhookSecret, telegramWebhookUrl, workspaceAssigneeDigestRepo } from './composition/taskServices.js';
+import { aiSpend, appBaseUrl, automationRepo, digestSettingsRepo, emailSender, groqVoiceTranscriber, manageProjectRepositoryCode, sendAgentTelegramNotification, taskRepo, telegramBotToken, telegramClient, telegramMessageTaskRepo, telegramWebhookSecret, telegramWebhookUrl, workspaceAssigneeDigestRepo } from './composition/taskServices.js';
 import './composition/messaging.js';
 import { telegramPoller } from './composition/telegramComposer.js';
 import './composition/sitesAndApps.js';
@@ -37,6 +37,7 @@ const { app, devProxyUpgrade } = createApp({
   deployment: deploymentHttpDeps,
   appErrors: appErrorsHttpDeps,
   imageGeneration: imageGenerationHttpDeps,
+  aiSpend,
   voiceTranscriber: groqVoiceTranscriber,
   workspaceScope: workspaceScopeHttpDeps,
   requestMemoScope: requestMemoScopeHttpDeps,

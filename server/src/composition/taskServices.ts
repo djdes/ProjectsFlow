@@ -94,6 +94,7 @@ import { db, pool } from '../infrastructure/db/index.js';
 import { idGenerator } from '../infrastructure/id/idGenerator.js';
 import { pickDefaultDispatcherUserId } from '../application/project/pickDefaultDispatcher.js';
 import { platformDispatcherTrust } from '../application/project/platformDispatcherTrust.js';
+import { aiGatewayAccess } from '../application/llm/aiGatewayAccess.js';
 import { randomBytes } from 'node:crypto';
 import { resolveDefaultAiDispatcher } from '../application/ai-prompt/resolveDefaultAiDispatcher.js';
 import { resolve as resolvePath } from 'node:path';
@@ -314,6 +315,19 @@ export const mayUsePlatformDispatcher = platformDispatcherTrust({
   workspaces: workspaceRepo,
   trustEveryone: process.env['AUTO_DISPATCH_ALL_PROJECTS'] === '1',
 });
+
+// Общая подписка ИИ (LLM-шлюз, тексты, картинки, распознавание речи): admin, аккаунты из
+// LLM_GATEWAY_USER_IDS и доверенные диспетчеры своих проектов.
+export const aiSpend = {
+  access: aiGatewayAccess({
+    users: userRepo,
+    projects: projectRepo,
+    isTeammate: platformDispatcherTrust({ users: userRepo, workspaces: workspaceRepo }),
+    extraUserIds: new Set((process.env['LLM_GATEWAY_USER_IDS'] ?? '')
+      .split(',').map((id) => id.trim()).filter(Boolean)),
+  }),
+  rateLimiter: agentRateLimiter,
+};
 
 // Политика «авто-дефолт Ralph-диспетчера для новых проектов»: первый admin
 // с активным agent-токеном — только для проектов доверенных создателей. Иначе null, проект

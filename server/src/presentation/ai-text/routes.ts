@@ -11,6 +11,7 @@ import {
 } from '../../domain/ai-prompt/errors.js';
 import { requireAgentToken } from '../middleware/requireAgentToken.js';
 import { requireAuth } from '../middleware/requireAuth.js';
+import { requireAiGateway, type AiSpend } from '../middleware/requireAiGateway.js';
 
 // Текстовый шлюз Codex для любых проектов: «упрости текст», «напиши пост», «сократи».
 // POST кладёт job в общую очередь ai_prompt_jobs (mode='text'), диспетчер Ralph исполняет его
@@ -65,6 +66,7 @@ type Deps = {
   readonly enqueueAiPromptJob: Pick<EnqueueAiPromptJob, 'execute'>;
   readonly waitForAiPromptJob: Pick<WaitForAiPromptJob, 'execute'>;
   readonly authenticate?: AuthenticateAgentToken;
+  readonly spend: AiSpend;
 };
 
 export function buildTextEnvelope(input: string, instructions?: string, images?: readonly TextJobImage[]): string {
@@ -106,7 +108,8 @@ export function aiTextJobsRouter(deps: Deps): Router {
   r.use(requireAuth);
 
   // POST /api/ai/text-jobs — { input, instructions?, images? } → 202 { id, status, createdAt }.
-  r.post('/', async (req: Request, res: Response, next: NextFunction) => {
+  const gate = requireAiGateway(deps.spend, { bucket: 'text', perMinute: 60 });
+  r.post('/', gate, async (req: Request, res: Response, next: NextFunction) => {
     try {
       const body = createBodySchema.parse(req.body);
       const job = await deps.enqueueAiPromptJob.execute({

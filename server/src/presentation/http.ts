@@ -370,6 +370,7 @@ import type { LlmGateway } from '../application/llm/LlmGateway.js';
 import type { GenerateLlmText } from '../application/llm/LlmTextGenerator.js';
 import { llmAdminRouter } from './llm/adminRoutes.js';
 import { llmGatewayRouter } from './llm/gatewayRoutes.js';
+import type { AiSpend } from './middleware/requireAiGateway.js';
 import './types.js'; // глобальное расширение Express.Request
 import type { GetDeploymentStatus } from '../application/deployment/GetDeploymentStatus.js';
 import { deploymentRouter } from './deployment/routes.js';
@@ -378,6 +379,8 @@ import { isSpaNotFound } from './spaRoutes.js';
 export type AppDeps = {
   readonly deployment?: GetDeploymentStatus;
   readonly imageGeneration?: ImageGenerationService;
+  // Who may spend the shared AI subscription, and the per-account limiter.
+  readonly aiSpend: AiSpend;
   readonly appErrors?: AppErrorReports;
   readonly voiceTranscriber?: VoiceTranscriber;
   readonly workspaceScope?: RequestHandler;
@@ -930,6 +933,7 @@ export function createApp(deps: AppDeps): CreatedApp {
       gateway: deps.llm.gateway,
       text: deps.llm.text,
       tasks: deps.projects.tasks,
+      spend: deps.aiSpend,
     }),
   );
   app.use(['/api/ai/stt', '/api/ai/transcribe', '/api/agent/stt', '/api/agent/transcribe'], express.json({ limit: '35mb' }));
@@ -1071,7 +1075,7 @@ export function createApp(deps: AppDeps): CreatedApp {
   // Долговечные личные и проектные ИИ-чаты. Отдельный контур от коротких
   // ai-prompt-jobs: история сообщений не очищается вместе с очередью воркера.
   if (deps.imageGeneration) {
-    app.use('/api/ai/image-jobs', imageGenerationRouter(deps.imageGeneration, deps.agent.authenticateAgentToken));
+    app.use('/api/ai/image-jobs', imageGenerationRouter(deps.imageGeneration, deps.aiSpend, deps.agent.authenticateAgentToken));
     app.use('/api/agent/image-jobs', imageGenerationAgentRouter(deps.imageGeneration, deps.agent.authenticateAgentToken));
   }
   // Текстовый шлюз Codex (пара к image-jobs): очередь ai_prompt_jobs, mode='text'.
@@ -1079,9 +1083,10 @@ export function createApp(deps: AppDeps): CreatedApp {
     enqueueAiPromptJob: deps.agent.enqueueAiPromptJob,
     waitForAiPromptJob: deps.agent.waitForAiPromptJob,
     authenticate: deps.agent.authenticateAgentToken,
+    spend: deps.aiSpend,
   }));
   if (deps.voiceTranscriber) {
-    const sttRouter = voiceTranscriptionRouter(deps.voiceTranscriber, deps.agent.authenticateAgentToken);
+    const sttRouter = voiceTranscriptionRouter(deps.voiceTranscriber, deps.aiSpend, deps.agent.authenticateAgentToken);
     app.use(['/api/ai/stt', '/api/ai/transcribe', '/api/agent/stt', '/api/agent/transcribe'], sttRouter);
   }
   app.use('/api/ai', aiConversationRouter(deps.aiConversations));
