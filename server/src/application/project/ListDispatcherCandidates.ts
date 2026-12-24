@@ -34,8 +34,8 @@ export type DispatcherCandidate = {
 // и менять (см. SetProjectDispatcher). Включаем:
 //   - участников проекта с ≥1 активным agent-токеном;
 //   - админов с ≥1 активным токеном (даже не-member'ов — у них admin-bypass).
-// Админы видны только доверенному актору (platformDispatcherTrust); уже назначенный
-// диспетчер остаётся в списке у всех.
+// Admins are offered only to trusted actors (platformDispatcherTrust); the current dispatcher
+// stays listed for everyone.
 // Юзер с одной id'шкой в обоих сетах появится один раз (приоритет — member-info).
 export class ListDispatcherCandidates {
   constructor(private readonly deps: Deps) {}

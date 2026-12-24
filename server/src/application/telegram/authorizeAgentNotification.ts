@@ -10,7 +10,7 @@ export type AgentNotificationCommand = {
   readonly callerUserId: string;
   readonly callerIsAdmin: boolean;
   readonly taskId: string | null;
-  // null — broadcast по задаче: получателей выбирает сервер.
+  // null means a task broadcast: the server picks the recipients.
   readonly recipientUserId: string | null;
 };
 
@@ -22,9 +22,9 @@ type Deps = {
   readonly members: ProjectMemberRepository;
 };
 
-// Бот пишет людям только по делу проекта. По задаче вызывать может диспетчер её проекта (или admin),
-// а выбранный им получатель — участник этого проекта. Без задачи — только самому себе (admin — кому
-// угодно). Чужой проект отвечает 403/404 из requireDispatcherAccess.
+// The bot writes to people only about project work. With a task the caller must be that project's
+// dispatcher (or an admin) and a chosen recipient a project member. Without a task only the caller
+// may be written to (admins: anyone). A foreign project answers 403/404 via requireDispatcherAccess.
 export function authorizeAgentNotification(deps: Deps): AuthorizeAgentNotification {
   return async (cmd) => {
     const self = cmd.recipientUserId === cmd.callerUserId;

@@ -20,9 +20,9 @@ type Deps = {
   readonly activityRecorder?: ActivityRecorder;
   // Опциональная политика «авто-дефолт Ralph-диспетчера на новый проект».
   // Возвращает userId дежурного admin'а (с активным токеном) либо null —
-  // тогда проект остаётся без диспетчера (ручной режим). Дежурного получают только проекты
-  // доверенных создателей (см. platformDispatcherTrust). Best-effort: если резолвер бросит
-  // ошибку — НЕ роняем создание проекта, просто пропускаем.
+  // null keeps the project without a dispatcher (manual mode); only projects of trusted creators
+  // get the on-duty one (see platformDispatcherTrust). Best-effort: a resolver error never fails
+  // project creation.
   readonly resolveDefaultDispatcher?: (creatorUserId: string) => Promise<string | null>;
   // Гарантировать строку настроек автоматизации новому проекту (дефолты ВКЛ, db/101) — чтобы
   // планировщики (commit-sync/EOD/daily-plan) видели его. Best-effort, опционально.

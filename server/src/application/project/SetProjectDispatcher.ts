@@ -12,7 +12,7 @@ type Deps = {
   readonly members: ProjectMemberRepository;
   readonly agentTokens: AgentTokenRepository;
   readonly users: UserRepository;
-  // Кому можно отдавать задачи дежурному диспетчеру платформы (admin'у).
+  // Who may hand tasks to the platform's on-duty dispatcher (an admin).
   readonly mayUsePlatformDispatcher: PlatformDispatcherTrust;
 };
 
@@ -35,7 +35,7 @@ export class DispatcherCandidateInvalidError extends Error {
 // Иначе валидируем целевого юзера:
 //   1) существует;
 //   2) либо member проекта, либо admin (admin-bypass даёт ему доступ к любому проекту);
-//      admin'а новым диспетчером назначает только доверенный актор (platformDispatcherTrust);
+//      only a trusted actor may newly assign an admin (platformDispatcherTrust);
 //   3) имеет хотя бы один активный agent-токен — иначе MCP-Ralph физически не сможет работать.
 export class SetProjectDispatcher {
   constructor(private readonly deps: Deps) {}

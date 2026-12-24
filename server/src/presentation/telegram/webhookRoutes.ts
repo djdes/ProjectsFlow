@@ -7,8 +7,8 @@ import type {
 
 type Deps = {
   readonly handler: HandleTelegramWebhook;
-  // Секрет из setWebhook, сверяется с X-Telegram-Bot-Api-Secret-Token. Без секрета апдейты не
-  // принимаются: вебхук сервер регистрирует только вместе с ним, а polling вебхук снимает.
+  // The setWebhook secret, checked against X-Telegram-Bot-Api-Secret-Token. Without it updates are
+  // ignored: the server registers a webhook only together with a secret, and polling removes it.
   readonly secretToken: string | null;
 };
 
@@ -24,7 +24,7 @@ export function telegramWebhookRouter(deps: Deps): Router {
 
   router.post('/', async (req: Request, res: Response, _next: NextFunction) => {
     if (!deps.secretToken || !matches(req.header('X-Telegram-Bot-Api-Secret-Token'), deps.secretToken)) {
-      // Не 401 — TG не должен retry'ить; просто игнор.
+      // Not a 401: Telegram must not retry, just ignore.
       res.status(200).json({ ok: false });
       return;
     }

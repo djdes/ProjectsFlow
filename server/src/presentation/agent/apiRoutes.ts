@@ -211,7 +211,7 @@ type Deps = {
   // Multi-user TG-уведомления (Ralph → @projectsflow_bot → юзер).
   readonly sendTelegramNotification: SendAgentTelegramNotification;
   readonly broadcastTelegramByTask: BroadcastTelegramNotificationByTask;
-  // Кому диспетчер вправе писать через /notifications/telegram.
+  // Who the dispatcher may message through /notifications/telegram.
   readonly authorizeAgentNotification: AuthorizeAgentNotification;
   // Вопрос/«не получилось» автору инцидента — в его Telegram-группу (spec 2026-11-17, раздел 3).
   readonly notifyIncidentGroup?: Pick<NotifyIncidentGroup, 'execute'>;

@@ -308,16 +308,16 @@ export const kbStore = new DispatchingKbStore({
 export const agentRateLimiter = new InMemoryRateLimiter();
 setInterval(() => agentRateLimiter.pruneExpired(), 10 * 60 * 1000).unref();
 
-// Кому доступен диспетчер платформы: admin и участники пространств, созданных admin'ом.
-// AUTO_DISPATCH_ALL_PROJECTS=1 возвращает прежнее «всем».
+// Who may use the platform dispatcher: admins and members of admin-owned workspaces.
+// AUTO_DISPATCH_ALL_PROJECTS=1 restores the old "everyone".
 export const mayUsePlatformDispatcher = platformDispatcherTrust({
   users: userRepo,
   workspaces: workspaceRepo,
   trustEveryone: process.env['AUTO_DISPATCH_ALL_PROJECTS'] === '1',
 });
 
-// Общая подписка ИИ (LLM-шлюз, тексты, картинки, распознавание речи): admin, аккаунты из
-// LLM_GATEWAY_USER_IDS и доверенные диспетчеры своих проектов.
+// Shared AI spend (LLM gateway, text and image jobs, speech to text): admins, accounts listed in
+// LLM_GATEWAY_USER_IDS and trusted dispatchers of their own projects.
 export const aiSpend = {
   access: aiGatewayAccess({
     users: userRepo,
@@ -329,9 +329,9 @@ export const aiSpend = {
   rateLimiter: agentRateLimiter,
 };
 
-// Политика «авто-дефолт Ralph-диспетчера для новых проектов»: первый admin
-// с активным agent-токеном — только для проектов доверенных создателей. Иначе null, проект
-// остаётся в ручном режиме. Используется в CreateProject (web + agent flow).
+// Default Ralph dispatcher policy for new projects: the first admin
+// with an active agent token, only for projects of trusted creators; otherwise null and the project
+// stays manual. Used by CreateProject (web and agent flows).
 export const resolveDefaultDispatcher = async (creatorUserId: string): Promise<string | null> =>
   (await mayUsePlatformDispatcher(creatorUserId))
     ? pickDefaultDispatcherUserId(userRepo, agentTokenRepo)
