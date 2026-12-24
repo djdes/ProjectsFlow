@@ -245,6 +245,7 @@ import { sessionFromCookie } from './middleware/sessionFromCookie.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { trustLocalProxy } from './middleware/trustLocalProxy.js';
 import { commonJsonBody } from './middleware/commonJsonBody.js';
+import { readSessionCookie } from './sessionCookie.js';
 import { securityHeaders, csrfOriginGuard } from './middleware/securityHeaders.js';
 import { config } from './config.js';
 import { authRouter } from './auth/routes.js';
@@ -1445,7 +1446,6 @@ export function createApp(deps: AppDeps): CreatedApp {
   const hasLanding = existsSync(landingDist);
   const isDev = process.env['NODE_ENV'] !== 'production';
   const viteTarget = process.env['VITE_DEV_TARGET'] ?? 'http://localhost:5173';
-  const sessionCookieName = process.env['SESSION_COOKIE_NAME'] ?? 'pf_session';
 
   // Dev-gateway: проксируем всё что относится к Vite (HMR, source modules) и SPA-routes
   // на запущенный Vite-dev-server. Без этого фронт не доступен через Express в dev'е.
@@ -1579,7 +1579,7 @@ export function createApp(deps: AppDeps): CreatedApp {
   if (!isDev && hasClient) mountBuildAssets(app, '/assets', resolve(clientDist, 'assets'));
 
   // Главный роутинг: cookie-based для `/`, остальные пути — SPA.
-  const isAuthed = (req: Request): boolean => Boolean(req.cookies?.[sessionCookieName]);
+  const isAuthed = (req: Request): boolean => readSessionCookie(req) !== undefined;
 
   // Динамическая карта сайта: статика Astro + индексируемые публичные доски из JSON-снимка (0 SQL).
   app.get('/sitemap.xml', (req, res, next) => {
