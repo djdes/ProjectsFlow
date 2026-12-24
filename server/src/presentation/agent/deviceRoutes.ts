@@ -15,13 +15,9 @@ type Deps = {
   readonly rateLimiter?: InMemoryRateLimiter;
 };
 
+// The client address as reported by the local proxy (see trustLocalProxy).
 function clientIp(req: Request): string {
-  const xff = req.headers['x-forwarded-for'];
-  if (typeof xff === 'string' && xff.length > 0) {
-    const first = xff.split(',')[0]?.trim();
-    if (first) return first;
-  }
-  return req.socket.remoteAddress ?? 'unknown';
+  return req.ip ?? 'unknown';
 }
 
 // User code в формате "ABCD-1234" (8 chars + dash). Принимаем case-insensitive,

@@ -243,6 +243,7 @@ import type { AckRalphCancel } from '../application/task/AckRalphCancel.js';
 import type { ProjectMemberRepository } from '../application/project/ProjectMemberRepository.js';
 import { sessionFromCookie } from './middleware/sessionFromCookie.js';
 import { errorHandler } from './middleware/errorHandler.js';
+import { trustLocalProxy } from './middleware/trustLocalProxy.js';
 import { securityHeaders, csrfOriginGuard } from './middleware/securityHeaders.js';
 import { config } from './config.js';
 import { authRouter } from './auth/routes.js';
@@ -925,6 +926,7 @@ export function createApp(deps: AppDeps): CreatedApp {
   const app = express();
 
   app.disable('x-powered-by');
+  trustLocalProxy(app);
   app.use(securityHeaders(deps.site.baseDomain));
   // LLM-шлюз для codex диспетчера — ДО общего express.json: codex шлёт всю историю сессии,
   // тело быстро перерастает лимит 256kb. Свой raw-парсер и Bearer-авторизация внутри.

@@ -50,14 +50,9 @@ type Deps = {
   readonly rateLimiter?: InMemoryRateLimiter;
 };
 
-// IP клиента из X-Forwarded-For (nginx-proxy перед нами) или прямого соединения.
+// The client address as reported by the local proxy (see trustLocalProxy).
 function clientIp(req: Request): string {
-  const xff = req.headers['x-forwarded-for'];
-  if (typeof xff === 'string' && xff.length > 0) {
-    const first = xff.split(',')[0]?.trim();
-    if (first) return first;
-  }
-  return req.socket.remoteAddress ?? 'unknown';
+  return req.ip ?? 'unknown';
 }
 
 function sessionCookieOptions(): CookieOptions {
