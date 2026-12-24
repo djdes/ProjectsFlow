@@ -428,7 +428,9 @@ export function errorHandler(
         ? 'Этот юзер не является участником проекта (диспетчером может быть только member или admin)'
         : err.reason === 'no_active_tokens'
           ? 'У этого юзера нет активных agent-токенов — он не сможет работать как Ralph-диспетчер'
-          : 'Юзер не найден';
+          : err.reason === 'admin_not_allowed'
+            ? 'Дежурного диспетчера платформы может назначить только администратор или участник его пространства'
+            : 'Юзер не найден';
     res.status(400).json({ error: `dispatcher_${err.reason}`, message });
     return;
   }
