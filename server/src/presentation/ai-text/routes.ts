@@ -1,4 +1,4 @@
-import { Router, type NextFunction, type Request, type Response } from 'express';
+import express, { Router, type NextFunction, type Request, type Response } from 'express';
 import { z } from 'zod';
 import type { AuthenticateAgentToken } from '../../application/agent/AuthenticateAgentToken.js';
 import { AiPromptRateLimitedError, type EnqueueAiPromptJob } from '../../application/ai-prompt/EnqueueAiPromptJob.js';
@@ -29,7 +29,7 @@ export const MAX_TEXT_INSTRUCTIONS = 20_000;
 export const TEXT_ENVELOPE_VERSION = 1;
 export const TEXT_IMAGES_ENVELOPE_VERSION = 2;
 export const MAX_TEXT_IMAGES = 8;
-// base64 одной картинки: ~1,5 МБ строки = ~1,1 МБ файла. Тело маршрута — до 14 МБ (http.ts).
+// base64 одной картинки: ~1,5 МБ строки = ~1,1 МБ файла. Тело маршрута — до 14 МБ.
 export const MAX_TEXT_IMAGE_BASE64 = 1_500_000;
 export const TEXT_IMAGE_MIMES = ['image/jpeg', 'image/png', 'image/webp'] as const;
 
@@ -109,7 +109,8 @@ export function aiTextJobsRouter(deps: Deps): Router {
 
   // POST /api/ai/text-jobs — { input, instructions?, images? } → 202 { id, status, createdAt }.
   const gate = requireAiGateway(deps.spend, { bucket: 'text', perMinute: 60 });
-  r.post('/', gate, async (req: Request, res: Response, next: NextFunction) => {
+  // Text up to 100k characters plus 8 base64 images: parsed here, after the caller is checked.
+  r.post('/', gate, express.json({ limit: '14mb' }), async (req: Request, res: Response, next: NextFunction) => {
     try {
       const body = createBodySchema.parse(req.body);
       const job = await deps.enqueueAiPromptJob.execute({

@@ -244,6 +244,7 @@ import type { ProjectMemberRepository } from '../application/project/ProjectMemb
 import { sessionFromCookie } from './middleware/sessionFromCookie.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { trustLocalProxy } from './middleware/trustLocalProxy.js';
+import { commonJsonBody } from './middleware/commonJsonBody.js';
 import { securityHeaders, csrfOriginGuard } from './middleware/securityHeaders.js';
 import { config } from './config.js';
 import { authRouter } from './auth/routes.js';
@@ -940,16 +941,14 @@ export function createApp(deps: AppDeps): CreatedApp {
       spend: deps.aiSpend,
     }),
   );
-  app.use(['/api/ai/stt', '/api/ai/transcribe', '/api/agent/stt', '/api/agent/transcribe'], express.json({ limit: '35mb' }));
-  // Текстовый шлюз Codex: до 100000 символов текста + 20000 инструкции — в кириллице это
-  // больше общего лимита 256kb. Плюс до 8 картинок base64 по ~1,5 МБ (кадры видео, скриншоты).
-  app.use('/api/ai/text-jobs', express.json({ limit: '14mb' }));
   // Отчёты об ошибках программ — до общего express.json: хвост лога больше 256 КБ.
   if (deps.appErrors) {
     app.use('/api/app-errors', appErrorIngestRouter(deps.appErrors));
     app.use('/api/agent/app-errors', appErrorAgentRouter(deps.appErrors, deps.agent.authenticateAgentToken));
   }
-  app.use(express.json({ limit: '256kb' }));
+  // Speech to text and text jobs take large bodies, so their routers parse them only after
+  // authentication; everything else gets the small common limit here.
+  app.use(commonJsonBody);
   app.use(cookieParser());
 
   // App-backend рантайм: на site-поддомене <slug>.<baseDomain> запросы /api/auth/* и /api/data/*

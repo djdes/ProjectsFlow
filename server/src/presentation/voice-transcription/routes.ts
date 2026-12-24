@@ -1,4 +1,4 @@
-import { Router, type Request, type Response, type NextFunction } from 'express';
+import express, { Router, type Request, type Response, type NextFunction } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
 import type { VoiceTranscriber } from '../../application/telegram/VoiceTranscriber.js';
@@ -69,7 +69,7 @@ export function voiceTranscriptionRouter(
   ]);
 
   const gate = requireAiGateway(spend, { bucket: 'stt', perMinute: 30 });
-  r.post('/', gate, (req: Request, res: Response, next: NextFunction) => {
+  r.post('/', gate, express.json({ limit: '35mb' }), (req: Request, res: Response, next: NextFunction) => {
     const contentType = (req.headers['content-type'] ?? '').toLowerCase();
     if (contentType.includes('multipart/form-data')) {
       handleUpload(req, res, (err) => {
