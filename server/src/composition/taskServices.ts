@@ -93,6 +93,7 @@ import { config } from '../presentation/config.js';
 import { db, pool } from '../infrastructure/db/index.js';
 import { idGenerator } from '../infrastructure/id/idGenerator.js';
 import { pickDefaultDispatcherUserId } from '../application/project/pickDefaultDispatcher.js';
+import { platformDispatcherTrust } from '../application/project/platformDispatcherTrust.js';
 import { randomBytes } from 'node:crypto';
 import { resolveDefaultAiDispatcher } from '../application/ai-prompt/resolveDefaultAiDispatcher.js';
 import { resolve as resolvePath } from 'node:path';
@@ -306,11 +307,21 @@ export const kbStore = new DispatchingKbStore({
 export const agentRateLimiter = new InMemoryRateLimiter();
 setInterval(() => agentRateLimiter.pruneExpired(), 10 * 60 * 1000).unref();
 
+// Кому доступен диспетчер платформы: admin и участники пространств, созданных admin'ом.
+// AUTO_DISPATCH_ALL_PROJECTS=1 возвращает прежнее «всем».
+export const mayUsePlatformDispatcher = platformDispatcherTrust({
+  users: userRepo,
+  workspaces: workspaceRepo,
+  trustEveryone: process.env['AUTO_DISPATCH_ALL_PROJECTS'] === '1',
+});
+
 // Политика «авто-дефолт Ralph-диспетчера для новых проектов»: первый admin
-// с активным agent-токеном. Если такого нет — null, проект остаётся в ручном
-// режиме. Используется в CreateProject (web + agent flow).
-export const resolveDefaultDispatcher = (): Promise<string | null> =>
-  pickDefaultDispatcherUserId(userRepo, agentTokenRepo);
+// с активным agent-токеном — только для проектов доверенных создателей. Иначе null, проект
+// остаётся в ручном режиме. Используется в CreateProject (web + agent flow).
+export const resolveDefaultDispatcher = async (creatorUserId: string): Promise<string | null> =>
+  (await mayUsePlatformDispatcher(creatorUserId))
+    ? pickDefaultDispatcherUserId(userRepo, agentTokenRepo)
+    : null;
 
 // AI prompt-improvement: дефолтный диспетчер для Inbox-задач (без projectId).
 // Логика — в resolveDefaultAiDispatcher: явный AI_PROMPT_DEFAULT_DISPATCHER_EMAIL (если
