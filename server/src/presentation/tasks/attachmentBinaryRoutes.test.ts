@@ -88,3 +88,20 @@ test('MP4 extension enables preview when the stored MIME type is generic', async
     },
   );
 });
+
+test('SVG with MIME parameters downloads, raster images stay inline, every file is sandboxed', async () => {
+  const cases = [
+    { item: attachment('picture.svg', 'image/svg+xml;charset=utf-8'), type: 'application/octet-stream', disposition: /^attachment;/ },
+    { item: attachment('picture.png', 'image/png'), type: 'image/png', disposition: /^inline;/ },
+    { item: attachment('photo.webp', 'application/octet-stream'), type: 'image/webp', disposition: /^inline;/ },
+  ];
+  for (const c of cases) {
+    await withAttachmentServer(c.item, async (baseUrl, path) => {
+      const response = await fetch(`${baseUrl}${path}`);
+      assert.equal(response.headers.get('content-type'), c.type, c.item.filename);
+      assert.match(response.headers.get('content-disposition') ?? '', c.disposition);
+      assert.match(response.headers.get('content-security-policy') ?? '', /default-src 'none'.*sandbox/);
+      assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
+    });
+  }
+});

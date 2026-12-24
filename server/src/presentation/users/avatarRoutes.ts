@@ -1,6 +1,7 @@
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import type { AttachmentStorage } from '../../application/task/AttachmentStorage.js';
 import { requireAuth } from '../middleware/requireAuth.js';
+import { applyUserFileHeaders } from '../userFileHeaders.js';
 
 type Deps = {
   readonly storage: AttachmentStorage;
@@ -42,7 +43,7 @@ export function avatarRouter(deps: Deps): Router {
       }
       const ext = (file.split('.').pop() ?? '').toLowerCase();
       const mime = MIME_BY_EXT[ext] ?? 'application/octet-stream';
-      res.setHeader('X-Content-Type-Options', 'nosniff');
+      applyUserFileHeaders(res);
       res.setHeader('Content-Type', mime);
       res.setHeader('Cache-Control', 'private, max-age=31536000, immutable');
       res.setHeader('Content-Length', result.data.byteLength.toString());

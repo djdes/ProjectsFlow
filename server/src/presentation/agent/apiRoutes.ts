@@ -2,6 +2,7 @@ import { agentActivity, AgentActivityTracker } from '../../application/agent/Age
 import { Router, raw, type NextFunction, type Request, type Response } from 'express';
 import { INCIDENT_NOTIFY_KINDS, type IncidentNotifyKind, type NotifyIncidentGroup } from '../../application/telegram/NotifyIncidentGroup.js';
 import { contentDisposition } from '../contentDisposition.js';
+import { applyUserFileHeaders } from '../userFileHeaders.js';
 import { z } from 'zod';
 import { agentTaskCreateStatus, requireAgentTaskMove } from '../../application/agent/AgentTaskDispatchPolicy.js';
 import type { ListProjects } from '../../application/project/ListProjects.js';
@@ -1091,7 +1092,7 @@ export function agentApiRouter(deps: Deps): Router {
         const { data } = await deps.getTaskAttachment.execute(req.user!.id, attachmentId);
         // Агент сохраняет файл на диск, поэтому всё отдаём как download + nosniff:
         // никакого inline-рендера в браузере тут не требуется.
-        res.setHeader('X-Content-Type-Options', 'nosniff');
+        applyUserFileHeaders(res);
         res.setHeader('Content-Type', meta.mimeType || 'application/octet-stream');
         res.setHeader('Content-Disposition', contentDisposition(meta.filename, false));
         res.setHeader('Content-Length', data.data.byteLength.toString());

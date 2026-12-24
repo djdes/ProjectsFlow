@@ -12,6 +12,7 @@ import type { ProjectRepository } from '../../application/project/ProjectReposit
 import type { AttachmentStorage } from '../../application/task/AttachmentStorage.js';
 import { contentDisposition } from '../contentDisposition.js';
 import { requireAuth } from '../middleware/requireAuth.js';
+import { applyUserFileHeaders } from '../userFileHeaders.js';
 
 type Deps = {
   readonly getPublicBoard: GetPublicBoard;
@@ -79,8 +80,8 @@ export function publicBoardRouter(deps: Deps): Router {
           res.status(404).end();
           return;
         }
+        applyUserFileHeaders(res);
         res.setHeader('Content-Type', meta.mimeType);
-        res.setHeader('X-Content-Type-Options', 'nosniff');
         res.setHeader('Cache-Control', 'public, max-age=3600');
         res.send(stored.data);
         return;
@@ -107,8 +108,8 @@ export function publicBoardRouter(deps: Deps): Router {
         res.status(404).end();
         return;
       }
+      applyUserFileHeaders(res);
       res.setHeader('Content-Type', COVER_MIME[ext] ?? 'application/octet-stream');
-      res.setHeader('X-Content-Type-Options', 'nosniff');
       // Публичная обложка — можно кешировать публично (в отличие от authed-варианта).
       res.setHeader('Cache-Control', 'public, max-age=3600');
       res.send(stored.data);
@@ -174,8 +175,8 @@ export function publicBoardRouter(deps: Deps): Router {
       const mime = result.attachment.mimeType;
       // Inline только для растровых картинок; всё прочее (в т.ч. SVG) — форсим download.
       const inlineOk = /^image\/(png|jpeg|webp|gif|avif)$/i.test(mime);
+      applyUserFileHeaders(res);
       res.setHeader('Content-Type', inlineOk ? mime : 'application/octet-stream');
-      res.setHeader('X-Content-Type-Options', 'nosniff');
       res.setHeader(
         'Content-Disposition',
         contentDisposition(result.attachment.filename, inlineOk),
