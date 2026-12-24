@@ -176,6 +176,7 @@ import type { GetTelegramStatus } from '../application/telegram/GetTelegramStatu
 import type { PairTelegramAccount } from '../application/telegram/PairTelegramAccount.js';
 import type { HandleTelegramWebhook } from '../application/telegram/HandleTelegramWebhook.js';
 import type { SendAgentTelegramNotification } from '../application/telegram/SendAgentTelegramNotification.js';
+import type { AuthorizeAgentNotification } from '../application/telegram/authorizeAgentNotification.js';
 import type { BroadcastTelegramNotificationByTask } from '../application/telegram/BroadcastTelegramNotificationByTask.js';
 import type { NotifyIncidentGroup } from '../application/telegram/NotifyIncidentGroup.js';
 import type { CreateTaskComment } from '../application/task/CreateTaskComment.js';
@@ -869,6 +870,7 @@ export type AppDeps = {
     readonly dispatchCommentNotifications: DispatchCommentNotifications;
     readonly sendTelegramNotification: SendAgentTelegramNotification;
     readonly broadcastTelegramByTask: BroadcastTelegramNotificationByTask;
+    readonly authorizeAgentNotification: AuthorizeAgentNotification;
     readonly notifyIncidentGroup?: NotifyIncidentGroup;
     readonly projects: ProjectRepository;
   };
@@ -1339,6 +1341,7 @@ export function createApp(deps: AppDeps): CreatedApp {
       dispatchCommentNotifications: deps.agent.dispatchCommentNotifications,
       sendTelegramNotification: deps.agent.sendTelegramNotification,
       broadcastTelegramByTask: deps.agent.broadcastTelegramByTask,
+      authorizeAgentNotification: deps.agent.authorizeAgentNotification,
       ...(deps.agent.notifyIncidentGroup ? { notifyIncidentGroup: deps.agent.notifyIncidentGroup } : {}),
       projects: deps.agent.projects,
       users: deps.telegram.users,

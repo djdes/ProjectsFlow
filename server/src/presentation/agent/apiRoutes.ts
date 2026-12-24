@@ -1,6 +1,8 @@
 import { agentActivity, AgentActivityTracker } from '../../application/agent/AgentActivityTracker.js';
 import { Router, raw, type NextFunction, type Request, type Response } from 'express';
 import { INCIDENT_NOTIFY_KINDS, type IncidentNotifyKind, type NotifyIncidentGroup } from '../../application/telegram/NotifyIncidentGroup.js';
+import { agentReplyMarkup } from '../../application/telegram/agentReplyMarkup.js';
+import type { AuthorizeAgentNotification } from '../../application/telegram/authorizeAgentNotification.js';
 import { contentDisposition } from '../contentDisposition.js';
 import { applyUserFileHeaders } from '../userFileHeaders.js';
 import { z } from 'zod';
@@ -209,6 +211,8 @@ type Deps = {
   // Multi-user TG-уведомления (Ralph → @projectsflow_bot → юзер).
   readonly sendTelegramNotification: SendAgentTelegramNotification;
   readonly broadcastTelegramByTask: BroadcastTelegramNotificationByTask;
+  // Кому диспетчер вправе писать через /notifications/telegram.
+  readonly authorizeAgentNotification: AuthorizeAgentNotification;
   // Вопрос/«не получилось» автору инцидента — в его Telegram-группу (spec 2026-11-17, раздел 3).
   readonly notifyIncidentGroup?: Pick<NotifyIncidentGroup, 'execute'>;
   // Нужны для members-эндпоинта (isOwner = userId === project.ownerId; hasTelegram batch).
@@ -2188,6 +2192,25 @@ export function agentApiRouter(deps: Deps): Router {
           return;
         }
 
+        const verdict = await deps.authorizeAgentNotification({
+          callerUserId: req.user!.id,
+          callerIsAdmin: req.user!.isAdmin === true,
+          taskId: body.taskId ?? null,
+          recipientUserId: body.userId ?? null,
+        });
+        if (verdict === 'not_dispatcher') {
+          res.status(403).json({ error: 'not_assigned_dispatcher' });
+          return;
+        }
+        if (verdict === 'not_project_member') {
+          res.json({ ok: true, sent: 0, skipped: [{ userId: body.userId, reason: verdict }], delivered: [] });
+          return;
+        }
+        const keyboard = agentReplyMarkup(body.replyMarkup, body.taskId ?? null);
+        if (keyboard.dropped) {
+          console.warn('[agent-notify] unsupported replyMarkup parts dropped', { kind: body.kind, userId: req.user!.id });
+        }
+
         // Приоритет userId. taskId-fan-out только если userId не указан.
         if (body.userId) {
           const r = await deps.sendTelegramNotification.execute({
@@ -2196,7 +2219,7 @@ export function agentApiRouter(deps: Deps): Router {
             parseMode: body.parseMode,
             kind: body.kind,
             taskId: body.taskId,
-            replyMarkup: body.replyMarkup,
+            replyMarkup: keyboard.markup,
             skipDedupCheck: body.skipDedupCheck,
             skipPrefsCheck: !respectPrefs,
             ralphQuestionId: body.ralphQuestionId,
@@ -2236,7 +2259,7 @@ export function agentApiRouter(deps: Deps): Router {
           text: body.text,
           kind: body.kind,
           parseMode: body.parseMode,
-          replyMarkup: body.replyMarkup,
+          replyMarkup: keyboard.markup,
           skipDedupCheck: body.skipDedupCheck,
           respectPrefs,
           skipUserId: req.user!.id,

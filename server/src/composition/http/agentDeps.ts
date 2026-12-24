@@ -65,6 +65,7 @@ import { now, projectMemberRepo, projectRepo, resolveActiveWorkspace, resolveWor
 import { activityRecorder, notificationRepo, projectJoinRequestRepo } from '../notifications.js';
 import { agentRateLimiter, agentTokenRepo, aiPromptJobRepo, appBaseUrl, attachmentStorage, automationRepo, checkBudget, deviceFlowStore, emailSender, employeeRepo, gitTokenDelegationRepo, githubApi, githubTokenRepo, kbStore, llmServerPolicy, mayUsePlatformDispatcher, projectFinanceRepo, repoAccessSecret, resolveDefaultDispatcher, resolveTaskOrigin, secretsRepo, sendAgentTelegramNotification, taskApprovalService, taskAttachmentRepo, taskBillingAttributionRepo, taskCommentRepo, taskCommitRepo, taskRepo, taskSearchRepo, taskVersionRecorder, visibleTaskIds } from '../taskServices.js';
 import { createTaskCommentUseCase, dispatchCommentNotifications } from '../messaging.js';
+import { authorizeAgentNotification } from '../../application/telegram/authorizeAgentNotification.js';
 import { broadcastTelegramByTask, enqueueAiPromptJob, notifyIncidentGroup, waitForAiPromptJob } from '../telegramComposer.js';
 import { agentDeviceCodeStore, agentTokenHasher } from '../liveAndChat.js';
 import { claimMonitoringAnalysisJob, completeMonitoringAnalysisJob, ingestAgentSnapshot, listMonitoredServers, listPendingMonitoringAnalysisJobs } from '../monitoring.js';
@@ -393,6 +394,7 @@ export const agentHttpDeps: AppDeps['agent'] = {
   dispatchCommentNotifications,
   sendTelegramNotification: sendAgentTelegramNotification,
   broadcastTelegramByTask,
+  authorizeAgentNotification: authorizeAgentNotification({ tasks: taskRepo, projects: projectRepo, members: projectMemberRepo }),
   notifyIncidentGroup,
   projects: projectRepo,
 };
