@@ -7,6 +7,7 @@ import {
   WorkspaceNotFoundError,
   CannotInviteToDefaultWorkspaceError,
   WorkspaceInviteMemberExistsError,
+  WorkspaceInviteLimitError,
 } from '../../domain/workspace/errors.js';
 import type { WorkspaceMember } from '../../domain/workspace/WorkspaceMember.js';
 import { requireWorkspaceEditor, requireWorkspaceLead } from './workspaceAccess.js';
@@ -29,6 +30,8 @@ type Deps = {
   readonly invites: WorkspaceInviteRepository;
   readonly users: UsersPort;
   readonly onQueued?: () => void;
+  // Invitations are sent to any address: false once the actor's email budget is spent.
+  readonly mayEmailInvite?: (actorUserId: string) => boolean;
   readonly idGen: () => string;
   readonly randomToken: () => string;
   readonly now: () => Date;
@@ -73,6 +76,7 @@ export class CreateWorkspaceInvite {
     const email = input.email?.trim().toLowerCase() || null;
     const recipient = email ? await this.deps.users.getByEmail(email) : null;
     if (recipient && await this.deps.workspaces.getMembership(input.workspaceId, recipient.id)) throw new WorkspaceInviteMemberExistsError();
+    if (email && this.deps.mayEmailInvite && !this.deps.mayEmailInvite(input.actorUserId)) throw new WorkspaceInviteLimitError();
     const id = this.deps.idGen();
     const queuedAt = this.deps.now();
     const invite = await this.deps.invites.create({

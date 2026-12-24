@@ -308,6 +308,11 @@ export const kbStore = new DispatchingKbStore({
 export const agentRateLimiter = new InMemoryRateLimiter();
 setInterval(() => agentRateLimiter.pruneExpired(), 10 * 60 * 1000).unref();
 
+// Invitation emails can go to any address, so each account has a budget: 50 an hour, 200 a day.
+export const mayEmailInvite = (userId: string): boolean =>
+  agentRateLimiter.hit(`invite-mail:h:${userId}`, 50, 60 * 60 * 1000) &&
+  agentRateLimiter.hit(`invite-mail:d:${userId}`, 200, 24 * 60 * 60 * 1000);
+
 // Who may use the platform dispatcher: admins and members of admin-owned workspaces.
 // AUTO_DISPATCH_ALL_PROJECTS=1 restores the old "everyone".
 export const mayUsePlatformDispatcher = platformDispatcherTrust({
@@ -665,7 +670,7 @@ setInterval(deliverWorkspaceInvites.wake, 15_000).unref();
 // Приглашение в пространство: по почте и пакетом «из соседних» — один и тот же use-case.
 export const createWorkspaceInvite = new CreateWorkspaceInvite({
   workspaces: workspaceRepo, projectAccess: workspaceProjectAccessRepo,
-  invites: workspaceInviteRepo, users: userRepo, onQueued: deliverWorkspaceInvites.wake,
+  invites: workspaceInviteRepo, users: userRepo, onQueued: deliverWorkspaceInvites.wake, mayEmailInvite,
   idGen: idGenerator, randomToken: () => randomBytes(32).toString('hex'), now,
   ttlMs: 7 * 24 * 60 * 60 * 1000,
 });

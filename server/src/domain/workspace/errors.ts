@@ -87,6 +87,8 @@ export class WorkspaceInviteNotFoundError extends Error {
 
 export class WorkspaceInviteMemberExistsError extends Error {}
 export class WorkspaceInviteCooldownError extends Error {}
+// The sender has used up the invitation email budget.
+export class WorkspaceInviteLimitError extends Error {}
 
 export class WorkspaceInviteExpiredError extends Error {
   constructor() {

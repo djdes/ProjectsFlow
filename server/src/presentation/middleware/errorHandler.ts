@@ -165,6 +165,7 @@ import {
   WorkspaceInviteNotFoundError,
   WorkspaceInviteMemberExistsError,
   WorkspaceInviteCooldownError,
+  WorkspaceInviteLimitError,
   WorkspaceInviteExpiredError,
   WorkspaceInviteAlreadyUsedError,
   CannotInviteToDefaultWorkspaceError,
@@ -994,6 +995,11 @@ export function errorHandler(
   if (err instanceof WorkspaceInviteCooldownError) {
     res.setHeader('Retry-After', '60');
     res.status(429).json({ error: 'invite_cooldown', message: 'Приглашение уже отправляется. Повторить можно через минуту.' });
+    return;
+  }
+  if (err instanceof WorkspaceInviteLimitError) {
+    res.setHeader('Retry-After', '3600');
+    res.status(429).json({ error: 'invite_limit', message: 'Отправлено слишком много приглашений по почте. Попробуйте позже.' });
     return;
   }
   if (err instanceof WorkspaceInviteExpiredError) {
