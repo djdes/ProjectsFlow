@@ -161,7 +161,6 @@ import {
   CannotDeleteLastWorkspaceError,
   CannotDeleteDefaultWorkspaceError,
   WorkspaceNameEmptyError,
-  UserNotFoundByEmailError,
   NotProjectOwnerError,
   WorkspaceInviteNotFoundError,
   WorkspaceInviteMemberExistsError,
@@ -1076,10 +1075,6 @@ export function errorHandler(
   }
   if (err instanceof WorkspaceNameEmptyError) {
     res.status(400).json({ error: 'workspace_name_empty', message: 'Введите название пространства' });
-    return;
-  }
-  if (err instanceof UserNotFoundByEmailError) {
-    res.status(404).json({ error: 'user_not_found_by_email', message: 'Пользователь с таким email не найден' });
     return;
   }
 

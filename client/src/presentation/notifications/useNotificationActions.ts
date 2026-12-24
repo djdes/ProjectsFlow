@@ -7,8 +7,6 @@ import { actionErrorMessage } from '@/lib/actionFeedback';
 import type { Notification } from '@/domain/notifications/Notification';
 import { useContainer } from '@/infrastructure/di/container';
 import { useUnreadNotificationsCount } from '@/presentation/hooks/useUnreadNotificationsCount';
-import { useProjectsContext } from '@/presentation/hooks/ProjectsProvider';
-import { useWorkspacesContext } from '@/presentation/hooks/WorkspacesProvider';
 import { NOTIFICATIONS_CHANGED_EVENT } from '@/presentation/hooks/useNotificationStream';
 import { OPEN_CHAT_EVENT } from '@/presentation/chat/openChatEvent';
 
@@ -24,13 +22,11 @@ export type NotificationActions = {
   readonly actionUi: Record<string, NotificationActionUiState>;
   readonly markRead: (n: Notification) => Promise<void>;
   readonly handleClick: (n: Notification) => void;
-  readonly handleAcceptInvite: (n: Notification) => void;
-  readonly handleAcceptWorkspaceInvite: (n: Notification) => void;
   readonly handleResolveJoin: (n: Notification, accept: boolean) => void;
 };
 
-// Действия над уведомлением (отметить прочитанным, принять инвайт в проект/пространство,
-// принять/отклонить join-request, навигация по клику). Извлечено из NotificationsPage для
+// Действия над уведомлением (отметить прочитанным, принять/отклонить join-request, навигация
+// по клику; приглашения принимаются только по ссылке из письма). Извлечено из NotificationsPage для
 // переиспользования в ленте «Все»/«Требуется действие». opts.patchItem — оптимистичный
 // апдейт строки в списке вызывающего; opts.onChanged — сигнал «список изменился» (для
 // рефетча ленты).
@@ -38,11 +34,9 @@ export function useNotificationActions(opts?: {
   patchItem?: (id: string, patch: Partial<Notification>) => void;
   onChanged?: () => void;
 }): NotificationActions {
-  const { notificationRepository, inviteRepository, projectRepository } = useContainer();
+  const { notificationRepository, projectRepository } = useContainer();
   const navigate = useNavigate();
   const { refresh: refreshBadge } = useUnreadNotificationsCount();
-  const { applyAppend, refresh: refreshProjects } = useProjectsContext();
-  const { refresh: refreshWorkspaces } = useWorkspacesContext();
   const [actionUi, setActionUi] = useState<Record<string, NotificationActionUiState>>({});
 
   const markRead = async (n: Notification): Promise<void> => {
@@ -99,7 +93,7 @@ export function useNotificationActions(opts?: {
         }
         window.dispatchEvent(new Event(OPEN_CHAT_EVENT));
       }
-      // project_invite / workspace_invite: переход — по кнопке «Принять».
+      // project_invite / workspace_invite: accepted only through the emailed link.
     })();
   };
 
@@ -130,79 +124,10 @@ export function useNotificationActions(opts?: {
     })();
   };
 
-  const handleAcceptInvite = (n: Notification): void => {
-    if (n.payload.type !== 'project_invite' || actionUi[n.id]) return;
-    const { token, projectId, projectName } = n.payload;
-    setActionUi((s) => ({ ...s, [n.id]: 'busy' }));
-    void (async () => {
-      try {
-        await inviteRepository.accept(token);
-        // Помечаем принятым сразу — кнопка «Принять» в строке сменяется на «✓ Принято»
-        // (иначе уведомление оставалось «как действие» даже после принятия).
-        setActionUi((s) => ({ ...s, [n.id]: 'accepted' }));
-        await markRead(n);
-        const project = await projectRepository.getById(projectId).catch(() => null);
-        if (project) applyAppend(project);
-        toast.success(`Вы присоединились к «${projectName}»`);
-        navigate(`/projects/${projectId}`);
-      } catch (e) {
-        // Инвайт уже использован/недействителен (410 invite_used / 409) → принимать нечего:
-        // гасим уведомление (mark read + «Уже обработано»), чтобы оно не висело неактивным
-        // действием и не раздувало счётчик. Прочие ошибки (сеть и т.п.) — оставляем кнопку.
-        if (isSettledError(e)) {
-          const gone = e.status === 404;
-          setActionUi((s) => ({ ...s, [n.id]: gone ? 'expired' : 'resolved' }));
-          await markRead(n);
-          toast.info(gone ? 'Приглашение больше не действует' : 'Приглашение уже использовано — убрал из действий');
-          return;
-        }
-        setActionUi((s) => {
-          const next = { ...s };
-          delete next[n.id];
-          return next;
-        });
-        toast.error(actionErrorMessage(e, 'Не удалось принять приглашение'));
-      }
-    })();
-  };
-
-  const handleAcceptWorkspaceInvite = (n: Notification): void => {
-    if (n.payload.type !== 'workspace_invite' || actionUi[n.id]) return;
-    const { token, workspaceName } = n.payload;
-    setActionUi((s) => ({ ...s, [n.id]: 'busy' }));
-    void (async () => {
-      try {
-        await inviteRepository.accept(token);
-        setActionUi((s) => ({ ...s, [n.id]: 'accepted' }));
-        await markRead(n);
-        // Приглашённый видит новое пространство и его проекты сразу.
-        refreshWorkspaces();
-        refreshProjects();
-        toast.success(`Вы присоединились к пространству «${workspaceName}»`);
-      } catch (e) {
-        if (isSettledError(e)) {
-          const gone = e.status === 404;
-          setActionUi((s) => ({ ...s, [n.id]: gone ? 'expired' : 'resolved' }));
-          await markRead(n);
-          toast.info(gone ? 'Приглашение больше не действует' : 'Приглашение уже использовано — убрал из действий');
-          return;
-        }
-        setActionUi((s) => {
-          const next = { ...s };
-          delete next[n.id];
-          return next;
-        });
-        toast.error(actionErrorMessage(e, 'Не удалось принять приглашение'));
-      }
-    })();
-  };
-
   return {
     actionUi,
     markRead,
     handleClick,
-    handleAcceptInvite,
-    handleAcceptWorkspaceInvite,
     handleResolveJoin,
   };
 }

@@ -66,7 +66,6 @@ export interface WorkspaceRepository {
   remove(id: string): Promise<void>;
 
   listMembers(id: string): Promise<WorkspaceMember[]>;
-  addMember(id: string, email: string, role: WorkspaceRole): Promise<WorkspaceMember>;
   changeMemberRole(id: string, userId: string, role: WorkspaceRole): Promise<void>;
   removeMember(id: string, userId: string): Promise<void>;
 

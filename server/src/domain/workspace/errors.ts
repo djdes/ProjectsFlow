@@ -71,13 +71,6 @@ export class WorkspaceNameEmptyError extends Error {
   }
 }
 
-export class UserNotFoundByEmailError extends Error {
-  constructor(public readonly email: string) {
-    super(`No user with email ${email}`);
-    this.name = 'UserNotFoundByEmailError';
-  }
-}
-
 export class NotProjectOwnerError extends Error {
   constructor() {
     super('Only the project owner can move it');

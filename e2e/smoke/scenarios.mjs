@@ -1680,7 +1680,7 @@ export const scenarios = [
       state.notifications = [
         { id: 'n-invite', userId: ME.id, createdAt: ago(5), readAt: null, taskDeleted: false,
           payload: { type: 'workspace_invite', workspaceId: 'ws-foreign', workspaceName: 'Студия Север',
-            role: 'editor', inviteId: 'inv-1', token: 'tok-1', actorUserId: 'u-ext', actorDisplayName: 'Игорь Петров' } },
+            role: 'editor', inviteId: 'inv-1', actorUserId: 'u-ext', actorDisplayName: 'Игорь Петров' } },
         { id: 'n-change', userId: ME.id, createdAt: ago(60), readAt: null, taskDeleted: false,
           payload: { type: 'task_changed', action: 'updated', title: 'Срок изменён', taskId: 't-x', projectId: BOARD_PROJECT_ID,
             projectName: 'Сайт клиники', taskExcerpt: 'Обновить прайс', actorUserId: 'u-boris',
@@ -1729,10 +1729,10 @@ export const scenarios = [
         await t.visible(change, 'изменение чужой задачи во «Все»');
       });
       await t.pageChecks('Колокольчик открыт', { bottomNav: false });
-      await t.check('«Принять» принимает приглашение', async () => {
-        const accept = page.getByRole('region', { name: 'Ждут ответа' }).getByRole('button', { name: 'Принять' });
-        if (t.isMobile) await accept.tap(); else await accept.click();
-        await t.waitForMutation((m) => m.method === 'POST' && m.path === '/invites/tok-1/accept', 'нет POST принятия приглашения');
+      await t.check('приглашение принимается по ссылке из письма, без кнопки', async () => {
+        const pending = page.getByRole('region', { name: 'Ждут ответа' });
+        await t.visible(pending.getByText('Принять — по ссылке из письма', { exact: true }), 'подсказка про письмо');
+        if (await pending.getByRole('button', { name: 'Принять' }).count()) throw new Error('у приглашения осталась кнопка «Принять»');
       });
     },
   },

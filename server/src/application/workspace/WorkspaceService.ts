@@ -17,7 +17,6 @@ import {
   WorkspaceNotEmptyError,
   CannotDeleteLastWorkspaceError,
   CannotDeleteDefaultWorkspaceError,
-  UserNotFoundByEmailError,
 } from '../../domain/workspace/errors.js';
 import { ProjectNotFoundError } from '../../domain/project/errors.js';
 import {
@@ -40,9 +39,6 @@ type ProjectsPort = {
     workspaceId: string,
   ): Promise<ReadonlyArray<{ id: string; name: string; icon: string | null }>>;
 };
-type UsersPort = {
-  getByEmail(email: string): Promise<{ id: string } | null>;
-};
 // Выключение воркера уводит задачи из его колонки в черновики — нужен ровно один метод.
 type TasksPort = {
   bulkChangeStatus(
@@ -55,7 +51,6 @@ type TasksPort = {
 type Deps = {
   readonly repo: WorkspaceRepository;
   readonly projects: ProjectsPort;
-  readonly users: UsersPort;
   readonly members?: {
     listProjectsForUserInWorkspace(userId: string, workspaceId: string): Promise<ReadonlyArray<{ id: string; name: string; icon: string | null; isInbox: boolean }>>;
     findForProject(projectId: string, userId: string): Promise<unknown>;
@@ -206,22 +201,6 @@ export class WorkspaceService {
   async listMembers(workspaceId: string, userId: string): Promise<WorkspaceMember[]> {
     await requireWorkspaceMember(this.deps.repo, workspaceId, userId);
     return this.deps.repo.listMembers(workspaceId);
-  }
-
-  async addMember(
-    workspaceId: string,
-    actorId: string,
-    email: string,
-    role: WorkspaceRole = 'editor',
-  ): Promise<WorkspaceMember> {
-    await requireWorkspaceOwner(this.deps.repo, workspaceId, actorId);
-    const user = await this.deps.users.getByEmail(email.trim());
-    if (!user) throw new UserNotFoundByEmailError(email);
-    await this.deps.repo.addMember(workspaceId, user.id, role);
-    // Membership does not transfer personal tasks between workspaces.
-    const m = await this.deps.repo.getMembership(workspaceId, user.id);
-    if (!m) throw new WorkspaceNotFoundError();
-    return m;
   }
 
   async changeMemberRole(
