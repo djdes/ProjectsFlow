@@ -1,0 +1,31 @@
+ProjectsFlow — все права защищены / All rights reserved
+Copyright (c) 2026 правообладатель ProjectsFlow / the ProjectsFlow copyright holder
+
+(RU)
+Исходный код, интерфейс, тексты, изображения, базы данных и документация в этом репозитории
+являются объектом исключительных прав правообладателя. Публикация репозитория не предоставляет
+никаких прав на эти материалы, кроме тех, что прямо предусмотрены условиями GitHub (просмотр и
+форк внутри GitHub). Без письменного разрешения правообладателя нельзя копировать, изменять,
+распространять, запускать как сервис и использовать эти материалы для создания аналогичных,
+конкурирующих или производных продуктов.
+
+Исключения:
+  - mcp-server/ распространяется по лицензии MIT (см. mcp-server/LICENSE);
+  - копия packages/app-client/index.js, которую Сервис встраивает в приложение пользователя,
+    может использоваться в составе этого приложения;
+  - материалы третьих лиц (зависимости и сторонние материалы, в том числе в reference/)
+    принадлежат их правообладателям и используются на их условиях.
+
+(EN)
+The source code, interface, texts, images, databases and documentation in this repository are
+the exclusive property of the copyright holder. Publishing this repository grants no rights to
+these materials beyond those GitHub's terms require (viewing and forking within GitHub). Without
+the holder's written permission you may not copy, modify, distribute, run as a service, or use
+these materials to build similar, competing or derivative products.
+
+Exceptions:
+  - mcp-server/ is licensed under the MIT License (see mcp-server/LICENSE);
+  - the copy of packages/app-client/index.js that the Service embeds into a user's application
+    may be used as part of that application;
+  - third-party materials (dependencies and third-party content, including in reference/) belong
+    to their owners and are used under their terms.
