@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { plural } from '@/lib/i18n/runtime';
 import {
   DndContext,
   DragOverlay,
@@ -1226,7 +1227,7 @@ export function TableView({
       { kind: 'separator' },
       {
         kind: 'item',
-        label: `Удалить ${n} задач${n % 10 === 1 && n % 100 !== 11 ? 'у' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'и' : ''}`,
+        label: `Удалить ${n} ${plural(n, 'задачу', 'задачи', 'задач')}`,
         icon: Trash2,
         destructive: true,
         onSelect: () => setDeleteIntent({ kind: 'bulk', ids: [...selectedIds] }),
@@ -1932,7 +1933,7 @@ export function TableView({
         title={deleteIntent?.kind === 'bulk' ? 'Удалить выбранные задачи?' : undefined}
         description={
           deleteIntent?.kind === 'bulk'
-            ? `${deleteIntent.ids.length} задач будут удалены безвозвратно.`
+            ? `${deleteIntent.ids.length} ${plural(deleteIntent.ids.length, 'задача будет удалена безвозвратно', 'задачи будут удалены безвозвратно', 'задач будут удалены безвозвратно')}.`
             : undefined
         }
         busy={deleteBusy}

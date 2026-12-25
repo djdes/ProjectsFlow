@@ -1,3 +1,5 @@
+import { DEADLINE_ERROR } from './fetchWithDeadline';
+
 // Offline reading (phone PWA): the last successful GET of each read endpoint is kept in the
 // page's Cache Storage, keyed by account and workspace, and served when the network is gone.
 // Mutations are never queued — the banner says changes will not be saved. The store is wiped
@@ -41,7 +43,7 @@ export function offlinePathOf(key: string, owner: string): string | null {
 
 /** fetch rejected (no network, DNS, aborted by our deadline) — not an HTTP error status. */
 export function isNetworkFailure(error: unknown): boolean {
-  return error instanceof TypeError || (error instanceof Error && /не ответил вовремя/.test(error.message));
+  return error instanceof TypeError || (error instanceof Error && error.name === DEADLINE_ERROR);
 }
 
 export function fitsOfflineStore(text: string): boolean {

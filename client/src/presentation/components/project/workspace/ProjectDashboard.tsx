@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { plural } from '@/lib/i18n/runtime';
 import {
   Activity,
   BarChart3,
@@ -253,7 +254,7 @@ export function ProjectDashboard({
           <div className="mbs-auto border-bs px-2 pbs-3 text-xs text-muted-foreground">
             <p className="mbs-1">
               {dashboard.status === "active"
-                ? `${dashboard.schema?.tables.length ?? 0} таблиц`
+                ? `${dashboard.schema?.tables.length ?? 0} ${plural(dashboard.schema?.tables.length ?? 0, 'таблица', 'таблицы', 'таблиц')}`
                 : "Без базы"}
             </p>
           </div>

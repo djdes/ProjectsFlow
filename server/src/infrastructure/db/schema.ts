@@ -62,6 +62,8 @@ export const users = mysqlTable(
     passwordHash: varchar('password_hash', { length: 255 }).notNull(),
     displayName: varchar('display_name', { length: 80 }).notNull(),
     avatarUrl: varchar('avatar_url', { length: 500 }),
+    // Язык интерфейса; NULL = не выбран. См. db/197.
+    locale: varchar('locale', { length: 8 }),
     // Системный admin/root: глобальный доступ ко всем проектам + раздел управления.
     isAdmin: boolean('is_admin').notNull().default(false),
     deletedAt: timestamp('deleted_at'),

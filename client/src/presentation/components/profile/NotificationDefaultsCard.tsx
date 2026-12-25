@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { plural } from '@/lib/i18n/runtime';
 import { BellRing } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -63,7 +64,7 @@ export function NotificationDefaultsCard(): React.ReactElement {
     setApplying(true);
     try {
       const applied = await userRepository.applyDefaultNotificationPrefsToAll();
-      toast.success(`Настройки применены к ${applied} проектам`);
+      toast.success(`Настройки применены к ${applied} ${plural(applied, 'проекту', 'проектам', 'проектам')}`);
     } catch {
       toast.error('Не удалось применить настройки');
     } finally {

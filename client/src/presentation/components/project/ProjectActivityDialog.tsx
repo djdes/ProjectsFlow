@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
+import { plural } from '@/lib/i18n/runtime';
 import { Check, ChevronDown, ChevronsRight, HelpCircle, Loader2, Settings } from 'lucide-react';
 import { Sheet, SheetClose, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
@@ -466,7 +467,7 @@ export function ProjectActivityDialog({ open, onOpenChange, projectId, actions }
                 ) : (
                   <>
                     <p className="text-xs text-muted-foreground">
-                      {analytics.totalViews} просмотров всего
+                      {analytics.totalViews} {plural(analytics.totalViews, 'просмотр', 'просмотра', 'просмотров')} всего
                     </p>
                     <ProjectViewsChart perDay={analytics.perDay} windowDays={windowDays} />
                   </>

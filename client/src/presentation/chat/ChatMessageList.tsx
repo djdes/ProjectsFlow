@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { plural } from '@/lib/i18n/runtime';
 import { ArrowDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { ChatMessage } from '@/domain/chat/ChatMessage';
@@ -230,7 +231,7 @@ export function ChatMessageList(props: Props): React.ReactElement {
           className="absolute inset-be-3 start-1/2 z-10 inline-flex -translate-x-1/2 items-center gap-1 rounded-full bg-primary px-3 py-1 text-xs font-medium text-primary-foreground shadow-float motion-safe:transition-transform motion-safe:hover:scale-105"
         >
           <ArrowDown className="size-3.5" />
-          {newCount > 0 ? `${newCount} новых` : 'Вниз'}
+          {newCount > 0 ? `${newCount} ${plural(newCount, 'новое', 'новых', 'новых')}` : 'Вниз'}
         </button>
       )}
     </div>

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { plural } from '@/lib/i18n/runtime';
 import { Loader2, Octagon, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useConfirm } from '@/components/ui/confirm-dialog';
@@ -22,9 +23,7 @@ function formatRelativeMinutes(date: Date): string {
   const diffMs = Date.now() - date.getTime();
   const diffMin = Math.max(0, Math.round(diffMs / 60000));
   if (diffMin === 0) return 'только что';
-  if (diffMin === 1) return '1 минута назад';
-  if (diffMin < 5) return `${diffMin} минуты назад`;
-  if (diffMin < 60) return `${diffMin} минут назад`;
+  if (diffMin < 60) return `${diffMin} ${plural(diffMin, 'минута', 'минуты', 'минут')} назад`;
   // > 1 ч — показываем абсолютное время. Cancel pending >1ч обычно означает что
   // Ralph offline; юзеру полезно видеть конкретное время.
   return `с ${TIME_FMT.format(date)}`;

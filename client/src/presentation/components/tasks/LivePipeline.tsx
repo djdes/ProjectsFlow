@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { plural } from '@/lib/i18n/runtime';
 import { retryCaption } from '@/domain/live/QueueLiveness';
 import {
   Check, ChevronRight, CircleDashed, HelpCircle, CornerDownRight, Loader2, Minus, ShieldCheck, SquareTerminal, Workflow, X, Zap,
@@ -30,6 +31,7 @@ export function roleLook(role: Pick<LiveEventRole, 'actor' | 'escalated'>): Role
   if (role.actor === 'orchestrator') return { label: 'Оркестратор', tone: 'pf-tone-gray', Icon: Workflow };
   if (role.actor === 'reviewer') return { label: 'Ревьюер', tone: 'pf-tone-blue', Icon: ShieldCheck };
   if (role.escalated) return { label: 'Исполнитель · усиленный', tone: 'pf-tone-orange', Icon: Zap };
+  // i18n-context: AI worker role, not the assignee
   return { label: 'Исполнитель', tone: 'pf-tone-purple', Icon: SquareTerminal };
 }
 
@@ -269,12 +271,6 @@ const SEVERITY: Record<FindingSeverity, { label: string; className: string }> = 
   minor: { label: 'мелочь', className: 'bg-muted text-muted-foreground' },
 };
 
-function plural(count: number, one: string, few: string, many: string): string {
-  const mod10 = count % 10, mod100 = count % 100;
-  const word = mod10 === 1 && mod100 !== 11 ? one : mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14) ? few : many;
-  return `${count} ${word}`;
-}
-
 export function ReviewVerdictCard({ verdict }: { verdict: LiveReviewVerdict }): React.ReactElement {
   return (
     <section data-live-verdict={verdict.approved ? 'approved' : 'changes'}
@@ -283,7 +279,7 @@ export function ReviewVerdictCard({ verdict }: { verdict: LiveReviewVerdict }): 
       <header className={cn('flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2', verdict.approved ? 'bg-done-soft text-done-ink' : 'bg-warning-soft text-warning-ink')}>
         {verdict.approved ? <Check className="size-4 shrink-0" strokeWidth={2.5} aria-hidden /> : <CornerDownRight className="size-4 shrink-0" aria-hidden />}
         <span className="text-sm font-semibold">{verdict.approved ? 'Одобрено' : 'Нужны правки'}</span>
-        {verdict.findings.length > 0 && <span className="text-xs">{plural(verdict.findings.length, 'замечание', 'замечания', 'замечаний')}</span>}
+        {verdict.findings.length > 0 && <span className="text-xs">{verdict.findings.length} {plural(verdict.findings.length, 'замечание', 'замечания', 'замечаний')}</span>}
         {verdict.round !== null && <span className="ms-auto text-2xs opacity-80">раунд {verdict.round}</span>}
       </header>
       {verdict.summary && <CommentBody body={verdict.summary} className="px-3 pbs-2 pbe-1 text-sm leading-relaxed [overflow-wrap:anywhere]" />}
@@ -311,11 +307,13 @@ export function ReviewVerdictCard({ verdict }: { verdict: LiveReviewVerdict }): 
 
 // ---- handoff ----
 
+// i18n-context: AI worker role, not the assignee
 const ACTOR_DATIVE: Record<string, string> = { executor: 'исполнителю', reviewer: 'ревьюеру', orchestrator: 'оркестратору' };
 
 export function handoffLabel(handoff: LiveHandoff): string {
   const round = handoff.round !== null ? ` · раунд ${handoff.round}` : '';
   if (handoff.escalated) return `Эскалация: усиленный исполнитель${round}`;
+  // i18n-context: AI worker role, not the assignee
   if (handoff.to === 'executor') return `Замечания переданы исполнителю${round}`;
   if (handoff.to) return `Передано ${ACTOR_DATIVE[handoff.to]}${round}`;
   return `Передача работы${round}`;
@@ -352,7 +350,7 @@ function lastActionPreview(event: LiveEvent | undefined): string | null {
 
 export function journalTitle(round: number | null, events: readonly LiveEvent[]): { title: string; errors: number } {
   const summary = summarizeToolJournal(events);
-  const parts = [`правки: ${plural(summary.files, 'файл', 'файла', 'файлов')}`, `команд: ${summary.commands}`];
+  const parts = [`правки: ${summary.files} ${plural(summary.files, 'файл', 'файла', 'файлов')}`, `команд: ${summary.commands}`];
   if (summary.files === 0 && summary.commands === 0) parts.splice(0, 2, `действий: ${summary.tools}`);
   return { title: `${round !== null ? `Раунд ${round}` : 'Журнал исполнителя'} · ${parts.join(', ')}`, errors: summary.errors };
 }
@@ -372,7 +370,7 @@ export function ToolJournal({ round, events, live, children }: {
         className="flex w-full min-w-0 items-center gap-2 px-2.5 py-1.5 text-start text-xs hover:bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">
         <ChevronRight className={cn('size-3.5 shrink-0 text-muted-foreground motion-safe:transition-transform', open && 'rotate-90')} aria-hidden />
         <span className="min-w-0 truncate font-medium text-foreground">{title}</span>
-        {errors > 0 && <span className="shrink-0 rounded-sm bg-destructive-soft px-1 text-2xs font-medium text-destructive">{plural(errors, 'ошибка', 'ошибки', 'ошибок')}</span>}
+        {errors > 0 && <span className="shrink-0 rounded-sm bg-destructive-soft px-1 text-2xs font-medium text-destructive">{errors} {plural(errors, 'ошибка', 'ошибки', 'ошибок')}</span>}
         <span className="ms-auto shrink-0 text-2xs text-muted-foreground">{open ? 'свернуть' : 'журнал'}</span>
       </button>
       {preview && <p className="m-0 truncate px-2.5 py-1 font-mono text-2xs text-muted-foreground" title={preview}>{preview}</p>}

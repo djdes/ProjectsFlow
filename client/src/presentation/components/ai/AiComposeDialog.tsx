@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { plural } from '@/lib/i18n/runtime';
 import {
   BrainCircuit,
   Check,
@@ -398,6 +399,7 @@ export function AiComposeDialog({
     let ok = 0;
     let droppedAssignees = 0;
     const source = sourceTextRef.current.trim();
+    // i18n-ignore: saved into a comment that teammates and the worker read
     const originalComment = source ? `**Оригинал сообщения:**\n\n${source}` : '';
     setProgress({ done: 0, total: included.length });
     for (const r of included) {
@@ -884,11 +886,7 @@ export function AiComposeDialog({
 
 // Винительный падеж — основной CTA «Создать N задачу/задачи/задач».
 function pluralTasks(n: number): string {
-  const mod10 = n % 10;
-  const mod100 = n % 100;
-  if (mod10 === 1 && mod100 !== 11) return 'задачу';
-  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 10 || mod100 >= 20)) return 'задачи';
-  return 'задач';
+  return plural(n, 'задачу', 'задачи', 'задач');
 }
 
 function messageFor(code: ComposeTasksErrorCode): string {

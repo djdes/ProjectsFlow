@@ -232,7 +232,7 @@ export function TasksPage(): React.ReactElement {
   const openDescription = (): void => {
     setDescriptionOpen(true);
     // Поле правки — сразу в фокус; наблюдателю просто показываем текст целиком.
-    requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Описание проекта"]')?.focus());
+    requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('textarea[data-project-description]')?.focus());
   };
   const addRandomCover = async (): Promise<void> => {
     if (coverBusy) return;

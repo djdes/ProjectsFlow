@@ -1,4 +1,5 @@
 const ENGLISH_LAYOUT = '`qwertyuiop[]asdfghjkl;\'zxcvbnm,./';
+// i18n-ignore: letters to compare with, not interface text
 const RUSSIAN_LAYOUT = 'ёйцукенгшщзхъфывапролджэячсмитьбю.';
 
 function translateLayout(value: string, source: string, target: string): string {

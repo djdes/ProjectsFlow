@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { plural } from '@/lib/i18n/runtime';
 import { Link } from 'react-router-dom';
 import { Activity, BellRing, CircleX, TriangleAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -92,7 +93,7 @@ export function MonitoringOverviewPage(): React.ReactElement {
     >
       {projects && projects.length > 0 && (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-be pbe-3 text-sm">
-          <span className="font-medium">{projects.length} проект(ов)</span>
+          <span className="font-medium">{projects.length} {plural(projects.length, 'проект', 'проекта', 'проектов')}</span>
           {problemCount > 0 ? (
             <span className="inline-flex items-center gap-1.5 text-destructive">
               <TriangleAlert className="size-3.5" aria-hidden="true" />

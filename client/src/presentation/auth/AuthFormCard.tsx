@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
+import { LanguageSelect } from '@/presentation/components/user/LanguageSelect';
 
 type Props = {
   title: string;
@@ -57,6 +58,7 @@ export function AuthFormCard({ title, description, icon, children, footer }: Pro
         </header>
         {children}
         {footer && <div className="border-bs pbs-5 text-center text-ui text-muted-foreground">{footer}</div>}
+        <LanguageSelect className="self-center" />
       </div>
     </main>
   );

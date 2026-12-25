@@ -1,4 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { plural } from '@/lib/i18n/runtime';
 import type { ProjectViewsPerDay } from '@/domain/project/ProjectAnalytics';
 
 // График просмотров проекта «как в Notion»: две области (всего — синяя, уникальные —
@@ -20,11 +21,7 @@ function fmtFull(d: Date): string {
   return d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
 }
 function pluralViews(n: number): string {
-  const m10 = n % 10;
-  const m100 = n % 100;
-  if (m10 === 1 && m100 !== 11) return 'просмотр';
-  if (m10 >= 2 && m10 <= 4 && (m100 < 10 || m100 >= 20)) return 'просмотра';
-  return 'просмотров';
+  return plural(n, 'просмотр', 'просмотра', 'просмотров');
 }
 
 type Day = { date: Date; count: number; unique: number };

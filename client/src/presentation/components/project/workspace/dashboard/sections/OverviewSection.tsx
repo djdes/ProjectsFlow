@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { plural } from '@/lib/i18n/runtime';
 import {
   CheckCircle2,
   Check,
@@ -316,8 +317,8 @@ export function OverviewSection({
             </p>
           )}
           <div className="mbs-4 flex flex-wrap gap-x-5 gap-y-2 text-xs text-muted-foreground">
-            <span>{site?.fileCount ?? 0} файлов</span>
-            <span>{site?.routes.length ?? 0} маршрутов</span>
+            <span>{site?.fileCount ?? 0} {plural(site?.fileCount ?? 0, 'файл', 'файла', 'файлов')}</span>
+            <span>{site?.routes.length ?? 0} {plural(site?.routes.length ?? 0, 'маршрут', 'маршрута', 'маршрутов')}</span>
             <span>
               {site?.deployedAt
                 ? `Обновлено ${new Intl.DateTimeFormat("ru-RU", { dateStyle: "short", timeStyle: "short" }).format(new Date(site.deployedAt))}`
@@ -357,7 +358,7 @@ export function OverviewSection({
               </div>
               <p className="mbs-1 text-xs text-muted-foreground">
                 {dashboard.status === "active"
-                  ? `${dashboard.schema?.tables.length ?? 0} таблиц`
+                  ? `${dashboard.schema?.tables.length ?? 0} ${plural(dashboard.schema?.tables.length ?? 0, 'таблица', 'таблицы', 'таблиц')}`
                   : "Не подключена"}
               </p>
             </div>
@@ -411,7 +412,7 @@ export function OverviewSection({
               label="Опубликованный артефакт"
               hint={
                 site?.deployedAt
-                  ? `${site.fileCount} файлов · ${new Intl.DateTimeFormat("ru-RU", { dateStyle: "short", timeStyle: "short" }).format(new Date(site.deployedAt))}`
+                  ? `${site.fileCount} ${plural(site.fileCount, 'файл', 'файла', 'файлов')} · ${new Intl.DateTimeFormat("ru-RU", { dateStyle: "short", timeStyle: "short" }).format(new Date(site.deployedAt))}`
                   : undefined
               }
             />

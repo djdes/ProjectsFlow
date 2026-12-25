@@ -1,4 +1,5 @@
 import type { SystemSnapshot } from '@/domain/monitoring/Snapshot';
+import { plural } from '@/lib/i18n/runtime';
 import { ResourceBar } from './ResourceBar';
 import { fmtBytes, fmtDuration } from './format';
 
@@ -11,7 +12,7 @@ export function SystemGrid({ system }: { system: SystemSnapshot }): React.ReactE
           <ResourceBar
             label="CPU"
             pct={system.cpuUsedPct}
-            sub={system.cpuCount ? `${system.cpuCount} ядер` : undefined}
+            sub={system.cpuCount ? `${system.cpuCount} ${plural(system.cpuCount, 'ядро', 'ядра', 'ядер')}` : undefined}
           />
         )}
         <ResourceBar

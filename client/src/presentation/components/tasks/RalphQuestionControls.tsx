@@ -78,7 +78,10 @@ export function answeredQidSet(comments: readonly TaskComment[]): Set<string> {
 // single → кнопки-варианты (клик = ответ); multi → чекбоксы + «Готово»; open/allowOpen → поле ввода.
 // Постит комментарий с маркером ralph-answer (q=qid, value); сервер вернёт задачу в работу,
 // диспетчер распознает ответ.
+// i18n-ignore: values sent to the worker; the buttons show QUICK_REPLY_LABEL
 const QUICK_REPLIES: readonly string[] = ['Да', 'Нет'];
+
+const QUICK_REPLY_LABEL: Record<string, string> = { 'Да': 'Да', 'Нет': 'Нет' };
 
 export function RalphAnswerControls({
   question,
@@ -103,6 +106,7 @@ export function RalphAnswerControls({
     setSubmitting(true);
     try {
       const ans = JSON.stringify({ v: 1, q: question.qid, value, source: 'pf-web' });
+      // i18n-ignore: saved into a comment that teammates and the worker read
       const body = `**✅ Ответ:** ${human}\n\n<!-- ralph-answer ${ans} -->`;
       const created = await taskRepository.createComment(projectId, taskId, body, { mode: 'none' });
       onCreated(created);
@@ -161,7 +165,7 @@ export function RalphAnswerControls({
                 onClick={() => void post(opt)}
               >
                 {submitting ? <Loader2 className="size-3.5 motion-safe:animate-spin" /> : null}
-                {opt}
+                {quickReplies ? QUICK_REPLY_LABEL[opt] : opt}
               </Button>
             ),
           )}

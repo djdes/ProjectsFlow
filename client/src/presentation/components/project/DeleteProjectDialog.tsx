@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { plural } from '@/lib/i18n/runtime';
 import { AlertTriangle, Loader2 } from 'lucide-react';
 import {
   Dialog,
@@ -81,7 +82,7 @@ export function DeleteProjectDialog({
             <div className="rounded-md border border-warning/40 bg-warning/10 p-3 text-xs text-warning-ink">
               <p className="font-medium">
                 В проекте ещё {otherMemberCount}{' '}
-                {otherMemberCount === 1 ? 'другой участник' : 'других участников'} — они
+                {plural(otherMemberCount, 'другой участник', 'других участника', 'других участников')} — они
                 потеряют доступ.
               </p>
               <p className="mbs-1">

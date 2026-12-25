@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Activity, KeyRound, Monitor, Moon, Sparkles, Sun, User } from 'lucide-react';
+import { Activity, KeyRound, Languages, Monitor, Moon, Sparkles, Sun, User } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -29,6 +29,7 @@ import { useUpdateProfile } from '@/presentation/hooks/useUpdateProfile';
 import { useContainer } from '@/infrastructure/di/container';
 import { useAuth } from '@/presentation/auth/AuthProvider';
 import { ViewableAvatar } from '@/presentation/components/user/ViewableAvatar';
+import { LanguageSelect } from '@/presentation/components/user/LanguageSelect';
 import { AvatarCropDialog } from '@/presentation/components/user/AvatarCropDialog';
 import { useTheme } from '@/presentation/components/theme/ThemeProvider';
 import { useMotion } from '@/presentation/components/motion/MotionProvider';
@@ -44,6 +45,7 @@ import { PlanAndUsageCard } from '@/presentation/components/profile/PlanAndUsage
 import { InstallAppPrompt } from '@/presentation/components/pwa/InstallAppPrompt';
 import { CompletedStatsCard } from '@/presentation/components/profile/CompletedStatsCard';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { OFFERED_LOCALES } from '@/lib/i18n/runtime';
 import { SectionPage } from '@/presentation/pages/SectionPage';
 
 function PersonalDataCard(): React.ReactElement {
@@ -282,6 +284,20 @@ function PreferencesCard(): React.ReactElement {
   );
 }
 
+function LanguageCard(): React.ReactElement | null {
+  if (OFFERED_LOCALES.length < 2) return null;
+  return (
+    <SettingsGroup>
+      <SettingsRow
+        icon={<Languages />}
+        label="Язык интерфейса"
+        description="Сохраняется в аккаунте и действует на всех устройствах."
+        trailing={<LanguageSelect />}
+      />
+    </SettingsGroup>
+  );
+}
+
 function MonitoringCard(): React.ReactElement {
   return (
     <SettingsGroup title="Мониторинг">
@@ -324,6 +340,7 @@ export function ProfilePage(): React.ReactElement {
 
         <TabsContent value="settings" className="mbs-5 space-y-5">
           <PersonalDataCard />
+          <LanguageCard />
           <PlanAndUsageCard />
           <ProjectsShareCard />
           <EmployeesCard />

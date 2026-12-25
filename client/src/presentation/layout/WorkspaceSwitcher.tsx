@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { plural } from '@/lib/i18n/runtime';
 import { useNavigate } from 'react-router-dom';
 import { Check, ChevronsUpDown, CircleArrowUp, Copy, Gauge, Home, Plus, Settings, StickyNote, UserPlus } from 'lucide-react';
 import {
@@ -29,20 +30,12 @@ import { planHeaderLine } from '@/presentation/usage/usageFormat';
 // «1 проект» / «2 проекта» / «5 проектов» — для тултипа пространства (кол-во проектов —
 // единственная per-workspace метрика в read-model; числа участников в списке нет).
 function projectsLabel(n: number): string {
-  const mod10 = n % 10;
-  const mod100 = n % 100;
-  if (mod10 === 1 && mod100 !== 11) return `${n} проект`;
-  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 10 || mod100 >= 20)) return `${n} проекта`;
-  return `${n} проектов`;
+  return `${n} ${plural(n, 'проект', 'проекта', 'проектов')}`;
 }
 
 // «1 участник» / «2 участника» / «5 участников» — вторая строка тултипа пространства.
 function membersLabel(n: number): string {
-  const mod10 = n % 10;
-  const mod100 = n % 100;
-  if (mod10 === 1 && mod100 !== 11) return `${n} участник`;
-  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 10 || mod100 >= 20)) return `${n} участника`;
-  return `${n} участников`;
+  return `${n} ${plural(n, 'участник', 'участника', 'участников')}`;
 }
 
 // compact — режим icon-rail (свёрнутая панель): триггер только иконка пространства.

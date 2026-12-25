@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { plural } from '@/lib/i18n/runtime';
 import { Bot, Info, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { toast } from '@/components/ui/sonner';
@@ -139,7 +140,7 @@ export function DispatcherSection({ project, onChanged }: Props): React.ReactEle
                   <strong>{currentDispatcher.displayName}</strong>{' '}
                   <span className="text-xs text-muted-foreground">
                     ({currentDispatcher.activeTokenCount}{' '}
-                    {currentDispatcher.activeTokenCount === 1 ? 'токен' : 'токенов'})
+                    {plural(currentDispatcher.activeTokenCount, 'токен', 'токена', 'токенов')})
                   </span>
                 </p>
               ) : (
@@ -199,7 +200,7 @@ export function DispatcherSection({ project, onChanged }: Props): React.ReactEle
                           {!c.isMember ? ' [не member]' : ''}
                           {' · '}
                           {c.activeTokenCount}{' '}
-                          {c.activeTokenCount === 1 ? 'токен' : 'токенов'}
+                          {plural(c.activeTokenCount, 'токен', 'токена', 'токенов')}
                         </option>
                       ))}
                     </select>

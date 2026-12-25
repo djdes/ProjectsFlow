@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { pluralizeSteps, readAiAgentSteps } from './AiAgentStep';
+import { readAiAgentSteps } from './AiAgentStep';
 
 test('reads agent steps from message metadata', () => {
   const steps = readAiAgentSteps({
@@ -33,13 +33,4 @@ test('falls back to a Russian label when metadata carries none', () => {
   const steps = readAiAgentSteps({ steps: [{ kind: 'review' }] });
   assert.equal(steps[0]?.label, 'Требуется подтверждение');
   assert.equal(steps[0]?.id, 'step-1');
-});
-
-test('pluralizes the step counter in Russian', () => {
-  assert.equal(pluralizeSteps(1), 'шаг');
-  assert.equal(pluralizeSteps(2), 'шага');
-  assert.equal(pluralizeSteps(5), 'шагов');
-  assert.equal(pluralizeSteps(11), 'шагов');
-  assert.equal(pluralizeSteps(21), 'шаг');
-  assert.equal(pluralizeSteps(112), 'шагов');
 });

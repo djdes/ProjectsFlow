@@ -1,4 +1,5 @@
 import { AlertTriangle, Clock } from 'lucide-react';
+import { plural } from '@/lib/i18n/runtime';
 import { cn } from '@/lib/utils';
 import type { TaskStatus } from '@/domain/task/Task';
 
@@ -20,16 +21,6 @@ function todayIso(): string {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-// Русская плюрализация «день/дня/дней» по числу.
-function ruDays(n: number): string {
-  const a = Math.abs(n) % 100;
-  const b = a % 10;
-  if (a > 10 && a < 20) return 'дней';
-  if (b === 1) return 'день';
-  if (b >= 2 && b <= 4) return 'дня';
-  return 'дней';
-}
-
 // Срок компактно: сегодня / завтра / вчера / «N дней». БЕЗ «через/назад» — направление читается
 // цветом (красный = просрочено, оранжевый = сегодня, серый = впереди). Абсолютную дату не
 // показываем (полная дата — в title-тултипе).
@@ -43,7 +34,7 @@ function formatDeadline(deadline: string): string {
   if (diff === 0) return 'сегодня';
   if (diff === 1) return 'завтра';
   if (diff === -1) return 'вчера';
-  return `${Math.abs(diff)} ${ruDays(diff)}`;
+  return `${Math.abs(diff)} ${plural(Math.abs(diff), 'день', 'дня', 'дней')}`;
 }
 
 // Срок задачи (дизайн C4): часы + относительная дата, смысл — цветом текста без подложки.
