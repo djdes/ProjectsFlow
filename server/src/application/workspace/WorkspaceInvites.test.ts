@@ -19,6 +19,7 @@ import {
   NotWorkspaceLeadError,
   WorkspaceInviteMemberExistsError,
   WorkspaceInviteCooldownError,
+  WorkspaceInviteLimitError,
 } from '../../domain/workspace/errors.js';
 import type { WorkspaceKind } from '../../domain/workspace/Workspace.js';
 import { InviteEmailMismatchError } from '../../domain/invite/recipient.js';
@@ -519,4 +520,20 @@ test('accept: проверка до вступления может отказа
   });
   await assert.rejects(accept.execute('t'.repeat(64), 'u2'), WorkspaceInviteExpiredError);
   assert.equal(await workspaces.getMembership('w1', 'u2'), null);
+});
+
+test('invitation emails stop once the sender has used up the budget; link invites are not limited', async () => {
+  const { create } = makeFakes({
+    members: [{ workspaceId: 'w1', userId: 'u1', role: 'owner' }],
+    users: [{ id: 'u1', email: 'u1@x', displayName: 'Ярослав' }],
+  });
+  const limited = new CreateWorkspaceInvite({
+    ...(create as unknown as { deps: ConstructorParameters<typeof CreateWorkspaceInvite>[0] }).deps,
+    mayEmailInvite: () => false,
+  });
+  await assert.rejects(
+    limited.execute({ workspaceId: 'w1', actorUserId: 'u1', role: 'editor', email: 'x@example.test' }),
+    WorkspaceInviteLimitError,
+  );
+  await limited.execute({ workspaceId: 'w1', actorUserId: 'u1', role: 'editor', email: null });
 });

@@ -38,6 +38,7 @@ export class ApproveAgentDeviceCode {
     const { token, plaintext } = await this.deps.createAgentToken.execute({
       userId: input.userId,
       name: input.tokenName,
+      issuedVia: 'device',
     });
 
     this.deps.store.approve(input.userCode, {

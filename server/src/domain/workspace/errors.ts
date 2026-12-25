@@ -71,13 +71,6 @@ export class WorkspaceNameEmptyError extends Error {
   }
 }
 
-export class UserNotFoundByEmailError extends Error {
-  constructor(public readonly email: string) {
-    super(`No user with email ${email}`);
-    this.name = 'UserNotFoundByEmailError';
-  }
-}
-
 export class NotProjectOwnerError extends Error {
   constructor() {
     super('Only the project owner can move it');
@@ -94,6 +87,8 @@ export class WorkspaceInviteNotFoundError extends Error {
 
 export class WorkspaceInviteMemberExistsError extends Error {}
 export class WorkspaceInviteCooldownError extends Error {}
+// The sender has used up the invitation email budget.
+export class WorkspaceInviteLimitError extends Error {}
 
 export class WorkspaceInviteExpiredError extends Error {
   constructor() {

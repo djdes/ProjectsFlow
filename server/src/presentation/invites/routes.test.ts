@@ -237,3 +237,20 @@ test('POST /:token/accept — без сессии (req.user отсутствуе
     );
   }
 });
+
+test('POST /undefined/accept — вкладка без токена получает подсказку, приглашения не ищутся', async () => {
+  let calls = 0;
+  const accept = async (): Promise<never> => { calls++; throw new Error('must not be called'); };
+  await withServer(
+    { acceptWorkspace: { execute: accept }, acceptProject: { execute: accept } },
+    async (baseUrl) => {
+      const res = await fetch(`${baseUrl}/api/invites/undefined/accept`, { method: 'POST' });
+      assert.equal(res.status, 400);
+      assert.deepEqual(await res.json(), {
+        error: 'invite_link_required',
+        message: 'Обновите страницу и примите приглашение по ссылке из письма',
+      });
+    },
+  );
+  assert.equal(calls, 0);
+});

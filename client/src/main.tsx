@@ -22,6 +22,7 @@ import { trackInputModality } from '@/lib/inputModality';
 import { warmSheetViewport } from '@/components/ui/mobile-sheet';
 import { registerServiceWorker } from '@/lib/serviceWorker';
 import { OfflineBanner } from '@/presentation/components/pwa/OfflineBanner';
+import { HumanCheckDialog } from '@/presentation/components/security/HumanCheckDialog';
 
 // Маркер версии в консоль: `ProjectsFlow build <sha>` — быстрый способ проверить,
 // какую сборку реально выполняет вкладка (диагностика «у меня старое поведение»).
@@ -65,6 +66,7 @@ ReactDOM.createRoot(root).render(
                   <RouterProvider router={router} />
                 </ConfirmProvider>
                 <OfflineBanner />
+                <HumanCheckDialog />
                 <Toaster />
                 <BootReady />
               </TooltipProvider>

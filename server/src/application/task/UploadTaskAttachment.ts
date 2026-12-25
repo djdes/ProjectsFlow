@@ -1,4 +1,5 @@
 import type { ApprovalGuard } from './TaskApprovalService.js';
+import { storedMimeType } from '../../domain/files/userFileMime.js';
 import { TaskAttachmentTooLargeError, TaskNotFoundError } from '../../domain/task/errors.js';
 import type { TaskAttachment } from '../../domain/task/TaskAttachment.js';
 import type { ProjectMemberRepository } from '../project/ProjectMemberRepository.js';
@@ -66,14 +67,15 @@ export class UploadTaskAttachment {
       ? `comments/${input.commentId}/${id}.${ext}`
       : `tasks/${input.taskId}/${id}.${ext}`;
 
-    await this.deps.storage.put({ storageKey, data: input.data, mimeType: input.mimeType });
+    const mimeType = storedMimeType(input.mimeType);
+    await this.deps.storage.put({ storageKey, data: input.data, mimeType });
 
     const attachment = await this.deps.attachments.create({
       id,
       taskId: input.taskId,
       commentId: input.commentId ?? null,
       filename: input.filename.slice(0, 255),
-      mimeType: input.mimeType,
+      mimeType,
       sizeBytes: input.data.byteLength,
       storageKey,
     });

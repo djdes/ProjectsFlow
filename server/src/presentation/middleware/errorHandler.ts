@@ -138,6 +138,7 @@ import {
 } from '../../domain/finance/errors.js';
 import {
   LogPathNotAllowedError,
+  LocalServerAdminOnlyError,
   NotLocalServerError,
   ServerNameInvalidError,
   ServerNotFoundError,
@@ -160,11 +161,11 @@ import {
   CannotDeleteLastWorkspaceError,
   CannotDeleteDefaultWorkspaceError,
   WorkspaceNameEmptyError,
-  UserNotFoundByEmailError,
   NotProjectOwnerError,
   WorkspaceInviteNotFoundError,
   WorkspaceInviteMemberExistsError,
   WorkspaceInviteCooldownError,
+  WorkspaceInviteLimitError,
   WorkspaceInviteExpiredError,
   WorkspaceInviteAlreadyUsedError,
   CannotInviteToDefaultWorkspaceError,
@@ -427,7 +428,9 @@ export function errorHandler(
         ? 'Этот юзер не является участником проекта (диспетчером может быть только member или admin)'
         : err.reason === 'no_active_tokens'
           ? 'У этого юзера нет активных agent-токенов — он не сможет работать как Ralph-диспетчер'
-          : 'Юзер не найден';
+          : err.reason === 'admin_not_allowed'
+            ? 'Дежурного диспетчера платформы может назначить только администратор или участник его пространства'
+            : 'Юзер не найден';
     res.status(400).json({ error: `dispatcher_${err.reason}`, message });
     return;
   }
@@ -894,6 +897,10 @@ export function errorHandler(
     res.status(409).json({ error: 'not_local_server', message: err.message });
     return;
   }
+  if (err instanceof LocalServerAdminOnlyError) {
+    res.status(403).json({ error: 'local_server_admin_only', message: err.message });
+    return;
+  }
   if (err instanceof LogPathNotAllowedError) {
     res.status(403).json({ error: 'log_path_not_allowed' });
     return;
@@ -990,6 +997,11 @@ export function errorHandler(
     res.status(429).json({ error: 'invite_cooldown', message: 'Приглашение уже отправляется. Повторить можно через минуту.' });
     return;
   }
+  if (err instanceof WorkspaceInviteLimitError) {
+    res.setHeader('Retry-After', '3600');
+    res.status(429).json({ error: 'invite_limit', message: 'Отправлено слишком много приглашений по почте. Попробуйте позже.' });
+    return;
+  }
   if (err instanceof WorkspaceInviteExpiredError) {
     res.status(410).json({ error: 'invite_expired', message: 'Срок действия приглашения истёк' });
     return;
@@ -1069,10 +1081,6 @@ export function errorHandler(
   }
   if (err instanceof WorkspaceNameEmptyError) {
     res.status(400).json({ error: 'workspace_name_empty', message: 'Введите название пространства' });
-    return;
-  }
-  if (err instanceof UserNotFoundByEmailError) {
-    res.status(404).json({ error: 'user_not_found_by_email', message: 'Пользователь с таким email не найден' });
     return;
   }
 

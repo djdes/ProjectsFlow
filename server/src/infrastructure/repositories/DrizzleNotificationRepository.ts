@@ -14,6 +14,13 @@ import type {
   NotificationRepository,
 } from '../../application/notifications/NotificationRepository.js';
 
+// Invite links travel by email only; rows stored before that still carry the token.
+function withoutInviteToken(payload: NotificationPayload): NotificationPayload {
+  if (payload.type !== 'workspace_invite' && payload.type !== 'project_invite') return payload;
+  const { token: _token, ...rest } = payload as typeof payload & { readonly token?: string };
+  return rest;
+}
+
 function toNotification(row: NotificationRow): Notification {
   // MariaDB хранит JSON как LONGTEXT → mysql2 возвращает строку, а не объект.
   // drizzle-orm не парсит (нет mapFromDriverValue для json-колонки). Парсим вручную.
@@ -25,7 +32,7 @@ function toNotification(row: NotificationRow): Notification {
     id: row.id,
     workspaceId: row.workspaceId,
     userId: row.userId,
-    payload,
+    payload: withoutInviteToken(payload),
     readAt: row.readAt ?? null,
     createdAt: row.createdAt,
   };

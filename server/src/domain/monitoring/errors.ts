@@ -34,6 +34,14 @@ export class NotLocalServerError extends Error {
   }
 }
 
+// The local server is the host of ProjectsFlow itself: only platform admins may configure it.
+export class LocalServerAdminOnlyError extends Error {
+  constructor() {
+    super('Сервер «этот хост» настраивает только администратор платформы');
+    this.name = 'LocalServerAdminOnlyError';
+  }
+}
+
 export class LogPathNotAllowedError extends Error {
   constructor(public readonly path: string) {
     super(`log path not allowed: ${path}`);

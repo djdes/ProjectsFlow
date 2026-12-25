@@ -1,4 +1,4 @@
-import { Router, type CookieOptions, type Request, type Response, type NextFunction } from 'express';
+import { Router, type Request, type Response, type NextFunction } from 'express';
 import multer from 'multer';
 import type { Register } from '../../application/auth/Register.js';
 import type { Login } from '../../application/auth/Login.js';
@@ -10,11 +10,10 @@ import type { ResetPassword } from '../../application/auth/ResetPassword.js';
 import type { UpdateProfile } from '../../application/user/UpdateProfile.js';
 import type { UploadUserAvatar } from '../../application/user/UploadUserAvatar.js';
 import type { User } from '../../domain/user/User.js';
-import type { Session } from '../../domain/session/Session.js';
 import type { InMemoryRateLimiter } from '../../infrastructure/ratelimit/InMemoryRateLimiter.js';
 import { z } from 'zod';
 import { requireAuth } from '../middleware/requireAuth.js';
-import { config, isProd, sessionTtlMs } from '../config.js';
+import { clearSessionCookie, setSessionCookie } from '../sessionCookie.js';
 import {
   loginSchema,
   registerSchema,
@@ -50,32 +49,9 @@ type Deps = {
   readonly rateLimiter?: InMemoryRateLimiter;
 };
 
-// IP клиента из X-Forwarded-For (nginx-proxy перед нами) или прямого соединения.
+// The client address as reported by the local proxy (see trustLocalProxy).
 function clientIp(req: Request): string {
-  const xff = req.headers['x-forwarded-for'];
-  if (typeof xff === 'string' && xff.length > 0) {
-    const first = xff.split(',')[0]?.trim();
-    if (first) return first;
-  }
-  return req.socket.remoteAddress ?? 'unknown';
-}
-
-function sessionCookieOptions(): CookieOptions {
-  return {
-    httpOnly: true,
-    sameSite: 'lax',
-    secure: isProd(),
-    maxAge: sessionTtlMs(),
-    path: '/',
-  };
-}
-
-function setSessionCookie(res: Response, session: Session): void {
-  res.cookie(config.session.cookieName, session.id, sessionCookieOptions());
-}
-
-function clearSessionCookie(res: Response): void {
-  res.clearCookie(config.session.cookieName, { path: '/' });
+  return req.ip ?? 'unknown';
 }
 
 function publicUser(user: User): Omit<User, 'createdAt'> & { createdAt: string } {
@@ -135,7 +111,7 @@ export function authRouter(deps: Deps): Router {
       }
       const body = registerSchema.parse(req.body);
       const { user, session } = await deps.register.execute(body);
-      setSessionCookie(res, session);
+      setSessionCookie(res, session.id);
       res.status(201).json({ user: publicUser(user) });
     } catch (e) {
       next(e);
@@ -156,7 +132,7 @@ export function authRouter(deps: Deps): Router {
         }
       }
       const { user, session } = await deps.login.execute(body);
-      setSessionCookie(res, session);
+      setSessionCookie(res, session.id);
       res.json({ user: publicUser(user) });
     } catch (e) {
       next(e);
@@ -245,7 +221,7 @@ export function authRouter(deps: Deps): Router {
     try {
       const session = await deps.impersonation.start(req.user!, req.sessionId!, String(req.params['userId']));
       console.log(`[impersonation] admin ${req.user!.id} → user ${session.userId}`);
-      setSessionCookie(res, session);
+      setSessionCookie(res, session.id);
       res.status(204).end();
     } catch (e) {
       if (e instanceof ImpersonationError) sendImpersonationError(res, e);
@@ -261,7 +237,7 @@ export function authRouter(deps: Deps): Router {
     }
     try {
       const adminSession = await deps.impersonation.stop(req.sessionId!);
-      setSessionCookie(res, adminSession);
+      setSessionCookie(res, adminSession.id);
       res.status(204).end();
     } catch (e) {
       if (e instanceof ImpersonationError) {

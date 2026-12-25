@@ -14,6 +14,7 @@ type Deps = {
 export type CreateAgentTokenCommand = {
   readonly userId: string;
   readonly name: string;
+  readonly issuedVia?: 'device';
   readonly scope?: {
     readonly kind: 'project';
     readonly projectId: string;
@@ -57,6 +58,7 @@ export class CreateAgentToken {
       taskId: input.scope?.taskId ?? null,
       parentTokenId: input.scope?.parentTokenId ?? null,
       expiresAt: input.scope?.expiresAt ?? null,
+      issuedVia: input.issuedVia ?? null,
     });
     return { token, plaintext };
   }

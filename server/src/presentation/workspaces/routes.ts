@@ -507,12 +507,26 @@ export function workspacesRouter(deps: Deps): Router {
     },
   );
 
-  // POST /api/workspaces/:id/members — добавить участника по email.
+  // POST /api/workspaces/:id/members — «добавить по email». Account emails are not verified, so
+  // nobody is added directly: an invite goes to the mailbox and access appears once it is accepted.
   router.post('/:id/members', async (req: Request, res: Response, next: NextFunction) => {
     try {
       const body = addMemberSchema.parse(req.body);
-      const m = await deps.service.addMember(req.params.id as string, req.user!.id, body.email, body.role ?? 'editor');
-      res.status(201).json({ member: memberToDto(m) });
+      const role = body.role ?? 'editor';
+      if (role !== 'editor' && role !== 'viewer') {
+        res.status(400).json({
+          error: 'invite_role_unsupported',
+          message: 'Сначала пригласите участника, а роль руководителя или владельца назначьте после принятия',
+        });
+        return;
+      }
+      const { invite } = await deps.invites.create.execute({
+        workspaceId: req.params.id as string,
+        actorUserId: req.user!.id,
+        role,
+        email: body.email,
+      });
+      res.status(202).json({ invite: inviteToDto(invite, {}) });
     } catch (e) {
       next(e);
     }

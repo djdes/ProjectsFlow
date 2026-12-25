@@ -5,6 +5,7 @@
 import { HttpError, type HttpErrorBody } from '@/lib/HttpError';
 import { announceReadRefreshed, type ReadRefreshTopic } from '@/lib/readRefreshed';
 import { TAB_ID } from '@/lib/tabId';
+import { takeUiSignals } from '@/lib/uiSignals';
 import { InFlightReads } from './InFlightReads';
 import { ReadCache, readCachePolicy, type ReadPolicy } from './ReadCache';
 import { fetchWithDeadline } from './fetchWithDeadline';
@@ -126,6 +127,7 @@ async function requestRaw(path: string, opts: Options = {}): Promise<Raw> {
     // Never let the browser HTTP cache serve stale mutable API JSON (ReadCache handles memory/SWR).
     cache: 'no-store',
     headers: { Accept: 'application/json',
+      'X-UI-Signals': takeUiSignals(),
       ...(workspace && !/^\/(auth|workspaces)(\/|$)/.test(path) ? { 'X-Workspace-Id': workspace } : {}),
       // Tag own-tab mutations so our own SSE echo does not stale the fresh post-write read;
       // exclude workspace chat endpoints whose AI assistant may create/modify tasks asynchronously
@@ -196,6 +198,14 @@ async function requestRaw(path: string, opts: Options = {}): Promise<Raw> {
       }
     }
     const body = (data as HttpErrorBody | null) ?? { error: 'unknown_error' };
+    // The server asks to confirm the account (HumanCheckDialog listens).
+    if (res.status === 403 && body.error === 'human_check_required') {
+      try {
+        window.dispatchEvent(new CustomEvent('pf:human-check', { detail: body }));
+      } catch {
+        // No window: nobody to ask.
+      }
+    }
     throw new HttpError(res.status, body);
   }
 
@@ -286,8 +296,10 @@ async function loadAndStore(
     return { raw, stored };
   } catch (error) {
     // Gone or no longer allowed: what is kept must not be shown any more. Screens showing it
-    // re-read and get the error themselves. A server failure or a lost network keeps it.
-    if (error instanceof HttpError && (error.status === 403 || error.status === 404)) {
+    // re-read and get the error themselves. A server failure or a lost network keeps it, and so
+    // does a pending account check: re-reading would only be refused again until it passes.
+    if (error instanceof HttpError && (error.status === 403 || error.status === 404)
+      && error.body.error !== 'human_check_required') {
       cache.drop((entryPath) => entryPath === path || parts.some((part) => part.path === entryPath));
       announceReadRefreshed(refreshTopicOf(path));
     }

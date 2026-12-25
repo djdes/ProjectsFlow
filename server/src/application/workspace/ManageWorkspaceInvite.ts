@@ -1,5 +1,5 @@
 import type { WorkspaceMember } from '../../domain/workspace/WorkspaceMember.js';
-import { NotWorkspaceLeadError, WorkspaceInviteNotFoundError, WorkspaceInviteAlreadyUsedError, WorkspaceInviteExpiredError, WorkspaceInviteCooldownError } from '../../domain/workspace/errors.js';
+import { NotWorkspaceLeadError, WorkspaceInviteNotFoundError, WorkspaceInviteAlreadyUsedError, WorkspaceInviteExpiredError, WorkspaceInviteCooldownError, WorkspaceInviteLimitError } from '../../domain/workspace/errors.js';
 import type { WorkspaceInviteRepository } from './WorkspaceInviteRepository.js';
 import { requireWorkspaceEditor } from './workspaceAccess.js';
 
@@ -7,6 +7,7 @@ export class ManageWorkspaceInvite {
   constructor(private readonly deps: {
     workspaces: { getMembership(workspaceId: string, userId: string): Promise<WorkspaceMember | null> };
     invites: WorkspaceInviteRepository; now: () => Date; ttlMs: number; appUrl: string; onQueued?: () => void;
+    mayEmailInvite?: (actorUserId: string) => boolean;
   }) {}
 
   private async get(workspaceId: string, actorUserId: string, inviteId: string) {
@@ -26,6 +27,7 @@ export class ManageWorkspaceInvite {
 
   async resend(workspaceId: string, actorUserId: string, inviteId: string) {
     await this.get(workspaceId, actorUserId, inviteId);
+    if (this.deps.mayEmailInvite && !this.deps.mayEmailInvite(actorUserId)) throw new WorkspaceInviteLimitError();
     const now = this.deps.now();
     const updated = await this.deps.invites.rescheduleDelivery(inviteId, now, new Date(now.getTime() + this.deps.ttlMs));
     if (!updated) throw new WorkspaceInviteCooldownError();

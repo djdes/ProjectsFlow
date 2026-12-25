@@ -43,7 +43,7 @@ async function withApi(run: (url: string) => Promise<void>) {
   app.use(express.json());
   // This represents an already authenticated cookie session, only inside the test app.
   app.use((req, _res, next) => { if (req.headers['x-test-user']) req.user = { id: req.headers['x-test-user'] } as never; next(); });
-  app.use('/api/ai/image-jobs', imageGenerationRouter(service));
+  app.use('/api/ai/image-jobs', imageGenerationRouter(service, { access: async () => true, rateLimiter: { hit: () => true } }));
   const authenticate = {
     async execute(token: string) {
       return { user: { id: token === 'other' ? 'other' : 'dispatcher', isAdmin: token === 'admin' }, token: { id: 'token', scopeKind: token === 'project' ? 'project' : 'account' } };

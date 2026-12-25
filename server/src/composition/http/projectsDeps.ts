@@ -42,7 +42,7 @@ import { db } from '../../infrastructure/db/index.js';
 import { idGenerator } from '../../infrastructure/id/idGenerator.js';
 import { now, projectMemberRepo, projectRepo, resolveActiveWorkspace, resolveWorkspaceId, setActiveWorkspaceForProject, userRepo, workerPolicy, workspaceRepo } from '../core.js';
 import { activityRecorder, notificationRepo, notifyProjectChanged, notifyTaskChanged, projectJoinRequestRepo } from '../notifications.js';
-import { MAX_COVER_BYTES, agentTokenRepo, appBaseUrl, attachmentStorage, automationRepo, emailSender, gitTokenDelegationRepo, githubApi, githubTokenRepo, hiddenTaskIds, projectPackageJsonReader, resolveDefaultDispatcher, resolveTaskOrigin, taskApprovalService, taskAttachmentRepo, taskRepo, taskVersionRecorder } from '../taskServices.js';
+import { MAX_COVER_BYTES, agentTokenRepo, appBaseUrl, attachmentStorage, automationRepo, emailSender, gitTokenDelegationRepo, githubApi, githubTokenRepo, hiddenTaskIds, mayUsePlatformDispatcher, projectPackageJsonReader, resolveDefaultDispatcher, resolveTaskOrigin, taskApprovalService, taskAttachmentRepo, taskRepo, taskVersionRecorder } from '../taskServices.js';
 import { SITE_BASE_DOMAIN, siteArtifactRepo, siteArtifactStorage } from '../sitesAndApps.js';
 import { liveRepo } from '../liveAndChat.js';
 import { projectImportAnalyzer } from '../digests.js';
@@ -148,6 +148,7 @@ export const projectsHttpDeps: AppDeps['projects'] = {
     members: projectMemberRepo,
     agentTokens: agentTokenRepo,
     users: userRepo,
+    mayUsePlatformDispatcher,
   }),
   setMultiTaskWorker: new SetProjectMultiTaskWorker({
     projects: projectRepo,
@@ -159,6 +160,7 @@ export const projectsHttpDeps: AppDeps['projects'] = {
     members: projectMemberRepo,
     agentTokens: agentTokenRepo,
     users: userRepo,
+    mayUsePlatformDispatcher,
   }),
   getWorkerOverview: new GetProjectWorkerOverview({
     projects: projectRepo,

@@ -24,7 +24,8 @@ async function fixture() {
   }} as unknown as AuthenticateAgentToken;
   const app=express();app.use(express.json());
   app.use((req,_res,next)=>{if(req.get('X-Test-Session'))req.user={id:req.get('X-Test-Session')!} as express.Request['user'];next();});
-  app.use('/api/ai/image-jobs',imageGenerationRouter(service,authenticate));
+  const openSpend={access:async()=>true,rateLimiter:{hit:()=>true}};
+  app.use('/api/ai/image-jobs',imageGenerationRouter(service,openSpend,authenticate));
   app.use('/api/agent/image-jobs',imageGenerationAgentRouter(service,authenticate));
   const server=createServer(app);await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));
   const address=server.address();if(!address||typeof address==='string')throw Error('No address');

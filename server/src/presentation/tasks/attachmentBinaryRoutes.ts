@@ -1,7 +1,9 @@
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import type { GetTaskAttachment } from '../../application/task/GetTaskAttachment.js';
 import { verifyAttachmentToken } from '../../application/attachments/signedAttachmentUrl.js';
+import { inlineImageType } from '../../domain/files/userFileMime.js';
 import { contentDisposition } from '../contentDisposition.js';
+import { applyUserFileHeaders } from '../userFileHeaders.js';
 import { requireAuth } from '../middleware/requireAuth.js';
 
 type Deps = {
@@ -63,7 +65,8 @@ function parseSingleByteRange(value: string, size: number): ByteRange | null {
 // Эффективный image-MIME для inline-отдачи: по mimeType, иначе по расширению имени.
 // null → не картинка (отдаём как download).
 function inlineImageMime(mimeType: string, filename: string): string | null {
-  if (mimeType.startsWith('image/') && mimeType !== 'image/svg+xml') return mimeType;
+  const declared = inlineImageType(mimeType);
+  if (declared) return declared;
   const ext = filename.split('.').pop()?.toLowerCase() ?? '';
   return IMAGE_MIME_BY_EXT[ext] ?? null;
 }
@@ -107,7 +110,7 @@ export function attachmentBinaryRouter(deps: Deps): Router {
       const videoMime = inlineVideoMime(attachment.mimeType, attachment.filename);
       const inlineMime = imageMime ?? videoMime;
       const isInlineMedia = inlineMime !== null;
-      res.setHeader('X-Content-Type-Options', 'nosniff');
+      applyUserFileHeaders(res);
       res.setHeader('Content-Type', inlineMime ?? 'application/octet-stream');
       res.setHeader(
         'Content-Disposition',

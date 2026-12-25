@@ -48,7 +48,8 @@ export function csrfOriginGuard(sessionCookieName: string) {
       next();
       return;
     }
-    const hasSessionCookie = Boolean(req.cookies?.[sessionCookieName]);
+    // Both names: see sessionCookie.ts.
+    const hasSessionCookie = Boolean(req.cookies?.[sessionCookieName] || req.cookies?.[`__Host-${sessionCookieName}`]);
     if (!hasSessionCookie) {
       // Bearer / opaque-token / аноним — не cookie-CSRF-поверхность.
       next();

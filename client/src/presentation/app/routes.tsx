@@ -78,6 +78,8 @@ const PublicTaskGatePage = page(
   'PublicTaskGatePage',
 );
 const DuplicatePage = page(() => import('@/presentation/pages/DuplicatePage'), 'DuplicatePage');
+const TermsPage = page(() => import('@/presentation/pages/legal/TermsPage'), 'TermsPage');
+const PrivacyPage = page(() => import('@/presentation/pages/legal/PrivacyPage'), 'PrivacyPage');
 
 // Доска переехала с /projects/:id/tasks на /projects/:id. Старые ссылки
 // (например, из уведомлений) редиректим на новый «дом» проекта.
@@ -108,6 +110,8 @@ export const router = createBrowserRouter(
     : [
   { path: '/login', element: el(<LoginPage />) },
   { path: '/register', element: el(<RegisterPage />) },
+  { path: '/terms', element: el(<TermsPage />) },
+  { path: '/privacy', element: el(<PrivacyPage />) },
   // Сброс пароля (U2): запрос ссылки и установка нового пароля по токену. Anon-доступ.
   { path: '/forgot-password', element: el(<ForgotPasswordPage />) },
   { path: '/reset-password', element: el(<ResetPasswordPage />) },

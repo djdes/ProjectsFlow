@@ -7,7 +7,6 @@ export function useWorkspaceMembers(workspaceId: string): {
   loading: boolean;
   error: Error | null;
   reload: () => void;
-  add: (email: string, role: WorkspaceRole) => Promise<WorkspaceMember>;
   changeRole: (userId: string, role: WorkspaceRole) => Promise<void>;
   remove: (userId: string) => Promise<void>;
 } {
@@ -35,11 +34,6 @@ export function useWorkspaceMembers(workspaceId: string): {
     reload();
   }, [reload]);
 
-  const add = async (email: string, role: WorkspaceRole): Promise<WorkspaceMember> => {
-    const m = await workspaceRepository.addMember(workspaceId, email, role);
-    reload();
-    return m;
-  };
   const changeRole = async (userId: string, role: WorkspaceRole): Promise<void> => {
     await workspaceRepository.changeMemberRole(workspaceId, userId, role);
     reload();
@@ -49,5 +43,5 @@ export function useWorkspaceMembers(workspaceId: string): {
     reload();
   };
 
-  return { members, loading: members === null && error === null, error, reload, add, changeRole, remove };
+  return { members, loading: members === null && error === null, error, reload, changeRole, remove };
 }

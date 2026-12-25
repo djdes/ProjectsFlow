@@ -6,6 +6,9 @@ import express from 'express';
 import type { HandleTelegramWebhook } from '../../application/telegram/HandleTelegramWebhook.js';
 import { telegramWebhookRouter } from './webhookRoutes.js';
 
+const SECRET = 'expected-secret';
+const SIGNED = { 'Content-Type': 'application/json', 'X-Telegram-Bot-Api-Secret-Token': SECRET };
+
 type Deferred<T> = {
   readonly promise: Promise<T>;
   readonly resolve: (value: T) => void;
@@ -21,7 +24,7 @@ function deferred<T>(): Deferred<T> {
 
 async function listen(
   handler: Pick<HandleTelegramWebhook, 'execute'>,
-  secretToken: string | null = null,
+  secretToken: string | null = SECRET,
 ): Promise<{ server: Server; url: string }> {
   const app = express();
   app.use(express.json());
@@ -58,7 +61,7 @@ test('webhook sends its 200 acknowledgement only after handler completion', asyn
     let responseSettled = false;
     const responsePromise = fetch(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: SIGNED,
       body: JSON.stringify({ update_id: 77 }),
     }).then((response) => {
       responseSettled = true;
@@ -93,7 +96,7 @@ test('webhook returns 503 on handler failure so Telegram retries an unpersisted 
   try {
     const response = await fetch(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: SIGNED,
       body: JSON.stringify({ update_id: 78 }),
     });
     assert.equal(response.status, 503);
@@ -111,7 +114,7 @@ test('webhook rejects a wrong secret with 200 without invoking the handler', asy
       calls += 1;
     },
   } as unknown as HandleTelegramWebhook;
-  const { server, url } = await listen(handler, 'expected-secret');
+  const { server, url } = await listen(handler);
 
   try {
     const response = await fetch(url, {
@@ -128,4 +131,23 @@ test('webhook rejects a wrong secret with 200 without invoking the handler', asy
   } finally {
     await close(server);
   }
+});
+
+test('webhook ignores every update while no secret is configured', async () => {
+  let calls = 0;
+  const handler = {
+    async execute() {
+      calls += 1;
+    },
+  } as unknown as HandleTelegramWebhook;
+  for (const secret of [null, '']) {
+    const { server, url } = await listen(handler, secret);
+    try {
+      const response = await fetch(url, { method: 'POST', headers: SIGNED, body: JSON.stringify({ update_id: 80 }) });
+      assert.deepEqual(await response.json(), { ok: false });
+    } finally {
+      await close(server);
+    }
+  }
+  assert.equal(calls, 0);
 });

@@ -8,6 +8,8 @@ import { AgentTokenInvalidError } from '../../domain/agent/errors.js';
 import { voiceTranscriptionRouter } from './routes.js';
 import { errorHandler } from '../middleware/errorHandler.js';
 
+const openSpend = { access: async () => true, rateLimiter: { hit: () => true } };
+
 async function fixture(enabled = true) {
   const calls: VoiceTranscriptionInput[] = [];
   const transcriber: VoiceTranscriber = {
@@ -35,8 +37,8 @@ async function fixture(enabled = true) {
     }
     next();
   });
-  app.use('/api/ai/stt', voiceTranscriptionRouter(transcriber, authenticate));
-  app.use('/api/ai/transcribe', voiceTranscriptionRouter(transcriber, authenticate));
+  app.use('/api/ai/stt', voiceTranscriptionRouter(transcriber, openSpend, authenticate));
+  app.use('/api/ai/transcribe', voiceTranscriptionRouter(transcriber, openSpend, authenticate));
   app.use(errorHandler);
 
   const server = createServer(app);
