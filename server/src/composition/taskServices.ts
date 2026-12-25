@@ -321,8 +321,7 @@ export const mayUsePlatformDispatcher = platformDispatcherTrust({
   trustEveryone: process.env['AUTO_DISPATCH_ALL_PROJECTS'] === '1',
 });
 
-// Shared AI spend (LLM gateway, text and image jobs, speech to text): admins, accounts listed in
-// LLM_GATEWAY_USER_IDS and trusted dispatchers of their own projects.
+// Shared AI spend (LLM gateway, text and image jobs, speech to text): see aiGatewayAccess.
 export const aiSpend = {
   access: aiGatewayAccess({
     users: userRepo,

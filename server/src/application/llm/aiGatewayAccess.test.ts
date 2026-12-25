@@ -5,14 +5,25 @@ import { test } from 'node:test';
 import express from 'express';
 import { InMemoryRateLimiter } from '../../infrastructure/ratelimit/InMemoryRateLimiter.js';
 import { requireAiGateway } from '../../presentation/middleware/requireAiGateway.js';
-import { aiGatewayAccess } from './aiGatewayAccess.js';
+import { aiGatewayAccess, OPEN_TO_ACCOUNTS_BEFORE } from './aiGatewayAccess.js';
 
 const dispatchers: Record<string, string> = { team: 'teammate', solo: 'stranger' };
+
+const CUTOFF = OPEN_TO_ACCOUNTS_BEFORE.getTime();
+// Every account not listed here signed up after the limit came in.
+const createdAt: Record<string, Date> = {
+  veteran: new Date('2025-03-01T00:00:00Z'),
+  lastBefore: new Date(CUTOFF - 1),
+  firstAfter: new Date(CUTOFF),
+};
 
 const access = aiGatewayAccess({
   users: {
     async getById(id: string) {
-      return { id, isAdmin: id === 'admin' };
+      // A deleted account reads as missing.
+      return id === 'deleted'
+        ? null
+        : { id, isAdmin: id === 'admin', createdAt: createdAt[id] ?? new Date('2027-01-10T00:00:00Z') };
     },
   },
   projects: {
@@ -32,6 +43,17 @@ test('the shared subscription is open to admins, listed accounts and trusted dis
   assert.equal(await access('teammate', 'solo'), false, 'not the dispatcher');
   assert.equal(await access('stranger', 'solo'), false, 'own project, not a teammate');
   assert.equal(await access('stranger'), false);
+});
+
+test('accounts that existed at release keep access; later sign-ups are refused', async () => {
+  assert.equal(OPEN_TO_ACCOUNTS_BEFORE.toISOString(), '2026-12-28T00:00:00.000Z');
+  assert.equal(await access('veteran'), true);
+  assert.equal(await access('veteran', 'solo'), true, 'as before: no dispatcher role needed');
+  assert.equal(await access('lastBefore'), true);
+  assert.equal(await access('firstAfter'), false);
+  assert.equal(await access('newcomer'), false);
+  assert.equal(await access('newcomer', 'team'), false);
+  assert.equal(await access('deleted'), false);
 });
 
 test('the guard refuses outsiders and limits requests per account', async () => {
@@ -58,6 +80,10 @@ test('the guard refuses outsiders and limits requests per account', async () => 
     assert.equal(limited.status, 429);
     assert.equal(limited.headers.get('retry-after'), '60');
     assert.equal((await call('service')).status, 200);
+    // Accounts that keep access are still rate limited.
+    assert.equal((await call('veteran')).status, 200);
+    assert.equal((await call('veteran')).status, 200);
+    assert.equal((await call('veteran')).status, 429);
   } finally {
     server.closeAllConnections();
     await new Promise<void>((resolve) => server.close(() => resolve()));

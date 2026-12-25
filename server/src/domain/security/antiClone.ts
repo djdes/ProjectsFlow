@@ -38,7 +38,12 @@ export const CHALLENGE_SCORE = 70;
 // reaches CHALLENGE_SCORE: a person looking through the whole product is not challenged.
 export const BREADTH_HIGH = 14;
 export const BREADTH_MID = 10;
+// Areas opened without real input before it counts as `no_human`.
 export const BURST_AREAS = 8;
+// Areas opened within a minute before it counts as `burst`.
+export const BURST_BREADTH_AREAS = 10;
+// Missing signals count only after a broad sweep: a tab opened before the signals existed does
+// not send them either.
 export const NO_CLIENT_REQUESTS = 60;
 
 const AUTOMATION_UA =
@@ -62,8 +67,10 @@ export function scoreSignals(
   if (!opts.cleared) {
     if (s.areas >= BREADTH_HIGH) found.push(['breadth_high', 45]);
     else if (s.areas >= BREADTH_MID) found.push(['breadth_mid', 25]);
-    if (s.burstAreas >= BURST_AREAS) found.push(['burst', 30]);
-    if (!s.clientSeen && s.requests >= NO_CLIENT_REQUESTS) found.push(['no_client_signals', 30]);
+    if (s.burstAreas >= BURST_BREADTH_AREAS) found.push(['burst', 30]);
+    if (!s.clientSeen && s.areas >= BREADTH_HIGH && s.requests >= NO_CLIENT_REQUESTS) {
+      found.push(['no_client_signals', 30]);
+    }
   }
   return {
     score: found.reduce((sum, [, points]) => sum + points, 0),

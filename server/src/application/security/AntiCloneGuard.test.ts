@@ -160,3 +160,47 @@ test('code limits: one a minute, five an hour, five attempts, ten minutes', () =
   time.advance(11 * 60 * 1000);
   assert.equal(guard.verifyCode('u1', late.code), 'expired');
 });
+
+// `areas` sections one after another, `secondsPerArea` apart, `requests` calls in each.
+// humanEvents null: the web app's signal header is absent. Returns whether the code was asked.
+function sweep(opts: {
+  areas: number;
+  secondsPerArea: number;
+  humanEvents: number | null;
+  requests?: number;
+  webdriver?: boolean;
+}): boolean {
+  const time = clock();
+  const guard = new AntiCloneGuard(time.now);
+  let challenged = false;
+  for (let area = 0; area < opts.areas; area += 1) {
+    for (let call = 0; call < (opts.requests ?? 5); call += 1) {
+      const decision = guard.observe({
+        userId: 'u1', area: `area-${area}`, userAgent: BROWSER,
+        client: opts.humanEvents === null ? null : { webdriver: opts.webdriver ?? false, humanEvents: call === 0 ? opts.humanEvents : 0 },
+      });
+      challenged ||= decision.kind === 'challenge';
+    }
+    time.advance(opts.secondsPerArea * 1000);
+  }
+  return challenged;
+}
+
+test('a tab without the signal header is challenged only after a broad sweep', () => {
+  // More than half of the product in seconds, many calls: an open tab of the previous release.
+  assert.equal(sweep({ areas: 13, secondsPerArea: 1, humanEvents: null, requests: 10 }), false);
+  // Almost the whole product, slowly or quickly: a program.
+  assert.equal(sweep({ areas: 14, secondsPerArea: 30, humanEvents: null, requests: 5 }), true);
+  assert.equal(sweep({ areas: 14, secondsPerArea: 1, humanEvents: null, requests: 1 }), true);
+});
+
+test('quick exploring with mouse and keyboard needs ten sections in a minute to count', () => {
+  // Fourteen sections, never more than nine within a minute.
+  assert.equal(sweep({ areas: 14, secondsPerArea: 7, humanEvents: 40 }), false);
+  assert.equal(sweep({ areas: 14, secondsPerArea: 5, humanEvents: 40 }), true);
+});
+
+test('automation flags and input-free racing are still caught', () => {
+  assert.equal(sweep({ areas: 1, secondsPerArea: 1, humanEvents: 40, webdriver: true }), true);
+  assert.equal(sweep({ areas: 10, secondsPerArea: 3, humanEvents: 0 }), true);
+});

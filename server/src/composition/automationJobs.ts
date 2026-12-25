@@ -18,18 +18,18 @@ import { ListProjectCommits } from '../application/github/ListProjectCommits.js'
 import { ManageAppBackendData } from '../application/app-backend/ManageAppBackendData.js';
 import { ManageAppDashboardSettings } from '../application/app-backend/AppDashboardSettings.js';
 import { MonitoringKbSnapshotWriter } from '../application/monitoring/MonitoringKbSnapshotWriter.js';
+import { localCollectGate } from '../application/monitoring/localCollectGate.js';
 import { PrepareCommitReviewResult } from '../application/commit-sync/PrepareCommitReviewResult.js';
 import { RequestPasswordReset } from '../application/auth/RequestPasswordReset.js';
 import { RunCommitSyncJobWithLlm } from '../application/commit-sync/RunCommitSyncJobWithLlm.js';
 import { SendWorkspaceCommitReview } from '../application/commit-sync/SendWorkspaceCommitReview.js';
 import { WriteKbDocument } from '../application/kb/WriteKbDocument.js';
-import { isSystemAdmin } from '../application/project/projectAccess.js';
 import { commitSyncServerQueue } from '../application/commit-sync/commitSyncServerQueue.js';
 import { db } from '../infrastructure/db/index.js';
 import { idGenerator } from '../infrastructure/id/idGenerator.js';
 import { sessionTtlMs } from '../presentation/config.js';
 import { createDefaultWorkspace, now, passwordHasher, passwordResetTokenRepo, projectMemberRepo, projectRepo, sessionRepo, userRepo, workspaceRepo } from './core.js';
-import { appBaseUrl, automationRepo, checkBudget, emailSender, gitTokenDelegationRepo, githubApi, githubTokenRepo, kbStore, llmQueueAdapters, llmServerPolicy, llmTextGenerator, recordUsage, taskApprovalService, taskCommitRepo, taskRepo, taskVersionRecorder, telegramClient, telegramMessageTaskRepo, userActivityRepo, workspaceAssigneeDigestRepo } from './taskServices.js';
+import { appBaseUrl, automationRepo, checkBudget, emailSender, gitTokenDelegationRepo, githubApi, githubTokenRepo, kbStore, llmQueueAdapters, llmServerPolicy, llmTextGenerator, mayUsePlatformDispatcher, recordUsage, taskApprovalService, taskCommitRepo, taskRepo, taskVersionRecorder, telegramClient, telegramMessageTaskRepo, userActivityRepo, workspaceAssigneeDigestRepo } from './taskServices.js';
 import { createCloseProposals } from './telegramComposer.js';
 import { appAdminAuditRepo, appBackendRepo, appDashboardSettingsRepo, appDatabaseStore } from './sitesAndApps.js';
 import { collectLocalSnapshot, evaluateAlerts, monitoringAlertRepo, serverRepo, snapshotRepo } from './monitoring.js';
@@ -185,6 +185,7 @@ export const monitoringLocalCollectEnabled =
 if (monitoringLocalCollectEnabled) {
   // Тик каждые 30с; конкретный сервер собираем не чаще его collect_interval_seconds.
   const localCollectLast = new Map<string, number>();
+  const mayCollect = localCollectGate({ projects: projectRepo, mayUsePlatformDispatcher });
   setInterval(() => {
     void (async () => {
       const servers = await serverRepo.listEnabledByKind('local');
@@ -195,9 +196,7 @@ if (monitoringLocalCollectEnabled) {
         if (nowMs - last < intervalMs) continue;
         localCollectLast.set(s.id, nowMs);
         try {
-          // The local server is this host: only collect it for projects of platform admins.
-          const project = await projectRepo.getById(s.projectId);
-          if (!project || !(await isSystemAdmin(project.ownerId))) continue;
+          if (!(await mayCollect(s))) continue;
           await collectLocalSnapshot.collect(s, { force: true });
         } catch (e) {
           console.warn('[monitoring] local collect failed for', s.id, e);

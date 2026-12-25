@@ -296,8 +296,10 @@ async function loadAndStore(
     return { raw, stored };
   } catch (error) {
     // Gone or no longer allowed: what is kept must not be shown any more. Screens showing it
-    // re-read and get the error themselves. A server failure or a lost network keeps it.
-    if (error instanceof HttpError && (error.status === 403 || error.status === 404)) {
+    // re-read and get the error themselves. A server failure or a lost network keeps it, and so
+    // does a pending account check: re-reading would only be refused again until it passes.
+    if (error instanceof HttpError && (error.status === 403 || error.status === 404)
+      && error.body.error !== 'human_check_required') {
       cache.drop((entryPath) => entryPath === path || parts.some((part) => part.path === entryPath));
       announceReadRefreshed(refreshTopicOf(path));
     }
