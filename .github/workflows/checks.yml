@@ -25,6 +25,9 @@ jobs:
         run: npm run typecheck
       - name: Lint
         run: npm run lint
+      # Словари интерфейса (client/i18n): значения {0}, формы чисел, служебные метки.
+      - name: Translations
+        run: npm run i18n -w @projectsflow/client -- check
 
   client-tests:
     name: Client tests

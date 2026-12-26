@@ -1,3 +1,6 @@
+/** `name` of the error below: its text depends on the interface language. */
+export const DEADLINE_ERROR = 'DeadlineError';
+
 /** Includes response-body consumption: fetch alone settles as soon as headers arrive. */
 export async function fetchWithDeadline(
   url: string,
@@ -12,7 +15,9 @@ export async function fetchWithDeadline(
     return { response, text };
   } catch (error) {
     if (controller.signal.aborted) {
-      throw new Error('Сервер не ответил вовремя. Проверьте соединение и повторите попытку.', { cause: error });
+      const late = new Error('Сервер не ответил вовремя. Проверьте соединение и повторите попытку.', { cause: error });
+      late.name = DEADLINE_ERROR;
+      throw late;
     }
     throw error;
   } finally {

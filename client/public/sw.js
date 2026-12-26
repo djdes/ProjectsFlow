@@ -57,11 +57,14 @@ self.addEventListener('activate', (event) => {
 async function precache() {
   const assets = await caches.open(ASSET_CACHE);
   const wanted = new Set(ASSETS);
+  // Interface languages used on this device: their catalogs are not in ASSETS (one file each).
+  const languages = new Set();
   for (const name of await caches.keys()) {
     if (!name.startsWith(`${CACHE_PREFIX}assets-`) || name === ASSET_CACHE) continue;
     const previous = await caches.open(name);
     for (const request of await previous.keys()) {
       const path = new URL(request.url).pathname;
+      if (path.startsWith('/assets/i18n-')) languages.add(path.split('-')[1]);
       if (!wanted.has(path) || (await assets.match(path))) continue;
       const response = await previous.match(request);
       if (response) await assets.put(path, response);
@@ -69,7 +72,10 @@ async function precache() {
   }
   await cacheMissing(assets, PRECACHE);
   try {
-    await storeShell(await fetch(SHELL_URL, { cache: 'no-store', credentials: 'same-origin' }));
+    const shell = await fetch(SHELL_URL, { cache: 'no-store', credentials: 'same-origin' });
+    const catalogs = (await shell.clone().text()).match(/\/assets\/i18n-[a-z]+-\w+\.js/g) ?? [];
+    await storeShell(shell);
+    await cacheMissing(assets, catalogs.filter((path) => languages.has(path.split('-')[1])));
   } catch {
     // The shell is stored on the next successful navigation.
   }
@@ -94,7 +100,9 @@ async function cacheMissing(cache, paths) {
 
 self.addEventListener('message', (event) => {
   if (event.data && event.data.type === 'pf:warm-cache') {
-    event.waitUntil(caches.open(ASSET_CACHE).then((cache) => cacheMissing(cache, ASSETS)).catch(() => undefined));
+    const { catalog } = event.data;
+    const files = typeof catalog === 'string' && catalog.startsWith('/assets/i18n-') ? [catalog, ...ASSETS] : ASSETS;
+    event.waitUntil(caches.open(ASSET_CACHE).then((cache) => cacheMissing(cache, files)).catch(() => undefined));
   }
 });
 

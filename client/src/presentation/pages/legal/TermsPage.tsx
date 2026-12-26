@@ -1,3 +1,4 @@
+// i18n-ignore-file: the legal documents are published in Russian only.
 import { Link } from 'react-router-dom';
 import { LegalPage } from './LegalPage';
 

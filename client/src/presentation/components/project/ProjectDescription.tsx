@@ -86,6 +86,7 @@ export function ProjectDescription({ projectId, description, canEdit }: Props): 
         'placeholder:text-muted-foreground/50',
       )}
       aria-label="Описание проекта"
+      data-project-description=""
     />
   );
 }

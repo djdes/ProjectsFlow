@@ -1,4 +1,5 @@
 import { AlertTriangle, FileText, Loader2 } from 'lucide-react';
+import { plural } from '@/lib/i18n/runtime';
 import { Button } from '@/components/ui/button';
 import type { AiAffectedEntity } from '@/domain/ai-action/AiAction';
 
@@ -70,10 +71,5 @@ export function AiDestructiveReviewCard({
 
 // Русская плюрализация: 1 задачу / 2 задачи / 5 задач.
 export function pluralizeTasks(count: number): string {
-  const tail = count % 100;
-  if (tail >= 11 && tail <= 14) return 'задач';
-  const last = count % 10;
-  if (last === 1) return 'задачу';
-  if (last >= 2 && last <= 4) return 'задачи';
-  return 'задач';
+  return plural(count, 'задачу', 'задачи', 'задач');
 }

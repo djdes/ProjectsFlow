@@ -1,4 +1,5 @@
 import { BellRing, CircleAlert, Plus } from 'lucide-react';
+import { plural } from '@/lib/i18n/runtime';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { relativeTime } from '@/lib/relativeTime';
@@ -7,14 +8,6 @@ import type { ServerAlert } from '@/domain/monitoring/Alert';
 import type { ServerHealthStatus } from '@/domain/monitoring/Snapshot';
 import { statusDotClass } from './health';
 import type { RowDensity } from './ServerRow';
-
-function plural(n: number, one: string, few: string, many: string): string {
-  const m10 = n % 10;
-  const m100 = n % 100;
-  if (m10 === 1 && m100 !== 11) return `${n} ${one}`;
-  if (m10 >= 2 && m10 <= 4 && (m100 < 10 || m100 >= 20)) return `${n} ${few}`;
-  return `${n} ${many}`;
-}
 
 function statusOf(item: ServerWithLatest): ServerHealthStatus {
   return item.latest?.status ?? item.server.lastStatus ?? 'unknown';
@@ -57,7 +50,7 @@ export function ProjectHealthSummary({
 
   return (
     <div className="sticky inset-bs-0 z-10 -mx-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-be bg-background px-4 py-2.5 sm:-mx-6 sm:px-6">
-      <span className="text-sm font-medium">{plural(servers.length, 'сервер', 'сервера', 'серверов')}</span>
+      <span className="text-sm font-medium">{servers.length} {plural(servers.length, 'сервер', 'сервера', 'серверов')}</span>
       {servers.length > 0 && (
         <span className="flex items-center gap-3 text-xs text-muted-foreground">
           <StatusDot status="ok" n={ok} />
@@ -69,7 +62,7 @@ export function ProjectHealthSummary({
       {alerts.length > 0 && (
         <span className="inline-flex items-center gap-1 text-xs font-medium text-destructive">
           <CircleAlert className="size-3.5 shrink-0" aria-hidden="true" />
-          {plural(alerts.length, 'алерт', 'алерта', 'алертов')}
+          {alerts.length} {plural(alerts.length, 'алерт', 'алерта', 'алертов')}
           {critical > 0 && <span className="text-muted-foreground">({critical} critical)</span>}
         </span>
       )}

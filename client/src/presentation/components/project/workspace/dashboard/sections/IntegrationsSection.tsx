@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { plural } from '@/lib/i18n/runtime';
 import { Database, Github, Globe2, Link2, Loader2, Plug } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/sonner";
@@ -54,7 +55,7 @@ export function IntegrationsSection({
       name: "App Database",
       description:
         dashboard.status === "active"
-          ? `${dashboard.schema?.tables.length ?? 0} таблиц · ${formatDashboardBytes(dashboard.usageBytes)}`
+          ? `${dashboard.schema?.tables.length ?? 0} ${plural(dashboard.schema?.tables.length ?? 0, 'таблица', 'таблицы', 'таблиц')} · ${formatDashboardBytes(dashboard.usageBytes)}`
           : "Управляемая база приложения не создана.",
       icon: Database,
       connected: dashboard.status === "active",

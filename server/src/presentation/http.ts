@@ -292,6 +292,7 @@ import { meTelegramRouter } from './me/telegramRoutes.js';
 import { meNotificationPrefsRouter } from './me/notificationPrefsRoutes.js';
 import { meKanbanColorsRouter } from './me/kanbanColorsRoutes.js';
 import { meUiPrefsRouter } from './me/uiPrefsRoutes.js';
+import { meLocaleRouter } from './me/localeRoutes.js';
 import { sharedMembersRouter } from './me/sharedMembersRoutes.js';
 import { telegramWebhookRouter } from './telegram/webhookRoutes.js';
 import { workflowRouter } from './automation/workflowRoutes.js';
@@ -1200,6 +1201,10 @@ export function createApp(deps: AppDeps): CreatedApp {
   app.use(
     '/api/me/ui-prefs',
     meUiPrefsRouter({ users: deps.telegram.users }),
+  );
+  app.use(
+    '/api/me/locale',
+    meLocaleRouter({ users: deps.telegram.users }),
   );
   app.use(
     '/api/me/shared-members',

@@ -30,6 +30,7 @@ export function PlanTaskButton({
       await taskRepository.createComment(
         projectId,
         taskId,
+        // i18n-ignore: saved into a comment that teammates and the worker read
         '🗺 Запрошен план реализации\n\n<!-- ralph-plan-request {"v":1} -->',
         { mode: 'none' },
       );

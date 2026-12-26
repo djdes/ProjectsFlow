@@ -23,6 +23,7 @@ import {
   type PublicAppearance,
 } from '../../domain/project/Project.js';
 import type { User } from '../../domain/user/User.js';
+import { isLocale } from '../../domain/user/locales.js';
 import type { NotificationPrefs } from '../../domain/notifications/NotificationPrefs.js';
 import type {
   AddMemberInput,
@@ -53,6 +54,7 @@ function toUser(row: UserRow): User {
     email: row.email,
     displayName: row.displayName,
     avatarUrl: row.avatarUrl ?? null,
+    locale: isLocale(row.locale) ? row.locale : null,
     isAdmin: row.isAdmin,
     createdAt: row.createdAt,
   };

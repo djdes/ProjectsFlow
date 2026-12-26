@@ -2,7 +2,7 @@ import { AlertTriangle } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Collapsible } from '@/components/ui/collapsible';
 import type { AiAgentStep } from '@/domain/ai-chat/AiAgentStep';
-import { pluralizeSteps } from '@/domain/ai-chat/AiAgentStep';
+import { plural } from '@/lib/i18n/runtime';
 
 /**
  * Сворачиваемый блок «N шагов» над телом ответа (референс §3).
@@ -25,7 +25,7 @@ export function AiAgentStepsBlock({
     <div className="not-prose mbe-2 text-sm leading-5">
       {steps.length > 0 && (
         <Collapsible
-          trigger={<span className="text-muted-foreground">{steps.length} {pluralizeSteps(steps.length)}</span>}
+          trigger={<span className="text-muted-foreground">{steps.length} {plural(steps.length, 'шаг', 'шага', 'шагов')}</span>}
           triggerClassName="py-1 text-muted-foreground hover:text-foreground"
         >
           <ul className="ms-[26px] flex flex-col">

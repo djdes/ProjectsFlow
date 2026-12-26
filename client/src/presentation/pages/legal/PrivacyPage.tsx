@@ -1,3 +1,4 @@
+// i18n-ignore-file: the legal documents are published in Russian only.
 import { LegalPage } from './LegalPage';
 
 export function PrivacyPage(): React.ReactElement {

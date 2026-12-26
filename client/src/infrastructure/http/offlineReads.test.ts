@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { DEADLINE_ERROR } from './fetchWithDeadline';
 import { fitsOfflineStore, isNetworkFailure, isOfflineCacheable, offlineKey, offlinePathOf } from './offlineReads';
 
 test('reads are cacheable, auth flows and streams are not', () => {
@@ -21,7 +22,8 @@ test('keys separate accounts and workspaces', () => {
 
 test('network failures are told apart from HTTP errors', () => {
   assert.equal(isNetworkFailure(new TypeError('Failed to fetch')), true);
-  assert.equal(isNetworkFailure(new Error('Сервер не ответил вовремя. Проверьте соединение и повторите попытку.')), true);
+  // By name, not by text: the text is translated.
+  assert.equal(isNetworkFailure(Object.assign(new Error('The server did not respond in time.'), { name: DEADLINE_ERROR })), true);
   assert.equal(isNetworkFailure(new Error('boom')), false);
 });
 

@@ -18,7 +18,7 @@ import { commentDraftKey, readCommentDraft } from './commentDraft';
 Object.assign(globalThis, { React, IS_REACT_ACT_ENVIRONMENT: true });
 // Radix chooses its layout-effect implementation at import time, after the DOM exists.
 const { TaskDrawerComposer } = await import('./TaskDrawerComposer');
-const user: User = { id: 'author', email: 'author@example.invalid', displayName: 'Автор', avatarUrl: null, isAdmin: false };
+const user: User = { id: 'author', email: 'author@example.invalid', displayName: 'Автор', avatarUrl: null, isAdmin: false, locale: null };
 function task(id: string, assignee = 'executor', status: Task['status'] = 'manual'): Task {
   return { id, projectId: 'project', status, assignee: { userId: assignee, displayName: assignee === 'executor' ? 'Исполнитель' : 'Автор', avatarUrl: null } } as Task;
 }

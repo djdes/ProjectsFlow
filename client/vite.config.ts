@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
+import { i18n } from './i18n/vitePlugin.ts';
 
 // Service worker (public/sw.js, registered by src/main.tsx). After the bundle is written, the
 // build id and the file lists are injected into dist/sw.js: every deploy ships a new sw.js, the
@@ -17,7 +18,7 @@ function pwaServiceWorker(): Plugin {
       const outDir = options.dir ?? path.resolve(__dirname, 'dist');
       const html = readFileSync(path.join(outDir, 'index.html'), 'utf8');
       const assets = Object.keys(bundle)
-        .filter((file) => file.startsWith('assets/'))
+        .filter((file) => file.startsWith('assets/') && !file.startsWith('assets/i18n-'))
         .map((file) => `/${file}`)
         .sort();
       const entry = [...new Set([...html.matchAll(/\b(?:src|href)="(\/assets\/[^"]+)"/g)].map((m) => m[1]))];
@@ -43,7 +44,7 @@ export default defineConfig({
   define: {
     __PF_BUILD__: JSON.stringify((process.env.GITHUB_SHA ?? 'dev').slice(0, 7)),
   },
-  plugins: [react(), pwaServiceWorker(), {
+  plugins: [i18n(), react(), pwaServiceWorker(), {
     name: 'release-version',
     generateBundle() {
       this.emitFile({ type: 'asset', fileName: 'build.json', source: JSON.stringify({ revision: process.env.GITHUB_SHA ?? null }) });

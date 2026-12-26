@@ -1,6 +1,8 @@
 // HttpError — cross-layer тип ошибки HTTP. Живёт в lib, чтобы presentation
 // мог type-check'ать ошибки от репозиториев без нарушения boundaries.
 
+import { serverText } from '@/lib/i18n/runtime';
+
 export type HttpErrorBody = {
   error: string;
   message?: string;
@@ -9,11 +11,16 @@ export type HttpErrorBody = {
 };
 
 export class HttpError extends Error {
+  public readonly body: HttpErrorBody;
+
   constructor(
     public readonly status: number,
-    public readonly body: HttpErrorBody,
+    body: HttpErrorBody,
   ) {
-    super(body.message ?? body.error ?? `HTTP ${status}`);
+    // Сервер отвечает по-русски; для других языков текст берём из словаря.
+    const message = typeof body.message === 'string' ? serverText(body.message) : body.message;
+    super(message ?? body.error ?? `HTTP ${status}`);
+    this.body = message === body.message ? body : { ...body, message };
     this.name = 'HttpError';
   }
 }

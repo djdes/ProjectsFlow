@@ -14,6 +14,7 @@
 //   t.boxFitsCheck(label, selector) — a dialog/sheet fits the screen horizontally,
 //   t.visible / t.hidden / t.waitFor / t.assert / t.waitForMutation — helpers.
 
+import { languageScenarios } from './language.mjs';
 import { BOARD_PROJECT_ID, COLLEAGUES, INBOX_ID, ME, SMOKE_PNG_BASE64, WORKSPACE_ID, firstLine, moscowDate } from './fixtures.mjs';
 import { workspaceIsolationScenarios } from './workspace-isolation.mjs';
 import { telegramConnectScenarios } from './telegram-connect.mjs';
@@ -269,6 +270,7 @@ export const scenarios = [
   ...taskCreationDefaultsScenarios,
   ...quickTaskSettingsScenarios,
   ...workspaceIsolationScenarios,
+  ...languageScenarios,
   {
     id: 'loading-skeleton',
     title: 'Загрузка «Входящих» и доски: один скелетон на местах итоговой страницы',

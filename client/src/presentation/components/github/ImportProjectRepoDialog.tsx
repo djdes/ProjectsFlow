@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { plural } from '@/lib/i18n/runtime';
 import {
   AlertTriangle,
   Archive,
@@ -244,7 +245,7 @@ export function ImportProjectRepoDialog({
                     {IMPORT_STATUS_COPY[analysis.status].description}
                   </p>
                   <p className="mbs-1.5 truncate font-mono text-2xs text-muted-foreground">
-                    {projectImportTechnology(analysis)} · {analysis.fileCount} файлов
+                    {projectImportTechnology(analysis)} · {analysis.fileCount} {plural(analysis.fileCount, 'файл', 'файла', 'файлов')}
                   </p>
                 </div>
               </div>
