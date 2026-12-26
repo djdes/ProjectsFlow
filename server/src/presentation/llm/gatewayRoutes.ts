@@ -16,6 +16,7 @@ import {
   LlmUpstreamError,
 } from '../../domain/llm/errors.js';
 import { requireAgentToken } from '../middleware/requireAgentToken.js';
+import { requireAiGateway, type AiSpend } from '../middleware/requireAiGateway.js';
 
 // codex каждый ход шлёт всю историю диалога: тело растёт с длиной сессии.
 const MAX_BODY = '64mb';
@@ -24,12 +25,16 @@ const MAX_TEXT_BODY = '16mb';
 // Плательщик задачи нужен на каждый запрос воркера — кэшируем ненадолго.
 const BILLING_CACHE_TTL_MS = 5 * 60 * 1000;
 const DEFAULT_TEXT_TIMEOUT_SEC = 300;
+// Per account. codex makes one request per model turn, so parallel worker sessions stay well below.
+const RESPONSES_PER_MINUTE = 240;
+const GENERATE_PER_MINUTE = 60;
 
 type Deps = {
   readonly authenticate: AuthenticateAgentToken;
   readonly gateway: LlmGateway;
   readonly text: GenerateLlmText;
   readonly tasks: Pick<TaskRepository, 'getById'>;
+  readonly spend: AiSpend;
 };
 
 const PATHS = [
@@ -90,12 +95,18 @@ export function llmGatewayRouter(deps: Deps): Router {
     return controller;
   }
 
+  const ownProjectOnly = (req: Request, res: Response, next: NextFunction): void => {
+    if (!rejectForeignProject(req, res)) next();
+  };
+
+  // Token, project scope and access are checked before the (large) body is read.
   router.post(
     PATHS,
-    express.raw({ type: () => true, limit: MAX_BODY }),
     requireAgentToken(deps.authenticate),
+    ownProjectOnly,
+    requireAiGateway(deps.spend, { bucket: 'responses', perMinute: RESPONSES_PER_MINUTE }, true),
+    express.raw({ type: () => true, limit: MAX_BODY }),
     async (req: Request, res: Response, next: NextFunction) => {
-      if (rejectForeignProject(req, res)) return;
       const controller = abortOnClose(res);
 
       try {
@@ -143,10 +154,11 @@ export function llmGatewayRouter(deps: Deps): Router {
 
   router.post(
     TEXT_PATHS,
-    express.json({ limit: MAX_TEXT_BODY }),
     requireAgentToken(deps.authenticate),
+    ownProjectOnly,
+    requireAiGateway(deps.spend, { bucket: 'generate', perMinute: GENERATE_PER_MINUTE }, true),
+    express.json({ limit: MAX_TEXT_BODY }),
     async (req: Request, res: Response, next: NextFunction) => {
-      if (rejectForeignProject(req, res)) return;
       const parsed = textSchema.safeParse(req.body);
       if (!parsed.success) {
         res.status(400).json({ error: { type: 'invalid_request', message: parsed.error.issues[0]?.message ?? 'Некорректный запрос' } });

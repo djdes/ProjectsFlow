@@ -54,6 +54,15 @@ export function invitesRouter(deps: Deps): Router {
           res.status(404).json({ error: 'invite_not_found' });
           return;
         }
+        // Notifications no longer carry tokens, so a tab of the previous release sends this word.
+        // The invitation itself is still valid: do not report it as gone.
+        if (token === 'undefined') {
+          res.status(400).json({
+            error: 'invite_link_required',
+            message: 'Обновите страницу и примите приглашение по ссылке из письма',
+          });
+          return;
+        }
         try {
           const { workspaceId, telegram } = await deps.acceptWorkspace.execute(token, req.user!.id);
           res.json({ workspaceId, telegram });

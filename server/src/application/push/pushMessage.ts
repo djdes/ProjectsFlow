@@ -112,14 +112,14 @@ function content(payload: NotificationPayload): { title: string; body: string; u
     case 'project_invite':
       return {
         title: 'Приглашение в проект',
-        body: `${payload.actorDisplayName} приглашает вас в «${payload.projectName}»`,
-        url: `/invite/${encodeURIComponent(payload.token)}`,
+        body: `${payload.actorDisplayName} приглашает вас в «${payload.projectName}». Ссылка для принятия — в письме`,
+        url: '/',
       };
     case 'workspace_invite':
       return {
         title: 'Приглашение в пространство',
-        body: `${payload.actorDisplayName} приглашает вас в «${payload.workspaceName}»`,
-        url: `/invite/${encodeURIComponent(payload.token)}`,
+        body: `${payload.actorDisplayName} приглашает вас в «${payload.workspaceName}». Ссылка для принятия — в письме`,
+        url: '/',
       };
     case 'join_request':
       return {

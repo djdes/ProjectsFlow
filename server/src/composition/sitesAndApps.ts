@@ -23,12 +23,12 @@ import { SiteEditorService } from '../application/site-editor/SiteEditorService.
 import { SqliteAppDatabaseStore } from '../infrastructure/app-backend/SqliteAppDatabaseStore.js';
 import { appAnalyticsRouter } from '../presentation/app-runtime/appAnalyticsRoutes.js';
 import { appRuntimeRouter } from '../presentation/app-runtime/appRuntimeRouter.js';
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { db } from '../infrastructure/db/index.js';
 import { idGenerator } from '../infrastructure/id/idGenerator.js';
 import { resolve as resolvePath } from 'node:path';
 import { now, projectMemberRepo, projectRepo } from './core.js';
-import { aiConversationService, taskRepo } from './taskServices.js';
+import { aiConversationService, repoAccessSecret, taskRepo } from './taskServices.js';
 
 // --- Задеплоенные статические сайты проектов (self-serve воркер-раннер, db/098) ---
 // SITE_ARTIFACTS_DIR в prod — вне tarball'а деплоя (переживает релизы). Поддомен собранного
@@ -61,15 +61,19 @@ export const appBackendRepo = new DrizzleAppBackendRepository(db);
 export const appAdminAuditRepo = new DrizzleAppAdminAuditRepository(db, idGenerator);
 export const appDashboardSettingsRepo = new DrizzleAppDashboardSettingsRepository(db);
 export const appDatabaseStore = new SqliteAppDatabaseStore(appsDataDir);
-// Секрет для подписи OAuth-state и шифрования client_secret провайдеров (срез 9). Стабильный
-// fallback позволяет работать в dev; в prod задаётся APP_OAUTH_SECRET/SESSION_SECRET.
-export const appOauthSecret = process.env['APP_OAUTH_SECRET'] ?? process.env['SESSION_SECRET'] ?? 'pf-app-oauth';
+// Secrets without their own env value are derived from the repo access secret, which production
+// requires at boot, so nothing falls back to a constant from the public sources.
+const derivedSecret = (purpose: string): string => createHmac('sha256', repoAccessSecret).update(purpose).digest('base64url');
+// Секрет для подписи OAuth-state и шифрования client_secret провайдеров (срез 9).
+export const appOauthSecret = process.env['APP_OAUTH_SECRET'] || process.env['SESSION_SECRET'] || derivedSecret('app-oauth');
 export const googleOAuthProvider = new HttpGoogleOAuthProvider();
 export const appAuthService = new AppAuthService({
   appDb: appDatabaseStore,
   idGen: idGenerator,
   now,
   secret: appOauthSecret,
+  // Client secrets saved while no env secret was set were encrypted with these.
+  legacySecrets: ['pf-app-oauth', ''],
   google: googleOAuthProvider,
 });
 export const manageAppAuthProviders = new ManageAppAuthProviders({
@@ -83,11 +87,11 @@ export const runAppQuery = new RunAppQuery({ appBackends: appBackendRepo, appDb:
 export const appRuntime = appRuntimeRouter({ authService: appAuthService, runQuery: runAppQuery, settings: appDashboardSettingsRepo });
 // --- Трафик опубликованного приложения (db/137): приём визитов + чтение агрегатов ---
 // session_hash — посоленный, ротируемый по дню SHA-256 (обезличенный подсчёт уникальных сессий;
-// не трекинг между днями). Соль из env со стабильным fallback'ом. IP/raw UA НЕ хранятся.
+// не трекинг между днями). IP/raw UA НЕ хранятся.
 export const appTrafficRepo = new DrizzleAppTrafficRepository(db);
 export const appVisitRateLimiter = new InMemoryRateLimiter();
 setInterval(() => appVisitRateLimiter.pruneExpired(), 5 * 60_000).unref();
-export const analyticsSalt = process.env['APP_ANALYTICS_SALT'] ?? process.env['SESSION_SECRET'] ?? 'pf-app-analytics';
+export const analyticsSalt = process.env['APP_ANALYTICS_SALT'] || process.env['SESSION_SECRET'] || derivedSecret('app-analytics');
 export const recordAppVisit = new RecordAppVisit({
   traffic: appTrafficRepo,
   rateLimiter: appVisitRateLimiter,

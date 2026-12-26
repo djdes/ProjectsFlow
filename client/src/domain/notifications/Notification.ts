@@ -21,14 +21,13 @@ export type CommentMentionPayload = {
   readonly agentName?: string | null;
 };
 
-// Приглашение в проект: показывается с кнопкой «Принять» (token → accept).
+// Project invite. Accepted through the emailed link only, so the payload carries no token.
 export type ProjectInvitePayload = {
   readonly type: 'project_invite';
   readonly projectId: string;
   readonly projectName: string;
   readonly role: 'editor' | 'viewer';
   readonly inviteId: string;
-  readonly token: string;
   readonly actorUserId: string;
   readonly actorDisplayName: string;
 };
@@ -45,14 +44,13 @@ export type JoinRequestPayload = {
   readonly actorDisplayName: string;
 };
 
-// Приглашение в пространство: кнопка «Принять» (token → /invites/:token/accept).
+// Workspace invite. Accepted through the emailed link only, so the payload carries no token.
 export type WorkspaceInvitePayload = {
   readonly type: 'workspace_invite';
   readonly workspaceId: string;
   readonly workspaceName: string;
   readonly role: 'editor' | 'viewer';
   readonly inviteId: string;
-  readonly token: string;
   readonly actorUserId: string;
   readonly actorDisplayName: string;
 };

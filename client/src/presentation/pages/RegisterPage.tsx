@@ -110,6 +110,17 @@ export function RegisterPage(): React.ReactElement {
         <Button type="submit" size="lg" className="w-full" disabled={submitting} loading={submitting}>
           {submitting ? 'Создаём…' : 'Создать аккаунт'}
         </Button>
+        <p className="text-center text-xs text-muted-foreground">
+          Создавая аккаунт, вы принимаете{' '}
+          <Link to="/terms" target="_blank" rel="noopener" className="text-primary-ink underline">
+            пользовательское соглашение
+          </Link>{' '}
+          и{' '}
+          <Link to="/privacy" target="_blank" rel="noopener" className="text-primary-ink underline">
+            политику конфиденциальности
+          </Link>
+          .
+        </p>
       </form>
     </AuthFormCard>
   );

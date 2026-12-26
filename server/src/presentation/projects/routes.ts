@@ -49,6 +49,7 @@ import type { GithubCommit } from '../../domain/github/GithubConnection.js';
 import multer from 'multer';
 import { randomUUID } from 'node:crypto';
 import { requireAuth } from '../middleware/requireAuth.js';
+import { applyUserFileHeaders } from '../userFileHeaders.js';
 import { requireProjectAccess } from '../../application/project/projectAccess.js';
 import type { BoardViewRepository } from '../../application/project/BoardViewRepository.js';
 import type { TaskTemplateRepository } from '../../application/task/TaskTemplateRepository.js';
@@ -647,8 +648,8 @@ export function projectsRouter(deps: Deps): Router {
       const ext = file.split('.').pop()!.toLowerCase();
       const stored = await deps.coverStorage.read(`covers/${id}/${file}`);
       if (!stored) throw new ProjectNotFoundError();
+      applyUserFileHeaders(res);
       res.setHeader('Content-Type', COVER_MIME[ext] ?? 'application/octet-stream');
-      res.setHeader('X-Content-Type-Options', 'nosniff');
       res.setHeader('Cache-Control', 'private, max-age=31536000, immutable');
       res.send(stored.data);
     } catch (e) {

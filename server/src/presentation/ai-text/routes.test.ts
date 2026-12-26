@@ -44,6 +44,8 @@ type Harness = {
   waitError?: Error;
 };
 
+const openSpend = { access: async () => true, rateLimiter: { hit: () => true } };
+
 function buildApp(h: Harness): express.Express {
   const authenticate = {
     async execute(token: string) {
@@ -78,6 +80,7 @@ function buildApp(h: Harness): express.Express {
       },
     },
     authenticate,
+    spend: openSpend,
   }));
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     res.status(err instanceof ZodError ? 400 : 500).json({ error: String(err) });

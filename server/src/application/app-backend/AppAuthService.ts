@@ -89,6 +89,8 @@ type Deps = {
   readonly now: () => Date;
   // Секрет для подписи OAuth-state (HMAC) и шифрования client_secret (AES-256-GCM). Берётся из env.
   readonly secret?: string;
+  // Former keys, only for reading client secrets encrypted before the current one.
+  readonly legacySecrets?: readonly string[];
   // Провайдер Google (инфра-адаптер). Без него completeGoogleSignIn честно бросает — сервер не
   // умеет проверять id_token, а фейка мы не делаем.
   readonly google?: GoogleOAuthProvider;
@@ -179,8 +181,8 @@ export class AppAuthService {
 
   // ── Google OAuth-провайдер ──────────────────────────────────────────────────────────────────
 
-  private key(): Buffer {
-    return scryptSync(this.deps.secret ?? 'pf-app-oauth-dev', 'pf-app-oauth-config', 32);
+  private key(secret = this.deps.secret ?? 'pf-app-oauth-dev'): Buffer {
+    return scryptSync(secret, 'pf-app-oauth-config', 32);
   }
 
   // AES-256-GCM. Формат `iv:tag:cipher` (base64). Ключ — из серверного секрета; сам client_secret
@@ -195,13 +197,16 @@ export class AppAuthService {
   private decryptSecret(stored: string): string {
     const [ivB, tagB, dataB] = stored.split(':');
     if (!ivB || !tagB || !dataB) return '';
-    try {
-      const decipher = createDecipheriv('aes-256-gcm', this.key(), Buffer.from(ivB, 'base64'));
-      decipher.setAuthTag(Buffer.from(tagB, 'base64'));
-      return Buffer.concat([decipher.update(Buffer.from(dataB, 'base64')), decipher.final()]).toString('utf8');
-    } catch {
-      return '';
+    for (const secret of [undefined, ...(this.deps.legacySecrets ?? [])]) {
+      try {
+        const decipher = createDecipheriv('aes-256-gcm', this.key(secret), Buffer.from(ivB, 'base64'));
+        decipher.setAuthTag(Buffer.from(tagB, 'base64'));
+        return Buffer.concat([decipher.update(Buffer.from(dataB, 'base64')), decipher.final()]).toString('utf8');
+      } catch {
+        // Wrong key for this value: try the next one.
+      }
     }
+    return '';
   }
 
   private readGoogleConfig(projectId: string): GoogleConfig | null {

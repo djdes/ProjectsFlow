@@ -7,6 +7,7 @@ import { agentApiRouter } from './apiRoutes.js';
 import { errorHandler } from '../middleware/errorHandler.js';
 import { BroadcastTelegramNotificationByTask } from '../../application/telegram/BroadcastTelegramNotificationByTask.js';
 import { ReportTelegramWorkerResult } from '../../application/telegram/ReportTelegramWorkerResult.js';
+import { authorizeAgentNotification } from '../../application/telegram/authorizeAgentNotification.js';
 import { FakeWorkerResultOutbox } from '../../application/telegram/FakeWorkerResultOutbox.test-helper.js';
 import type { Task } from '../../domain/task/Task.js';
 import type { TelegramTaskOriginRepository } from '../../application/telegram/TelegramTaskOriginRepository.js';
@@ -40,6 +41,11 @@ async function withServer(actor: string, run: (url: string, queued: string[]) =>
   app.use('/api/agent', agentApiRouter({
     authenticate: { async execute() { return { user: { id: actor }, token: { id: 'token', scopeKind: 'account' } }; } },
     broadcastTelegramByTask: broadcast,
+    authorizeAgentNotification: authorizeAgentNotification({
+      tasks,
+      projects: { async getById() { return { id: 'project', dispatcherUserId: 'dispatcher' }; } } as never,
+      members: {} as never,
+    }),
     maxAttachmentBytes: 1024 * 1024,
   } as unknown as Parameters<typeof agentApiRouter>[0]));
   app.use(errorHandler);

@@ -1118,7 +1118,7 @@ export function createApiRouter({ authenticated = true } = {}) {
       const failure = state.failReads?.[`${workspaceId}:${path}`];
       if (failure) {
         journal.expectedErrors.push({ url: request.url(), status: failure.status });
-        return fulfill(route, json({ error: failure.error }, failure.status));
+        return fulfill(route, json(failure.body ?? { error: failure.error }, failure.status));
       }
       const res = resolveGet(path, workspaceId, url.searchParams);
       const delay = state.delays?.[`${workspaceId}:${path}`] ?? 0;
@@ -1149,6 +1149,18 @@ export function createApiRouter({ authenticated = true } = {}) {
         journal.expectedErrors.push({ url: request.url(), status: 409 });
         return fulfill(route, json({ error: 'switch_failed' }, 409));
       }
+    }
+    // Подтверждение по коду (защита от копирования): верный код снимает блокировку чтений.
+    if (path === '/security/check/send') {
+      return fulfill(route, json({ required: true, channel: 'email', hint: 'a***@example.com' }));
+    }
+    if (path === '/security/check/verify') {
+      if (body?.code !== '123456') {
+        journal.expectedErrors.push({ url: request.url(), status: 400 });
+        return fulfill(route, json({ error: 'code_invalid', message: 'Неверный код.' }, 400));
+      }
+      state.failReads = undefined;
+      return fulfill(route, json({ ok: true }));
     }
     const res = mutate(state, method, path, body);
     if (res) return fulfill(route, res);

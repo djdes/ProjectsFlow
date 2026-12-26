@@ -19,6 +19,8 @@ const KNOWN: readonly RegExp[] = [
   '/',
   '/login',
   '/register',
+  '/terms',
+  '/privacy',
   '/forgot-password',
   '/reset-password',
   '/duplicate',

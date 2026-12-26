@@ -200,14 +200,6 @@ export class HttpWorkspaceRepository implements WorkspaceRepository {
     return members.map(memberFromDto);
   }
 
-  async addMember(id: string, email: string, role: WorkspaceRole): Promise<WorkspaceMember> {
-    const { member } = await httpClient.post<{ member: MemberDto }>(`/workspaces/${id}/members`, {
-      email,
-      role,
-    });
-    return memberFromDto(member);
-  }
-
   async changeMemberRole(id: string, userId: string, role: WorkspaceRole): Promise<void> {
     await httpClient.patch<void>(`/workspaces/${id}/members/${userId}`, { role });
   }

@@ -343,6 +343,8 @@ function measureOverflow(scopeSelector) {
     };
     const isOffender = (el) => {
       if (!sticksOut(el)) return false;
+      // The hidden link of the copy protection is off-screen on purpose (AppShell).
+      if (el.matches('a[href="/api/security/full-export"]')) return false;
       for (let a = el; a && a !== scope; a = a.parentElement) {
         const style = getComputedStyle(a);
         if (style.position === 'fixed' || style.display === 'contents') return false;

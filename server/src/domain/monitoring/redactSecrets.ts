@@ -10,6 +10,10 @@ const PATTERNS: ReadonlyArray<readonly [RegExp, string]> = [
     /\b(token|access[_-]?token|refresh[_-]?token|api[_-]?key|apikey|secret|password|passwd|pwd|authorization|auth)([=:]\s*"?)[^\s"&]+/gi,
     '$1$2«redacted»',
   ],
+  // .env-style assignments: DB_PASSWORD=..., LLM_TOKEN_KEY=..., SOME_SECRET=...
+  [/\b([A-Z0-9_]*(?:PASSWORD|SECRET|TOKEN|KEY|DSN|DATABASE_URL)[A-Z0-9_]*)\s*=\s*(?!«)\S+/g, '$1=«redacted»'],
+  // Credentials inside URLs: scheme://user:password@host
+  [/\b([a-z][a-z0-9+.-]*:\/\/)[^\s/@:]+:[^\s/@]+@/gi, '$1«redacted»@'],
   // GitHub PAT / fine-grained / OAuth
   [/\bgh[pousr]_[A-Za-z0-9]{20,}/g, '«redacted-gh-token»'],
   [/\bgithub_pat_[A-Za-z0-9_]{20,}/g, '«redacted-gh-pat»'],

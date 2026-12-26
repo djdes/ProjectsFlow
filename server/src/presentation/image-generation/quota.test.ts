@@ -24,7 +24,7 @@ test('quota resolves before the UUID route, requires authentication and isolates
     return { user: { id: token }, token: { id: 'test', scopeKind: token === 'project' ? 'project' : 'account' } };
   } } as unknown as AuthenticateAgentToken;
   const app = express();
-  app.use('/api/ai/image-jobs', imageGenerationRouter(service, authenticate));
+  app.use('/api/ai/image-jobs', imageGenerationRouter(service, { access: async () => true, rateLimiter: { hit: () => true } }, authenticate));
   app.use(errorHandler);
   const server = createServer(app);
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));

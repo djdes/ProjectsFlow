@@ -16,6 +16,7 @@ function fixture() {
   const settings = { emailFails: false, siteFails: false, lookupFails: false, registered: true, connected: true, emailConfigured: true, duplicateNotification: false };
   let notificationId = '';
   let telegramText = '';
+  const external: unknown[] = [];
   const repo = {
     async claimDelivery(time: Date) {
       if (row.acceptedAt || row.deliveryLockedAt || !row.deliveryNextAttemptAt || row.deliveryNextAttemptAt > time) return null;
@@ -26,13 +27,13 @@ function fixture() {
   const worker = () => new DeliverWorkspaceInvites({
     invites: repo, workspaces: { getById: async () => ({ name: 'Команда <script>' }) },
     users: { getById: async () => ({ displayName: 'Автор <b>' }), getByEmail: async () => { if (settings.lookupFails) throw new Error('lookup'); return settings.registered ? { id: 'user' } : null; } },
-    notifications: { create: async input => { calls.site++; notificationId = input.id; if (settings.siteFails) throw new Error('DB'); if (settings.duplicateNotification) throw { cause: { code: 'ER_DUP_ENTRY' } }; } },
+    notifications: { create: async input => { calls.site++; notificationId = input.id; external.push(input.payload); if (settings.siteFails) throw new Error('DB'); if (settings.duplicateNotification) throw { cause: { code: 'ER_DUP_ENTRY' } }; } },
     email: { send: async () => { calls.email++; if (settings.emailFails) throw new Error('SMTP'); } },
     emailConfigured: settings.emailConfigured,
-    telegram: { execute: async input => { calls.telegram++; telegramText = input.text; return settings.connected ? { status: 'ok', messageId: 1, chatId: 1 } : { status: 'not_connected' }; } },
+    telegram: { execute: async input => { calls.telegram++; telegramText = input.text; external.push(input); return settings.connected ? { status: 'ok', messageId: 1, chatId: 1 } : { status: 'not_connected' }; } },
     appUrl: 'https://app.test', now: () => now,
   });
-  return { worker, settings, calls, get: () => row, notificationId: () => notificationId, telegramText: () => telegramText,
+  return { worker, settings, calls, external, get: () => row, notificationId: () => notificationId, telegramText: () => telegramText,
     advance: (ms: number) => { now = new Date(now.getTime() + ms); }, set: (patch: Partial<WorkspaceInvite>) => { row = { ...row, ...patch }; } };
 }
 
@@ -86,6 +87,13 @@ test('notification acknowledgement retries are idempotent; names are escaped in 
   const html = renderWorkspaceInviteEmail({ to: 'x@example.test', workspaceName: '<img>', actorDisplayName: '<script>', role: 'editor', acceptUrl: 'https://app.test/invite/x' }).html;
   assert.doesNotMatch(html, /<img>|<script>/);
   assert.match(html, /&lt;script&gt;/);
+});
+
+test('the accept link goes by email only, not to the site or Telegram', async () => {
+  const f = fixture();
+  await f.worker().run();
+  assert.equal(f.external.length, 2);
+  assert.doesNotMatch(JSON.stringify(f.external), /secret|\/invite\//);
 });
 
 test('accepted or revoked invitations are not sent by a later worker', async () => {

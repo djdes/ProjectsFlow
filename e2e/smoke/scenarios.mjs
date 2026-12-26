@@ -1682,7 +1682,7 @@ export const scenarios = [
       state.notifications = [
         { id: 'n-invite', userId: ME.id, createdAt: ago(5), readAt: null, taskDeleted: false,
           payload: { type: 'workspace_invite', workspaceId: 'ws-foreign', workspaceName: 'Студия Север',
-            role: 'editor', inviteId: 'inv-1', token: 'tok-1', actorUserId: 'u-ext', actorDisplayName: 'Игорь Петров' } },
+            role: 'editor', inviteId: 'inv-1', actorUserId: 'u-ext', actorDisplayName: 'Игорь Петров' } },
         { id: 'n-change', userId: ME.id, createdAt: ago(60), readAt: null, taskDeleted: false,
           payload: { type: 'task_changed', action: 'updated', title: 'Срок изменён', taskId: 't-x', projectId: BOARD_PROJECT_ID,
             projectName: 'Сайт клиники', taskExcerpt: 'Обновить прайс', actorUserId: 'u-boris',
@@ -1731,10 +1731,10 @@ export const scenarios = [
         await t.visible(change, 'изменение чужой задачи во «Все»');
       });
       await t.pageChecks('Колокольчик открыт', { bottomNav: false });
-      await t.check('«Принять» принимает приглашение', async () => {
-        const accept = page.getByRole('region', { name: 'Ждут ответа' }).getByRole('button', { name: 'Принять' });
-        if (t.isMobile) await accept.tap(); else await accept.click();
-        await t.waitForMutation((m) => m.method === 'POST' && m.path === '/invites/tok-1/accept', 'нет POST принятия приглашения');
+      await t.check('приглашение принимается по ссылке из письма, без кнопки', async () => {
+        const pending = page.getByRole('region', { name: 'Ждут ответа' });
+        await t.visible(pending.getByText('Принять — по ссылке из письма', { exact: true }), 'подсказка про письмо');
+        if (await pending.getByRole('button', { name: 'Принять' }).count()) throw new Error('у приглашения осталась кнопка «Принять»');
       });
     },
   },
@@ -2028,6 +2028,54 @@ export const scenarios = [
         t.assert(box.overflow <= 0 && box.right <= box.fieldRight + 0.5, `подсказка вылезает из поля: ${JSON.stringify(box)}`);
       });
       await t.pageChecks('ИИ');
+    },
+  },
+
+  {
+    id: 'human-check',
+    title: 'Подтверждение по коду при подозрительной активности',
+    matrix: [
+      ['desktop', 'light'],
+      ['desktop', 'dark'],
+      ['phone', 'light'],
+      ['phone', 'dark'],
+      ['narrow', 'light'],
+    ],
+    async run(t) {
+      const { page } = t;
+      const blocked = { error: 'human_check_required', code: 'human_check_required', channel: 'email', hint: 'a***@example.com' };
+      t.state.failReads = { [`${WORKSPACE_ID}:/assignees/overview`]: { status: 403, error: blocked.error, body: blocked } };
+      const dialog = () => page.getByRole('dialog', { name: 'Подтвердите, что это вы' });
+      await t.goto('/', { ready: dialog, readyName: 'окно подтверждения' });
+      await t.check('текст с адресом почты и три действия', async () => {
+        await t.visible(dialog().getByText('отправили код на a***@example.com'), 'адрес почты');
+        for (const name of ['Подтвердить', 'Отправить ещё раз', 'Выйти']) {
+          await t.visible(dialog().getByRole('button', { name, exact: true }), `кнопка «${name}»`);
+        }
+        await t.waitForMutation((m) => m.path === '/security/check/send', 'код запрошен');
+      });
+      await t.boxFitsCheck('окно подтверждения', '[role="dialog"]');
+      await t.check('Escape окно не закрывает', async () => {
+        await page.keyboard.press('Escape');
+        await t.visible(dialog(), 'окно на месте');
+      });
+      await t.check('неверный код: сообщение, окно остаётся', async () => {
+        await dialog().getByLabel('Код подтверждения').fill('000000');
+        await dialog().getByRole('button', { name: 'Подтвердить', exact: true }).click();
+        await t.visible(dialog().getByText('Неверный код.'), 'сообщение о неверном коде');
+      });
+      await t.step('верный код: окно уходит, страница перечитывается', async () => {
+        await dialog().getByLabel('Код подтверждения').fill('123456');
+        await dialog().getByRole('button', { name: 'Подтвердить', exact: true }).click();
+        await t.hidden(dialog(), 'окно подтверждения');
+      });
+      await t.check('скрытая ссылка есть в разметке и не видна', async () => {
+        const link = page.locator('a[href="/api/security/full-export"]');
+        await t.waitFor(async () => (await link.count()) === 1, 'ссылка отрисована один раз');
+        const box = await link.boundingBox();
+        t.assert(!box || box.x + box.width <= 0, `ссылка видна: ${JSON.stringify(box)}`);
+      });
+      await t.pageChecks('/ после подтверждения');
     },
   },
 

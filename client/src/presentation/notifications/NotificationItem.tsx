@@ -280,20 +280,7 @@ export function NotificationItem({
       ) : actionUi === 'expired' || actionUi === 'declined' ? (
         <p className="pbs-0.5 text-meta text-muted-foreground">Приглашение больше не действует</p>
       ) : (
-        <div className="pbs-1">
-          <Button
-            size="sm"
-            className={buttonClass}
-            disabled={actionUi === 'busy'}
-            onClick={(e) => {
-              e.stopPropagation();
-              if (payload.type === 'project_invite') actions.handleAcceptInvite(n);
-              else actions.handleAcceptWorkspaceInvite(n);
-            }}
-          >
-            Принять
-          </Button>
-        </div>
+        <p className="pbs-0.5 text-meta text-muted-foreground">Принять — по ссылке из письма</p>
       );
   } else if (payload.type === 'join_request') {
     controls =

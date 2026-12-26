@@ -44,13 +44,14 @@ test('assignment and approval requests open the task', () => {
   assert.equal(pushMessageFor(notification({ ...base, type: 'task_approval_requested' })).title, 'Задача ждёт утверждения');
 });
 
-test('invitations open the invitation page', () => {
+test('invitations point to the email and carry no invite link', () => {
   const message = pushMessageFor(notification({
     type: 'workspace_invite', workspaceId: 'ws2', workspaceName: 'Студия', role: 'editor', inviteId: 'i1',
-    token: 'tok/1', actorUserId: 'u2', actorDisplayName: 'Анна',
+    actorUserId: 'u2', actorDisplayName: 'Анна',
   }));
   assert.deepEqual(message, {
-    title: 'Приглашение в пространство', body: 'Анна приглашает вас в «Студия»', url: '/invite/tok%2F1', workspaceId: 'ws1',
+    title: 'Приглашение в пространство', body: 'Анна приглашает вас в «Студия». Ссылка для принятия — в письме',
+    url: '/', workspaceId: 'ws1',
   });
 });
 

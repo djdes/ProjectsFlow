@@ -26,28 +26,26 @@ export type CommentMentionPayload = {
   readonly agentName?: string | null;
 };
 
-// Приглашение в проект. Создаётся при invite на email уже зарегистрированного юзера —
-// он видит уведомление с кнопкой «Принять» (token ведёт на /invite/:token).
+// Project invite (legacy, no longer created). Account emails are not verified, so the accept link
+// goes by email only and the token never travels in a notification.
 export type ProjectInvitePayload = {
   readonly type: 'project_invite';
   readonly projectId: string;
   readonly projectName: string;
   readonly role: 'editor' | 'viewer';
   readonly inviteId: string;
-  readonly token: string;
   readonly actorUserId: string;
   readonly actorDisplayName: string;
 };
 
-// Приглашение в пространство (спека unified-workspace §6). Создаётся при invite на email
-// зарегистрированного юзера — уведомление с кнопкой «Принять» (token → /invite/:token).
+// Workspace invite (spec unified-workspace §6), created for an invite to a registered email. The
+// accept link goes by email only: account emails are not verified.
 export type WorkspaceInvitePayload = {
   readonly type: 'workspace_invite';
   readonly workspaceId: string;
   readonly workspaceName: string;
   readonly role: 'editor' | 'viewer';
   readonly inviteId: string;
-  readonly token: string;
   readonly actorUserId: string;
   readonly actorDisplayName: string;
 };

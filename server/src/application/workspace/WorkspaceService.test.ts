@@ -11,7 +11,6 @@ import {
   WorkspaceNotEmptyError,
   CannotDeleteLastWorkspaceError,
   CannotDeleteDefaultWorkspaceError,
-  UserNotFoundByEmailError,
   NotProjectOwnerError,
   NotWorkspaceOwnerError,
 } from '../../domain/workspace/errors.js';
@@ -21,7 +20,6 @@ type Seed = {
   members?: Array<{ workspaceId: string; userId: string; role: WorkspaceRole }>;
   current?: Record<string, string>; // userId -> workspaceId
   projects?: Array<{ id: string; ownerId: string; workspaceId: string; isInbox?: boolean }>;
-  users?: Array<{ id: string; email: string }>;
 };
 
 function makeFakes(seed: Seed) {
@@ -32,7 +30,6 @@ function makeFakes(seed: Seed) {
   const members = (seed.members ?? []).map((m) => ({ ...m }));
   const current = new Map<string, string>(Object.entries(seed.current ?? {}));
   const projects = (seed.projects ?? []).map((p) => ({ ...p }));
-  const users = seed.users ?? [];
   const absorbCalls: Array<{ userId: string; targetWorkspaceId: string }> = [];
 
   let idSeq = 0;
@@ -171,13 +168,6 @@ function makeFakes(seed: Seed) {
       return projects.filter((p) => p.workspaceId === workspaceId).map((p) => ({ id: p.id, name: p.id, icon: null }));
     },
   };
-  const usersPort = {
-    async getByEmail(email: string) {
-      const u = users.find((x) => x.email === email);
-      return u ? { id: u.id } : null;
-    },
-  };
-
   // Фейковый task-порт тумблера воркера: помнит вызовы и «переносит» фиксированное число.
   const bulkCalls: Array<{ projectIds: readonly string[]; from: string; to: string }> = [];
   const tasksPort = {
@@ -189,7 +179,6 @@ function makeFakes(seed: Seed) {
   const service = new WorkspaceService({
     repo,
     projects: projectsPort,
-    users: usersPort,
     tasks: tasksPort,
     idGen,
   });
@@ -197,7 +186,7 @@ function makeFakes(seed: Seed) {
 }
 
 test('create: creates workspace, adds creator as owner, sets it current', async () => {
-  const { service, repo } = makeFakes({ users: [{ id: 'u1', email: 'u1@x' }] });
+  const { service, repo } = makeFakes({});
   const ws = await service.create('u1', { name: '  Team  ', icon: null });
   assert.equal(ws.name, 'Team');
   assert.equal(await repo.getCurrentWorkspaceId('u1'), ws.id);
@@ -259,68 +248,6 @@ test('changeMemberRole: demoting the last owner to viewer rejected', async () =>
   await assert.rejects(() => service.changeMemberRole('w1', 'u1', 'u1', 'viewer'), LastOwnerError);
 });
 
-test('addMember: unknown email rejected', async () => {
-  const { service } = makeFakes({
-    workspaces: [{ id: 'w1', ownerUserId: 'u1' }],
-    members: [{ workspaceId: 'w1', userId: 'u1', role: 'owner' }],
-    users: [{ id: 'u1', email: 'u1@x' }],
-  });
-  await assert.rejects(() => service.addMember('w1', 'u1', 'nobody@x', 'editor'), UserNotFoundByEmailError);
-});
-
-test('addMember: adds existing user by email', async () => {
-  const { service, repo } = makeFakes({
-    workspaces: [{ id: 'w1', ownerUserId: 'u1' }],
-    members: [{ workspaceId: 'w1', userId: 'u1', role: 'owner' }],
-    users: [{ id: 'u1', email: 'u1@x' }, { id: 'u2', email: 'u2@x' }],
-  });
-  const m = await service.addMember('w1', 'u1', 'u2@x', 'editor');
-  assert.equal(m.userId, 'u2');
-  assert.equal((await repo.getMembership('w1', 'u2'))?.role, 'editor');
-});
-
-test('addMember: сохраняет личное пространство и входящие участника', async () => {
-  const { service, repo, absorbCalls } = makeFakes({
-    workspaces: [
-      { id: 'w1', ownerUserId: 'u1', kind: 'team' },
-      { id: 'hub-2', ownerUserId: 'u2', kind: 'default' },
-    ],
-    members: [{ workspaceId: 'w1', userId: 'u1', role: 'owner' }],
-    projects: [{ id: 'inbox-2', ownerId: 'u2', workspaceId: 'hub-2', isInbox: true }],
-    users: [{ id: 'u1', email: 'u1@x' }, { id: 'u2', email: 'u2@x' }],
-    current: { u2: 'hub-2' },
-  });
-  await service.addMember('w1', 'u1', 'u2@x', 'editor');
-  assert.deepEqual(absorbCalls, []);
-  assert.notEqual(await repo.getById('hub-2'), null, 'личное пространство сохранено');
-  assert.equal(await repo.getCurrentWorkspaceId('u2'), 'hub-2', 'активное личное пространство не изменилось');
-});
-
-test('addMember: хаб с НЕ-inbox проектом — не сливаем (safety), хаб остаётся', async () => {
-  const { service, repo, absorbCalls } = makeFakes({
-    workspaces: [
-      { id: 'w1', ownerUserId: 'u1', kind: 'team' },
-      { id: 'hub-2', ownerUserId: 'u2', kind: 'default' },
-    ],
-    members: [{ workspaceId: 'w1', userId: 'u1', role: 'owner' }],
-    projects: [{ id: 'p-private', ownerId: 'u2', workspaceId: 'hub-2', isInbox: false }],
-    users: [{ id: 'u1', email: 'u1@x' }, { id: 'u2', email: 'u2@x' }],
-  });
-  await service.addMember('w1', 'u1', 'u2@x', 'editor');
-  assert.deepEqual(absorbCalls, []);
-  assert.notEqual(await repo.getById('hub-2'), null, 'хаб цел — приватный проект не раскрываем');
-});
-
-test('addMember: вступление без личного пространства не вызывает переносы', async () => {
-  const { service, absorbCalls } = makeFakes({
-    workspaces: [{ id: 'w1', ownerUserId: 'u1', kind: 'team' }],
-    members: [{ workspaceId: 'w1', userId: 'u1', role: 'owner' }],
-    users: [{ id: 'u1', email: 'u1@x' }, { id: 'u2', email: 'u2@x' }],
-  });
-  await service.addMember('w1', 'u1', 'u2@x', 'editor');
-  assert.deepEqual(absorbCalls, []);
-});
-
 test('delete: workspace with projects rejected', async () => {
   const { service } = makeFakes({
     workspaces: [{ id: 'w1', ownerUserId: 'u1' }, { id: 'w2', ownerUserId: 'u1' }],
@@ -359,7 +286,7 @@ test('delete: default hub rejected even when empty and non-last', async () => {
 });
 
 test('create: manual create makes a team workspace, not a default hub', async () => {
-  const { service } = makeFakes({ users: [{ id: 'u1', email: 'u1@x' }] });
+  const { service } = makeFakes({});
   const ws = await service.create('u1', { name: 'Клиент', icon: null });
   assert.equal(ws.kind, 'team');
 });

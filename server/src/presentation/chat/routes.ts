@@ -5,7 +5,9 @@ import type { ChatService, SendAttachmentDescriptor } from '../../application/ch
 import type { ChatEventHub } from '../../infrastructure/realtime/ChatEventHub.js';
 import type { AttachmentStorage } from '../../application/task/AttachmentStorage.js';
 import type { ChatStreamEvent } from '../../domain/chat/ChatEvent.js';
+import { inlineImageType, storedMimeType } from '../../domain/files/userFileMime.js';
 import { contentDisposition } from '../contentDisposition.js';
+import { applyUserFileHeaders } from '../userFileHeaders.js';
 import { editMessageSchema, reactionSchema, markReadSchema } from './schemas.js';
 
 export type ChatRouterDeps = {
@@ -90,11 +92,12 @@ export function chatRouter(deps: ChatRouterDeps): Router {
         for (const f of files) {
           const filename = decodeUploadFilename(f.originalname);
           const storageKey = `chat/${workspaceId}/${deps.idGen()}.${extFromFilename(f.originalname)}`;
-          await deps.storage.put({ storageKey, data: f.buffer, mimeType: f.mimetype });
+          const mimeType = storedMimeType(f.mimetype);
+          await deps.storage.put({ storageKey, data: f.buffer, mimeType });
           attachments.push({
             storageKey,
             filename: filename.slice(0, 255),
-            mimeType: f.mimetype,
+            mimeType,
             sizeBytes: f.size,
           });
         }
@@ -191,11 +194,10 @@ export function chatRouter(deps: ChatRouterDeps): Router {
         res.status(404).json({ error: 'chat_attachment_not_found' });
         return;
       }
-      const isInlineImage =
-        att.mimeType.startsWith('image/') && att.mimeType !== 'image/svg+xml';
-      res.setHeader('X-Content-Type-Options', 'nosniff');
-      res.setHeader('Content-Type', isInlineImage ? att.mimeType : 'application/octet-stream');
-      res.setHeader('Content-Disposition', contentDisposition(att.filename, isInlineImage));
+      const imageType = inlineImageType(att.mimeType);
+      applyUserFileHeaders(res);
+      res.setHeader('Content-Type', imageType ?? 'application/octet-stream');
+      res.setHeader('Content-Disposition', contentDisposition(att.filename, imageType !== null));
       res.setHeader('Content-Length', data.data.byteLength.toString());
       res.setHeader('Cache-Control', 'private, max-age=31536000, immutable');
       res.send(data.data);

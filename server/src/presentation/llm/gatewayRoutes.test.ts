@@ -11,6 +11,8 @@ import type { TaskRepository } from '../../application/task/TaskRepository.js';
 import { LlmRateLimitedError } from '../../domain/llm/errors.js';
 import { llmGatewayRouter } from './gatewayRoutes.js';
 
+const openSpend = { access: async () => true, rateLimiter: { hit: () => true } };
+
 const authenticate = {
   async execute() {
     return {
@@ -31,7 +33,7 @@ async function listen(
   gateway: Pick<LlmGateway, 'forward'> = { forward: async () => ({ status: 200, headers: {}, body: null }) },
 ): Promise<{ server: Server; base: string }> {
   const app = express();
-  app.use('/api/agent', llmGatewayRouter({ authenticate, gateway: gateway as LlmGateway, text, tasks }));
+  app.use('/api/agent', llmGatewayRouter({ authenticate, gateway: gateway as LlmGateway, text, tasks, spend: openSpend }));
   const server = createServer(app);
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   return { server, base: `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/agent` };

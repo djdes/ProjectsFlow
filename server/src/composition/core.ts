@@ -59,7 +59,6 @@ export const workspaceService = new WorkspaceService({
   repo: workspaceRepo,
   members: projectMemberRepo,
   projects: projectRepo,
-  users: userRepo,
   // Выключение воркера уводит задачи из его колонки в черновики (db/152). Ленивая
   // обёртка, а не прямая ссылка: taskRepo собирается ниже по файлу, и обращение к нему
   // здесь упало бы в TDZ ещё на старте процесса.

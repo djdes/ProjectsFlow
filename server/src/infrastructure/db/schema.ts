@@ -1109,6 +1109,8 @@ export const agentTokens = mysqlTable(
     taskId: char('task_id', { length: 36 }),
     parentTokenId: char('parent_token_id', { length: 36 }),
     expiresAt: timestamp('expires_at'),
+    // db/197: 'device' for tokens issued through device-code approval, NULL for manual ones.
+    issuedVia: varchar('issued_via', { length: 16 }),
     createdAt: createdAtCol(),
     lastUsedAt: timestamp('last_used_at'),
     revokedAt: timestamp('revoked_at'),

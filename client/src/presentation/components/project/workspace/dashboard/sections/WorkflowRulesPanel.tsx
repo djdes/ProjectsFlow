@@ -27,6 +27,7 @@ import {
   WORKFLOW_STATUS_LABELS,
   WORKFLOW_TRIGGER_LABELS,
   describeAction,
+  describeLastRun,
   describeTrigger,
 } from "./workflowLabels";
 
@@ -200,26 +201,27 @@ export function WorkflowRulesPanel({
                 )}
               />
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium">{rule.name}</p>
-                <p className="truncate text-xs text-muted-foreground">
+                <p className="break-words text-sm font-medium sm:truncate">{rule.name}</p>
+                <p className="break-words text-xs text-muted-foreground sm:truncate">
                   {describeTrigger(rule.trigger)} ⇒ {describeAction(rule.action)}
                   {rule.action.type === "delegate"
                     ? ` (${memberLabel(rule.action.assigneeUserId)})`
                     : ""}
                 </p>
-                {rule.lastStatus ? (
-                  <p
-                    className={cn(
-                      "mbs-0.5 truncate text-2xs",
-                      rule.lastStatus.startsWith("error") ||
-                        rule.lastStatus.startsWith("disabled")
-                        ? "text-warning"
-                        : "text-muted-foreground",
-                    )}
-                  >
-                    Последний запуск: {rule.lastStatus}
-                  </p>
-                ) : null}
+                {rule.lastStatus ? (() => {
+                  const run = describeLastRun(rule.lastStatus, rule.lastRunAt);
+                  return (
+                    <p
+                      className={cn(
+                        "mbs-0.5 break-words text-2xs sm:truncate",
+                        run.warn ? "text-warning" : "text-muted-foreground",
+                      )}
+                      title={run.text}
+                    >
+                      {run.text}
+                    </p>
+                  );
+                })() : null}
               </div>
               <Button
                 size="sm"

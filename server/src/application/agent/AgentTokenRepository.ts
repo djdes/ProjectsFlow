@@ -11,6 +11,7 @@ export type CreateAgentTokenInput = {
   readonly taskId?: string | null;
   readonly parentTokenId?: string | null;
   readonly expiresAt?: Date | null;
+  readonly issuedVia?: 'device' | null;
 };
 
 export interface AgentTokenRepository {
@@ -20,6 +21,8 @@ export interface AgentTokenRepository {
   // Возвращает только не-revoked токены.
   findActiveByHash(hash: string): Promise<AgentToken | null>;
   revoke(id: string, userId: string): Promise<boolean>;
+  // Revokes the user's tokens issued by device-code approval, with their project capabilities.
+  revokeDeviceIssued(userId: string): Promise<void>;
   revokeProjectCapability(id: string, userId: string, parentTokenId: string): Promise<boolean>;
   // Активные (не revoked, не истёкшие) project-scoped child-токены проекта (db/126).
   // Раздел Agents показывает по ним «какими capabilities владеет воркер прямо сейчас».
