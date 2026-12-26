@@ -61,3 +61,34 @@ export function describeAction(action: WorkflowAction): string {
       return `дёрнуть вебхук на событии ${action.event}`;
   }
 }
+
+// Итог последнего запуска словами. Сервер пишет служебный код ('ok', 'disabled:cascade',
+// 'error:<причина>', 'skipped:…'); до 26.12.2026 он показывался как есть: «Последний запуск: ok».
+export function describeLastRun(
+  status: string,
+  lastRunAt: string | null,
+): { readonly text: string; readonly warn: boolean } {
+  const at = formatRunAt(lastRunAt);
+  const when = at ? ` ${at}` : "";
+  if (status === "ok") return { text: `Сработало${when}`, warn: false };
+  if (status.startsWith("disabled")) {
+    return { text: `Выключено${when}: правило запускало само себя`, warn: true };
+  }
+  if (status.startsWith("skipped")) {
+    return { text: `Пропущено${when}: слишком длинная цепочка правил`, warn: false };
+  }
+  if (status.startsWith("error")) {
+    const reason = status.slice("error".length).replace(/^:\s*/, "").trim();
+    return { text: `Не сработало${when}${reason ? `: ${reason}` : ""}`, warn: true };
+  }
+  return { text: `Последний запуск${when}`, warn: false };
+}
+
+function formatRunAt(iso: string | null): string | null {
+  if (!iso) return null;
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return null;
+  return date
+    .toLocaleString("ru-RU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
+    .replace(" г.", "");
+}
