@@ -13,7 +13,7 @@ const setLocaleSchema = z.object({
   locale: z.enum(LOCALES),
 });
 
-// PUT /api/me/locale — язык интерфейса текущего пользователя (users.locale, db/197).
+// PUT /api/me/locale — язык интерфейса текущего пользователя (users.locale, db/198).
 // Пишем только в свою запись: id берётся из сессии, не из тела.
 export function meLocaleRouter(deps: Deps): Router {
   const router = Router();

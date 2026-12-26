@@ -45,7 +45,7 @@ export interface UserRepository {
   updatePasswordHash(id: string, passwordHash: string): Promise<void>;
   // Установка/сброс аватара (URL на served-файл). null — удалить аватар.
   setAvatarUrl(id: string, avatarUrl: string | null): Promise<User>;
-  // Язык интерфейса (db/197). Значение уже проверено по LOCALES.
+  // Язык интерфейса (db/198). Значение уже проверено по LOCALES.
   setLocale(id: string, locale: Locale): Promise<void>;
 
   // Telegram-привязка. Все методы opt-in: если юзер не использует TG — никогда не зовутся.

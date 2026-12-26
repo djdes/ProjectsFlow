@@ -5,7 +5,7 @@ export type User = {
   readonly email: string;
   readonly displayName: string;
   readonly avatarUrl: string | null;
-  // Язык интерфейса, выбранный пользователем (db/197). null — ещё не выбран.
+  // Язык интерфейса, выбранный пользователем (db/198). null — ещё не выбран.
   readonly locale: Locale | null;
   // Системный admin/root: глобальный доступ ко всем проектам + раздел управления.
   readonly isAdmin: boolean;

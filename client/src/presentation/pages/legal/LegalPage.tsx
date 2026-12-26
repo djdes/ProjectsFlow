@@ -1,3 +1,4 @@
+// i18n-ignore-file: the legal documents are published in Russian only.
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { ProductMark } from '@/presentation/auth/AuthFormCard';
@@ -16,7 +17,7 @@ const DETAILS = [
 export function LegalPage({ title, children }: { title: string; children: ReactNode }): React.ReactElement {
   return (
     <main className="h-dvh overflow-y-auto bg-background pbe-[max(3rem,env(safe-area-inset-bottom))] pbs-[max(2rem,env(safe-area-inset-top))] pe-[max(1rem,env(safe-area-inset-right))] ps-[max(1rem,env(safe-area-inset-left))]">
-      <article className="mx-auto flex w-full max-w-2xl flex-col gap-4 text-sm leading-relaxed [&_h2]:mbs-4 [&_h2]:text-base [&_h2]:font-semibold [&_li]:mbs-1 [&_ol]:list-decimal [&_ol]:ps-5 [&_ul]:list-disc [&_ul]:ps-5">
+      <article lang="ru" className="mx-auto flex w-full max-w-2xl flex-col gap-4 text-sm leading-relaxed [&_h2]:mbs-4 [&_h2]:text-base [&_h2]:font-semibold [&_li]:mbs-1 [&_ol]:list-decimal [&_ol]:ps-5 [&_ul]:list-disc [&_ul]:ps-5">
         <Link to="/" className="flex items-center gap-2 self-start">
           <ProductMark />
           <span className="font-semibold">ProjectsFlow</span>

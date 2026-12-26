@@ -1,4 +1,4 @@
-// Языки интерфейса (users.locale, db/197). Порядок списка фиксирован; NULL в БД = язык не выбран.
+// Языки интерфейса (users.locale, db/198). Порядок списка фиксирован; NULL в БД = язык не выбран.
 export const LOCALES = [
   'ru', 'en', 'be', 'kk', 'ky', 'uz', 'tg', 'tk', 'hy', 'az', 'ka', 'uk', 'ro', 'bg', 'hr', 'cs',
   'da', 'nl', 'et', 'fi', 'fr', 'de', 'el', 'hu', 'ga', 'it', 'lv', 'lt', 'mt', 'pl', 'pt', 'sk',
