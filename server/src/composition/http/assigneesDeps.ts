@@ -13,7 +13,8 @@ import { SaveDigestSettings } from '../../application/digest/SaveDigestSettings.
 import { TriggerDailyDigestNow } from '../../application/digest/TriggerDailyDigestNow.js';
 import { idGenerator } from '../../infrastructure/id/idGenerator.js';
 import { productTelemetryRepo, projectMemberRepo, projectRepo, recentTaskViewRepo, resolveActiveWorkspace, resolveWorkspaceId, userRepo, workspaceRepo } from '../core.js';
-import { activityRecorder, activityRepo } from '../notifications.js';
+import { activityRecorder, activityRepo, notifyTaskChanged, workflowEffects } from '../notifications.js';
+import { TaskNotFoundError } from '../../domain/task/errors.js';
 import { digestSettingsRepo, resolveTaskOrigin, taskApprovalService, taskAttachmentRepo, taskCommentRepo, taskCommitRepo, taskRepo, telegramClient } from '../taskServices.js';
 import { isWorkspaceMember } from '../telegramComposer.js';
 import { sendDailyDigest } from '../digests.js';
@@ -52,6 +53,44 @@ export const meStatsHttpDeps: AppDeps['meStats'] = {
   listUnreadTasks: new ListUnreadTasks({ views: recentTaskViewRepo, resolveActiveWorkspace }),
 };
 
+const changeAssignee = new ChangeTaskAssignee({
+  approval: taskApprovalService,
+  getOrCreateInbox: new GetOrCreateInbox({
+    repo: projectRepo,
+    members: projectMemberRepo,
+    idGen: idGenerator,
+    resolveWorkspaceId,
+    isWorkspaceMember,
+  }),
+  projects: projectRepo,
+  members: projectMemberRepo,
+  tasks: taskRepo,
+  activityRecorder,
+});
+
+// Боевые эффекты правил «событие → действие» (холдер — у RunWorkflow в notifications.ts).
+// Правило создаёт тот, у кого есть update_project, и срабатывает без живого пользователя, поэтому
+// действие идёт от имени владельца проекта — через те же проверки, что и ручное назначение
+// (ответственным может стать только участник проекта). Доска узнаёт об изменении сразу.
+async function projectOwnerId(projectId: string): Promise<string> {
+  const project = await projectRepo.getById(projectId);
+  if (!project) throw new Error('проект не найден');
+  return project.ownerId;
+}
+workflowEffects.delegate = async (projectId, taskId, assigneeUserId) => {
+  const ownerId = await projectOwnerId(projectId);
+  const task = await changeAssignee.execute(projectId, taskId, ownerId, assigneeUserId);
+  notifyTaskChanged(task.projectId, [task.assignee.userId]);
+};
+workflowEffects.setPriority = async (projectId, taskId, priority) => {
+  const task = await taskRepo.getById(taskId);
+  if (!task || task.projectId !== projectId) throw new TaskNotFoundError(taskId);
+  if (task.priority === priority) return;
+  const updated = await taskRepo.update(taskId, { priority }, await projectOwnerId(projectId));
+  if (!updated) throw new TaskNotFoundError(taskId);
+  notifyTaskChanged(projectId, [updated.assignee.userId]);
+};
+
 export const assigneesHttpDeps: AppDeps['assignees'] = {
   listAssignedToMe,
   listAssignedToOthers,
@@ -82,18 +121,5 @@ export const assigneesHttpDeps: AppDeps['assignees'] = {
     members: projectMemberRepo,
     resolveOrigin: resolveTaskOrigin,
   }),
-  changeAssignee: new ChangeTaskAssignee({
-    approval: taskApprovalService,
-    getOrCreateInbox: new GetOrCreateInbox({
-      repo: projectRepo,
-      members: projectMemberRepo,
-      idGen: idGenerator,
-      resolveWorkspaceId,
-      isWorkspaceMember,
-    }),
-    projects: projectRepo,
-    members: projectMemberRepo,
-    tasks: taskRepo,
-    activityRecorder,
-  }),
+  changeAssignee,
 };

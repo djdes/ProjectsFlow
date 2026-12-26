@@ -251,7 +251,7 @@ function PreferencesCard(): React.ReactElement {
   const { theme, setTheme } = useTheme();
   const { animations, setAnimations } = useMotion();
   return (
-    <SettingsGroup title="Преференсы" description={'Выбор сохраняется локально в\u00a0этом браузере.'}>
+    <SettingsGroup title="Оформление" description={'Выбор сохраняется локально в\u00a0этом браузере.'}>
       <div className="space-y-2.5 px-3 py-3">
         <Label className="flex items-center gap-3 text-sm font-normal">
           <span className="grid size-6 place-items-center text-muted-foreground"><Sun className="size-[18px]" /></span>
