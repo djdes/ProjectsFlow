@@ -1,16 +1,18 @@
 import type { ProjectMemberRepository } from '../project/ProjectMemberRepository.js';
 import type { ProjectRepository } from '../project/ProjectRepository.js';
-import { requireProjectAccess } from '../project/projectAccess.js';
+import { isSystemAdmin, requireProjectAccess } from '../project/projectAccess.js';
 import type { RateLimiter } from '../ports/RateLimiter.js';
 import type { ServerRepository, UpdateServerPatch } from './ServerRepository.js';
 import type { CollectLocalSnapshot } from './CollectLocalSnapshot.js';
 import type { ProjectServer, ServerConfigInput } from '../../domain/monitoring/ProjectServer.js';
 import type { ServerSnapshot } from '../../domain/monitoring/ServerSnapshot.js';
 import {
+  LocalServerAdminOnlyError,
   NotLocalServerError,
   ServerNameInvalidError,
   ServerNotFoundError,
 } from '../../domain/monitoring/errors.js';
+import { isLogFilePath } from '../../domain/monitoring/logPath.js';
 
 type Deps = {
   readonly projects: ProjectRepository;
@@ -23,6 +25,14 @@ type Deps = {
 
 // Абсолютный путь без traversal/NUL/control-символов. Defense-in-depth — сам collector
 // дополнительно проверяет allowlist при чтении.
+function validateLogPath(path: string | null | undefined, field: string): string | null {
+  const value = validatePath(path, field);
+  if (value !== null && !isLogFilePath(value)) {
+    throw new ServerNameInvalidError(`${field}: можно указать только файл журнала (*.log)`);
+  }
+  return value;
+}
+
 function validatePath(path: string | null | undefined, field: string): string | null {
   if (path === null || path === undefined || path === '') return null;
   if (path.length > 500) throw new ServerNameInvalidError(`${field}: путь слишком длинный`);
@@ -108,6 +118,7 @@ export class ManageServers {
     const name = validateName(input.name);
 
     if (input.kind === 'local') {
+      await this.requirePlatformAdmin(userId);
       const existing = await this.deps.servers.getLocalForProject(projectId);
       if (existing) throw new ServerNameInvalidError('У проекта уже есть local-сервер');
     }
@@ -122,8 +133,8 @@ export class ManageServers {
       sshUser: input.sshUser ?? null,
       sshCredentialRef: input.sshCredentialRef ?? null,
       pm2ProcessNames: input.pm2ProcessNames ? [...input.pm2ProcessNames] : null,
-      nginxAccessLogPath: validatePath(input.nginxAccessLogPath, 'nginx_access_log_path'),
-      nginxErrorLogPath: validatePath(input.nginxErrorLogPath, 'nginx_error_log_path'),
+      nginxAccessLogPath: validateLogPath(input.nginxAccessLogPath, 'nginx_access_log_path'),
+      nginxErrorLogPath: validateLogPath(input.nginxErrorLogPath, 'nginx_error_log_path'),
       deployPath: validatePath(input.deployPath, 'deploy_path'),
       healthUrl: validateHealthUrl(input.healthUrl),
       enabled: input.enabled ?? true,
@@ -138,7 +149,8 @@ export class ManageServers {
     patch: ServerConfigInput,
   ): Promise<ProjectServer> {
     await requireProjectAccess(this.deps, projectId, userId, 'manage_monitoring');
-    await this.ensureServer(projectId, serverId);
+    const current = await this.ensureServer(projectId, serverId);
+    if (current.kind === 'local') await this.requirePlatformAdmin(userId);
 
     const next: UpdateServerPatch = {
       name: validateName(patch.name),
@@ -147,8 +159,8 @@ export class ManageServers {
       sshUser: patch.sshUser ?? null,
       sshCredentialRef: patch.sshCredentialRef ?? null,
       pm2ProcessNames: patch.pm2ProcessNames ? [...patch.pm2ProcessNames] : null,
-      nginxAccessLogPath: validatePath(patch.nginxAccessLogPath, 'nginx_access_log_path'),
-      nginxErrorLogPath: validatePath(patch.nginxErrorLogPath, 'nginx_error_log_path'),
+      nginxAccessLogPath: validateLogPath(patch.nginxAccessLogPath, 'nginx_access_log_path'),
+      nginxErrorLogPath: validateLogPath(patch.nginxErrorLogPath, 'nginx_error_log_path'),
       deployPath: validatePath(patch.deployPath, 'deploy_path'),
       healthUrl: validateHealthUrl(patch.healthUrl),
       enabled: patch.enabled ?? true,
@@ -174,6 +186,7 @@ export class ManageServers {
     await requireProjectAccess(this.deps, projectId, userId, 'manage_monitoring');
     const server = await this.ensureServer(projectId, serverId);
     if (server.kind !== 'local') throw new NotLocalServerError();
+    await this.requirePlatformAdmin(userId);
     if (!this.deps.rateLimiter.hit(`monitoring-collect:${userId}`, 20, 60_000)) {
       throw new ServerNameInvalidError('Слишком часто — попробуйте через минуту');
     }
@@ -194,6 +207,10 @@ export class ManageServers {
     const updated = await this.deps.servers.update(serverId, { mutedUntil });
     if (!updated) throw new ServerNotFoundError();
     return updated;
+  }
+
+  private async requirePlatformAdmin(userId: string): Promise<void> {
+    if (!(await isSystemAdmin(userId))) throw new LocalServerAdminOnlyError();
   }
 
   private async ensureServer(projectId: string, serverId: string): Promise<ProjectServer> {

@@ -1,4 +1,5 @@
 import { ProjectViewSkeleton } from '@/presentation/components/loading/LoadingLayouts';
+import { plural } from '@/lib/i18n/runtime';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -1124,7 +1125,7 @@ export function ProjectBoardViews({
               prop="status"
               label={`Статус: ${
                 state.filters.statuses.length > 2
-                  ? `${state.filters.statuses.length} значения`
+                  ? `${state.filters.statuses.length} ${plural(state.filters.statuses.length, 'значение', 'значения', 'значений')}`
                   : state.filters.statuses.map((s) => STATUS_LABEL[s]).join(', ')
               }`}
               filters={state.filters}
@@ -1137,7 +1138,7 @@ export function ProjectBoardViews({
               prop="priority"
               label={`Приоритет: ${
                 state.filters.priorities.length > 2
-                  ? `${state.filters.priorities.length} значения`
+                  ? `${state.filters.priorities.length} ${plural(state.filters.priorities.length, 'значение', 'значения', 'значений')}`
                   : state.filters.priorities.map((p) => PRIORITY_META[p].label).join(', ')
               }`}
               filters={state.filters}

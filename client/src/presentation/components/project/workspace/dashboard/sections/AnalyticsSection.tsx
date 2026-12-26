@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { plural } from '@/lib/i18n/runtime';
 import { BarChart3, Globe2, Loader2 } from "lucide-react";
 import { useContainer } from "@/infrastructure/di/container";
 import { cn } from "@/lib/utils";
@@ -184,7 +185,7 @@ function AppTrafficView({
               <div
                 key={day.date}
                 className="group flex min-w-3 flex-1 flex-col items-center justify-end gap-1"
-                title={`${day.date}: ${day.visits} визитов, ${day.sessions} сессий`}
+                title={`${day.date}: ${day.visits} ${plural(day.visits, 'визит', 'визита', 'визитов')}, ${day.sessions} ${plural(day.sessions, 'сессия', 'сессии', 'сессий')}`}
               >
                 {/* Столбики вырастают на пружине один за другим (pf-bar-grow, styles/motion.css). */}
                 <span
@@ -277,7 +278,7 @@ function ProjectCardAnalyticsView({
             <div
               key={day.date}
               className="group flex min-w-3 flex-1 flex-col items-center justify-end gap-1"
-              title={`${day.date}: ${day.count} просмотров, ${day.unique} зрителей`}
+              title={`${day.date}: ${day.count} ${plural(day.count, 'просмотр', 'просмотра', 'просмотров')}, ${day.unique} ${plural(day.unique, 'зритель', 'зрителя', 'зрителей')}`}
             >
               <span
                 className="pf-bar-grow w-full rounded-bs bg-primary/75 transition-colors group-hover:bg-primary"
@@ -339,8 +340,8 @@ function ProjectCardAnalyticsView({
         )}
       </section>
       <p className="text-xs text-muted-foreground">
-        В проекте {members.length} участников · опубликовано{" "}
-        {site?.fileCount ?? 0} файлов.
+        В проекте {members.length} {plural(members.length, 'участник', 'участника', 'участников')} · опубликовано{" "}
+        {site?.fileCount ?? 0} {plural(site?.fileCount ?? 0, 'файл', 'файла', 'файлов')}.
       </p>
     </>
   );

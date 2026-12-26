@@ -86,7 +86,8 @@ export async function resumeOrphanedCompose(c: ComposerCtx): Promise<number> {
       draft.tgChatId,
       text,
       parsed,
-      { projectId: draft.projectId, taskText: text },
+      // Исходного сообщения нет: проект черновика считаем угаданным (запасным), не явным.
+      { projectId: draft.projectId, taskText: text, pinned: false },
       coAssigneesOf(draft.segments).length >= 2
         ? coAssigneeAiText(text, coAssigneesOf(draft.segments))
         : buildAiText(c, text, null),

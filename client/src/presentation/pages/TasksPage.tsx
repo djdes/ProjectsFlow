@@ -32,6 +32,7 @@ import { randomCover } from '@/presentation/components/project/coverGallery';
 import { actionErrorMessage } from '@/lib/actionFeedback';
 import { hasOwnerRights } from '@/domain/project/ProjectMembership';
 import { useMediaQuery } from '@/presentation/hooks/useMediaQuery';
+import { ProjectStatusNotice } from '@/presentation/components/project/ProjectStatusNotice';
 
 // Ключ и чтение переключателя «Скрыть описание» — пер-проектные, живут вне компонента,
 // чтобы их можно было звать из инициализатора состояния и при смене проекта в рендере.
@@ -231,7 +232,7 @@ export function TasksPage(): React.ReactElement {
   const openDescription = (): void => {
     setDescriptionOpen(true);
     // Поле правки — сразу в фокус; наблюдателю просто показываем текст целиком.
-    requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Описание проекта"]')?.focus());
+    requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('textarea[data-project-description]')?.focus());
   };
   const addRandomCover = async (): Promise<void> => {
     if (coverBusy) return;
@@ -541,6 +542,8 @@ export function TasksPage(): React.ReactElement {
           </div>
         )}
       </div>
+
+      <ProjectStatusNotice project={data} canManage={canEditProject} />
 
       {/* key={data.id} — при переключении проекта доска полностью пересоздаётся. Иначе
           состояние inline-композера (composingStatus + открытый композер) переживало бы смену

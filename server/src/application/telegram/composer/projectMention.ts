@@ -12,7 +12,8 @@ export function matchProjectMention<P extends { id: string; name: string }>(text
     if (brand && /^projects?[\s_-]*flow$/i.test(project.name.trim())) return true;
     if (colloquial && /^projects?[\s_-]*flow$/i.test(project.name.trim())) return true;
     const name = project.name.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    return name.length > 0 && new RegExp(String.raw`(^|[^\p{L}\p{N}_])(?:в|для)\s+` + name + END, 'iu').test(text);
+    // «по Wesetup» — тоже указание на проект (названия точные, «по» по ним не ловит ничего лишнего).
+    return name.length > 0 && new RegExp(String.raw`(^|[^\p{L}\p{N}_])(?:в|для|по)\s+` + name + END, 'iu').test(text);
   });
   return matches.length === 1 ? matches[0]! : null;
 }

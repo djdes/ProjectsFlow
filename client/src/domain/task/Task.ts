@@ -105,6 +105,8 @@ export const RUN_MODE_META: Record<RunMode, { label: string; description: string
 export type Task = {
   // Task-scoped capability returned by the direct task endpoint.
   readonly canEdit?: boolean;
+  // Остановка работы воркера: доступна любому редактору, который видит задачу, даже без canEdit.
+  readonly canCancelWork?: boolean;
   readonly canTransferProject?: boolean;
   readonly context?: {
     readonly projectName: string;

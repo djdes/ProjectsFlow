@@ -21,7 +21,7 @@ import { ProjectEventBroadcaster } from '../application/realtime/ProjectEventBro
 import { PublishingNotificationRepository } from '../infrastructure/notifications/PublishingNotificationRepository.js';
 import { PushNotificationDispatcher } from '../application/push/PushNotificationDispatcher.js';
 import { RealtimeHub } from '../infrastructure/realtime/RealtimeHub.js';
-import { type Task } from '../domain/task/Task.js';
+import { type Task, type TaskPriority } from '../domain/task/Task.js';
 import { TokenCipher } from '../infrastructure/llm/TokenCipher.js';
 import { VapidKeyProvider } from '../application/push/VapidKeyProvider.js';
 import { WebPushSender, WebPushVapidKeyGenerator } from '../infrastructure/push/WebPushSender.js';
@@ -101,16 +101,28 @@ export const manageWebhooks = new ManageWebhooks({
 // Эффекты действий (Telegram/вебхук) заполняются НИЖЕ, после конструирования реальных
 // сервисов (broadcastTelegramByTask объявлен позже по файлу). Мутируемый холдер разрывает
 // порядок инициализации: движок и рекордер строим здесь, эффекты подключаем как только они
-// есть. delegate/set_priority — доменно и в движке поддержаны, но их боевой эффект пока не
-// подключён (требует резолва актора/прав); в UI/журнале правило создаётся и валидируется.
+// есть. delegate/set_priority подключаются в composition/http/assigneesDeps.ts (там собран
+// ChangeTaskAssignee); до 26.12.2026 их эффекта не было вовсе — правило писало «ok», а задача
+// оставалась у прежнего ответственного и с прежним приоритетом.
 export const projectWorkflowRepo = new DrizzleProjectWorkflowRepository(db);
 export const workflowEffects: {
+  delegate?: (projectId: string, taskId: string, assigneeUserId: string) => Promise<void>;
+  setPriority?: (projectId: string, taskId: string, priority: TaskPriority) => Promise<void>;
   sendTelegram?: (projectId: string, message: string, taskId: string | null) => Promise<void>;
   triggerWebhook?: (projectId: string, event: WebhookEvent) => Promise<void>;
 } = {};
 export const runWorkflow = new RunWorkflow({
   workflows: projectWorkflowRepo,
   runner: new EffectWorkflowActionRunner({
+    // Без подключённого эффекта — ошибка, а не тихое «ok»: журнал правила не должен врать.
+    delegate: (p, t, u) => {
+      if (!workflowEffects.delegate) throw new Error('действие недоступно');
+      return workflowEffects.delegate(p, t, u);
+    },
+    setPriority: (p, t, pr) => {
+      if (!workflowEffects.setPriority) throw new Error('действие недоступно');
+      return workflowEffects.setPriority(p, t, pr);
+    },
     sendTelegram: (p, m, t) => workflowEffects.sendTelegram?.(p, m, t) ?? Promise.resolve(),
     triggerWebhook: (p, e) => workflowEffects.triggerWebhook?.(p, e) ?? Promise.resolve(),
   }),

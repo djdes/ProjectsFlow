@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { plural } from '@/lib/i18n/runtime';
 import { Loader2, Workflow } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useContainer } from "@/infrastructure/di/container";
@@ -110,7 +111,7 @@ export function WorkflowsSection({
                 Прогресс цикла
               </p>
               <p className="mbs-2 text-lg font-semibold">
-                {automation.tasksCreated} задач
+                {automation.tasksCreated} {plural(automation.tasksCreated, 'задача', 'задачи', 'задач')}
               </p>
               <p className="mbs-1 text-xs text-muted-foreground">
                 {automation.runStatus === "running"
@@ -126,8 +127,8 @@ export function WorkflowsSection({
               </p>
               <p className="mbs-2 text-lg font-semibold">
                 {automation.limitKind === "count"
-                  ? `${automation.limitCount ?? 0} задач`
-                  : `${automation.limitMinutes ?? 0} минут`}
+                  ? `${automation.limitCount ?? 0} ${plural(automation.limitCount ?? 0, 'задача', 'задачи', 'задач')}`
+                  : `${automation.limitMinutes ?? 0} ${plural(automation.limitMinutes ?? 0, 'минута', 'минуты', 'минут')}`}
               </p>
               <p className="mbs-1 text-xs text-muted-foreground">
                 Пауза {automation.pauseMinSeconds}–{automation.pauseMaxSeconds}{" "}

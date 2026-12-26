@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import type { User } from '@/domain/user/User';
 import type { LoginInput, RegisterInput } from '@/application/auth/AuthRepository';
 import { useContainer } from '@/infrastructure/di/container';
+import { useAccountLocale } from '@/presentation/auth/useAccountLocale';
 
 type AuthStatus = 'loading' | 'authenticated' | 'anonymous' | 'unavailable';
 
@@ -23,6 +24,7 @@ export function AuthProvider({ children }: { children: ReactNode }): React.React
   const [status, setStatus] = useState<AuthStatus>('loading');
   const [user, setUser] = useState<User | null>(null);
   const generation = useRef(0);
+  useAccountLocale(user);
 
   const retrySession = useCallback(async (): Promise<void> => {
     const current = ++generation.current;

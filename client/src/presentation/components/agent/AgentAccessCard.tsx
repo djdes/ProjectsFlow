@@ -99,8 +99,8 @@ export function AgentAccessCard(): React.ReactElement {
               Доступ для агентов
             </CardTitle>
             <CardDescription>
-              Токены для внешних агентов (Claude Code MCP-сервер и пр.). Дают доступ к&nbsp;credentials
-              твоих проектов через API.
+              Токены для внешних агентов (Claude Code MCP-сервер и пр.). Дают доступ к&nbsp;секретам
+              ваших проектов через API.
             </CardDescription>
           </div>
           <Button size="sm" onClick={() => setCreateOpen(true)}>
@@ -113,7 +113,7 @@ export function AgentAccessCard(): React.ReactElement {
             <p className="text-sm text-muted-foreground">Загружаем…</p>
           ) : active.length === 0 ? (
             <p className="text-sm text-muted-foreground">
-              Пока нет активных токенов. Создай первый — он понадобится для подключения MCP-сервера
+              Пока нет активных токенов. Создайте первый — он понадобится для подключения MCP-сервера
               ProjectsFlow к&nbsp;Claude Code.
             </p>
           ) : (
@@ -304,7 +304,7 @@ function NewTokenRevealDialog({
         <div className="space-y-4">
           <div className="flex gap-2 rounded-md border border-warning/40 bg-warning/5 px-3 py-2 text-xs text-warning-ink">
             <TriangleAlert className="mbs-px size-3.5 shrink-0" aria-hidden="true" />
-            <span>Этот токен даёт доступ ко всем твоим credentials. Не публикуй его, храни в надёжном месте.</span>
+            <span>Этот токен даёт доступ ко всем секретам ваших проектов. Не публикуйте его, храните в надёжном месте.</span>
           </div>
 
           {/* Способ 1: промпт для Claude Code (рекомендуется) */}

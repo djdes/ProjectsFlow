@@ -25,7 +25,7 @@ import { pool } from '../../infrastructure/db/index.js';
 import { requestMemoScope } from '../../presentation/middleware/requestMemoScope.js';
 import { workspaceScope } from '../../presentation/middleware/workspaceScope.js';
 import { now, passwordHasher, passwordResetTokenRepo, projectMemberRepo, projectRepo, requestMemo, requestWorkspaceContext, sessionRepo, userRepo, workspaceRepo } from '../core.js';
-import { MAX_ATTACHMENT_BYTES, adminAuditLog, aiConversationEventHub, aiConversationService, appBaseUrl, attachmentStorage, buyPlan, getUserUsage, gitTokenDelegationRepo, githubTokenRepo, userActivityRepo, visibleTaskIds } from '../taskServices.js';
+import { MAX_ATTACHMENT_BYTES, adminAuditLog, agentTokenRepo, aiConversationEventHub, aiConversationService, appBaseUrl, attachmentStorage, buyPlan, getUserUsage, gitTokenDelegationRepo, githubTokenRepo, userActivityRepo, visibleTaskIds } from '../taskServices.js';
 import { mailingService } from '../messaging.js';
 import { SYNC_MAX_BLOB_BYTES, fileSyncService } from '../sitesAndApps.js';
 import { chatEventHub, chatService, liveEventHub, liveService } from '../liveAndChat.js';
@@ -100,6 +100,7 @@ export const authHttpDeps: AppDeps['auth'] = {
     users: userRepo,
     tokens: passwordResetTokenRepo,
     sessions: sessionRepo,
+    agentTokens: agentTokenRepo,
     passwordHasher,
     now,
   }),

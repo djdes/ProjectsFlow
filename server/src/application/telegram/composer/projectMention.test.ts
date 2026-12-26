@@ -16,6 +16,14 @@ test('natural references do not grant access or choose between ambiguous project
   assert.equal(matchProjectMention('написать слово проджект', [{ id: 'pf', name: 'ProjectsFlow' }]), null);
 });
 
+test('«по <название>» тоже указывает проект', () => {
+  const projects = [{ id: 'mag', name: 'Magday' }, { id: 'wse', name: 'Wesetup' }];
+  assert.equal(matchProjectMention('по Wesetup сделать отчёт', projects)?.id, 'wse');
+  assert.equal(matchProjectMention('по magday 1) цены', projects)?.id, 'mag');
+  // «по» перед обычным словом — не проект.
+  assert.equal(matchProjectMention('по задачам сделать отчёт', projects), null);
+});
+
 test('адрес сайта — не упоминание проекта, конец предложения — упоминание', () => {
   const projects = [{ id: 'tf', name: 'TasksFlow' }, { id: 'pf', name: 'ProjectsFlow' }];
   // Прод, 28.10.2026: «задачи … будут в tasksflow.ru» прикалывал всё сообщение к TasksFlow.

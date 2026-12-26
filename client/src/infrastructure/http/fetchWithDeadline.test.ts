@@ -7,7 +7,7 @@ test('deadline aborts a connection that never receives headers', async (t) => {
   t.mock.method(globalThis, 'fetch', (_url: string, init: RequestInit) => new Promise((_resolve, reject) => {
     init.signal!.addEventListener('abort', () => { aborted = true; reject(new Error('aborted')); });
   }));
-  await assert.rejects(fetchWithDeadline('/api/auth/me', {}, 15), /не ответил вовремя/);
+  await assert.rejects(fetchWithDeadline('/api/auth/me', {}, 15), { name: 'DeadlineError', message: /не ответил вовремя/ });
   assert.equal(aborted, true);
 });
 

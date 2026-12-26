@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { RequestRalphCancel, TaskNotActiveError } from './RequestRalphCancel.js';
+import { RevokeRalphCancel } from './RevokeRalphCancel.js';
 
 function harness(status = 'pending_approval', running = true, role = 'editor') {
   let writes = 0;
@@ -49,4 +50,35 @@ test('finishing between access check and conditional write cannot report false a
   const h = harness();
   h.deps.tasks.requestRalphCancel = async () => ({ id: 't', projectId: 'p', status: 'pending_approval', ralphCancelRequestedAt: null }) as never;
   await assert.rejects(h.service.execute(command), TaskNotActiveError);
+});
+
+// Именованный проект: задача ведётся другим участником, а запрашивает отмену редактор или зритель.
+function namedProject(role: 'viewer' | 'editor') {
+  const task = { id: 't', projectId: 'p', status: 'in_progress', createdBy: 'worker', assignee: { userId: 'worker' }, ralphCancelRequestedAt: null, ralphCancelRequestedBy: null };
+  const deps = {
+    projects: { getById: async () => ({ id: 'p', ownerId: 'owner', isInbox: false }) },
+    members: { findForProject: async (_p: string, userId: string) => (userId === 'outsider' ? null : { role: userId === 'viewer' ? 'viewer' : role }) },
+    tasks: {
+      getById: async () => task,
+      requestRalphCancel: async (_id: string, by: string) => ({ ...task, ralphCancelRequestedAt: new Date(), ralphCancelRequestedBy: by }),
+      clearRalphCancel: async () => ({ ...task, ralphCancelRequestedAt: null, ralphCancelRequestedBy: null }),
+    },
+    users: { getById: async () => ({ isAdmin: false }) },
+    live: { listSessions: async () => [{ projectId: 'p', status: 'running' }] },
+  };
+  return deps;
+}
+
+test('a project editor who is neither assignee nor owner can request and revoke a worker cancel', async () => {
+  const deps = namedProject('editor');
+  const requested = await new RequestRalphCancel(deps as never).execute({ projectId: 'p', taskId: 't', ownerUserId: 'editor' });
+  assert.ok(requested.ralphCancelRequestedAt);
+  const revoked = await new RevokeRalphCancel(deps as never).execute({ projectId: 'p', taskId: 't', ownerUserId: 'editor' });
+  assert.equal(revoked.ralphCancelRequestedAt, null);
+});
+
+test('a viewer and an outsider cannot request a worker cancel', async () => {
+  const deps = namedProject('editor');
+  await assert.rejects(new RequestRalphCancel(deps as never).execute({ projectId: 'p', taskId: 't', ownerUserId: 'viewer' }), { name: 'InsufficientProjectRoleError' });
+  await assert.rejects(new RequestRalphCancel(deps as never).execute({ projectId: 'p', taskId: 't', ownerUserId: 'outsider' }), { name: 'ProjectNotFoundError' });
 });

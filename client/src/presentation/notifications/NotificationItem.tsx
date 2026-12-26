@@ -1,4 +1,5 @@
 import { Trash2 } from 'lucide-react';
+import { plural } from '@/lib/i18n/runtime';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { plainDescription, plainTaskTitle } from '@/lib/taskTitleBody';
@@ -203,8 +204,8 @@ function describe(payload: NotificationPayload): NotificationView {
         avatarName: payload.projectName,
         context: feedProjectName(payload.projectName),
         subject: 'Сводка задач за день',
-        meta: `${payload.taskCount} задач`,
-        metaTitle: `«${feedProjectName(payload.projectName)}» · ${payload.taskCount} задач`,
+        meta: `${payload.taskCount} ${plural(payload.taskCount, 'задача', 'задачи', 'задач')}`,
+        metaTitle: `«${feedProjectName(payload.projectName)}» · ${payload.taskCount} ${plural(payload.taskCount, 'задача', 'задачи', 'задач')}`,
       };
     case 'support_ticket': {
       const from = payload.submitterDisplayName ?? 'Аноним';
@@ -279,20 +280,7 @@ export function NotificationItem({
       ) : actionUi === 'expired' || actionUi === 'declined' ? (
         <p className="pbs-0.5 text-meta text-muted-foreground">Приглашение больше не действует</p>
       ) : (
-        <div className="pbs-1">
-          <Button
-            size="sm"
-            className={buttonClass}
-            disabled={actionUi === 'busy'}
-            onClick={(e) => {
-              e.stopPropagation();
-              if (payload.type === 'project_invite') actions.handleAcceptInvite(n);
-              else actions.handleAcceptWorkspaceInvite(n);
-            }}
-          >
-            Принять
-          </Button>
-        </div>
+        <p className="pbs-0.5 text-meta text-muted-foreground">Принять — по ссылке из письма</p>
       );
   } else if (payload.type === 'join_request') {
     controls =

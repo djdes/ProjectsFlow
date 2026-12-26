@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { plural } from '@/lib/i18n/runtime';
 import { CheckCircle2, ChevronDown, ChevronRight, Loader2, MessageCircleQuestion } from 'lucide-react';
 import { toast } from '@/components/ui/sonner';
 import { cn } from '@/lib/utils';
@@ -455,7 +456,7 @@ function TaskLiveChat({
         {/* «Отменить работу» — только пока воркер реально работает (или ждём подтверждения
             уже запрошенной отмены). Запаркованная/упавшая задача получает «Запустить снова». */}
         {isWorking || task.ralphCancelRequestedAt ? (
-          canEdit ? <CancelWorkButton task={task} workerRunning={isWorking} onChanged={handleCancelChanged} /> : null
+          canEdit || sourceTask.canCancelWork === true ? <CancelWorkButton task={task} workerRunning={isWorking} onChanged={handleCancelChanged} /> : null
         ) : task.status === 'awaiting_clarification' ? (
           <>
             <TaskDrawerComposer
@@ -871,7 +872,7 @@ function FinalDiffs({
         aria-expanded={open}
       >
         <ChevronRight className={cn('size-3.5 shrink-0 motion-safe:transition-transform', open && 'rotate-90')} />
-        <span>Изменения: {files.length} файл(ов)</span>
+        <span>Изменения: {files.length} {plural(files.length, 'файл', 'файла', 'файлов')}</span>
         <span className="ms-1 normal-case tracking-normal text-done">+{totalAdd}</span>
         <span className="normal-case tracking-normal text-destructive">−{totalDel}</span>
       </button>

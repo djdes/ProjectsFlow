@@ -285,7 +285,7 @@ export class HttpTaskRepository implements TaskRepository {
 
   async get(projectId: string, taskId: string): Promise<Task> {
     const { task } = await this.client.get<{ task: TaskDto }>(`/projects/${projectId}/tasks/${taskId}`);
-    return { ...fromDto(task), canEdit: task.canEdit };
+    return { ...fromDto(task), canEdit: task.canEdit, canCancelWork: task.canCancelWork };
   }
   async getDispatcherHeartbeat(projectId: string, taskId: string): Promise<DispatcherHeartbeat> {
     const body = await this.client.get<{ dispatcherAssigned?: boolean; lastSeenAt?: string | null; trackedSince?: string; serverNow?: string }>(
@@ -376,7 +376,7 @@ export class HttpTaskRepository implements TaskRepository {
       `/projects/${projectId}/tasks/${taskId}/versions/${versionId}/restore`,
       {},
     );
-    return { ...fromDto(task), canEdit: task.canEdit };
+    return { ...fromDto(task), canEdit: task.canEdit, canCancelWork: task.canCancelWork };
   }
   async listCommits(projectId: string, taskId: string): Promise<TaskCommit[]> {
     const { commits } = await this.client.get<{ commits: CommitDto[] }>(

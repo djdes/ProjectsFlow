@@ -16,6 +16,7 @@ type UserDto = {
   displayName: string;
   avatarUrl: string | null;
   isAdmin?: boolean;
+  locale?: string | null;
   createdAt: string;
 };
 
@@ -26,6 +27,7 @@ function fromDto(dto: UserDto): User {
     displayName: dto.displayName,
     avatarUrl: dto.avatarUrl,
     isAdmin: dto.isAdmin ?? false,
+    locale: dto.locale ?? null,
   };
 }
 

@@ -62,6 +62,11 @@ export class HttpNotificationRepository implements NotificationRepository {
     return count;
   }
 
+  async countUnreadInOtherWorkspaces(): Promise<Readonly<Record<string, number>>> {
+    const { counts } = await httpClient.get<{ counts?: Record<string, number> }>('/notifications/unread-by-workspace');
+    return counts ?? {};
+  }
+
   async countActionableUnread(): Promise<number> {
     const { count } = await httpClient.get<{ count: number }>('/notifications/unread-count?actionable=1');
     return count;

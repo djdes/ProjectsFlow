@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { plural } from '@/lib/i18n/runtime';
 import { CloudAlert, Loader2 } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
@@ -88,11 +89,7 @@ function formatSavedAt(savedAt: number): string {
 // Согласуем и существительное, и глагол: «1 правка не сохранена», «2 правки не
 // сохранены», «5 правок не сохранено».
 function unsavedPhrase(count: number): string {
-  const mod10 = count % 10;
-  const mod100 = count % 100;
-  if (mod10 === 1 && mod100 !== 11) return `${count} правка не сохранена`;
-  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return `${count} правки не сохранены`;
-  return `${count} правок не сохранено`;
+  return `${count} ${plural(count, 'правка не сохранена', 'правки не сохранены', 'правок не сохранено')}`;
 }
 
 // Индикатор сохранения в шапке левой панели Project Studio (паттерн из Base44).

@@ -1,4 +1,5 @@
 import { ChevronRight, Server } from 'lucide-react';
+import { plural } from '@/lib/i18n/runtime';
 import { cn } from '@/lib/utils';
 import { relativeTime } from '@/lib/relativeTime';
 import type { ServerWithLatest } from '@/domain/monitoring/Server';
@@ -90,7 +91,7 @@ export function ServerRow({
               'inline-flex min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-semibold',
               severityChipClass(worstSeverity(alerts)),
             )}
-            aria-label={`${alerts.length} активных алертов`}
+            aria-label={`${alerts.length} ${plural(alerts.length, 'активный алерт', 'активных алерта', 'активных алертов')}`}
           >
             {alerts.length}
           </span>

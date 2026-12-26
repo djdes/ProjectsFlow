@@ -176,6 +176,7 @@ import type { GetTelegramStatus } from '../application/telegram/GetTelegramStatu
 import type { PairTelegramAccount } from '../application/telegram/PairTelegramAccount.js';
 import type { HandleTelegramWebhook } from '../application/telegram/HandleTelegramWebhook.js';
 import type { SendAgentTelegramNotification } from '../application/telegram/SendAgentTelegramNotification.js';
+import type { AuthorizeAgentNotification } from '../application/telegram/authorizeAgentNotification.js';
 import type { BroadcastTelegramNotificationByTask } from '../application/telegram/BroadcastTelegramNotificationByTask.js';
 import type { NotifyIncidentGroup } from '../application/telegram/NotifyIncidentGroup.js';
 import type { CreateTaskComment } from '../application/task/CreateTaskComment.js';
@@ -242,6 +243,9 @@ import type { AckRalphCancel } from '../application/task/AckRalphCancel.js';
 import type { ProjectMemberRepository } from '../application/project/ProjectMemberRepository.js';
 import { sessionFromCookie } from './middleware/sessionFromCookie.js';
 import { errorHandler } from './middleware/errorHandler.js';
+import { trustLocalProxy } from './middleware/trustLocalProxy.js';
+import { commonJsonBody } from './middleware/commonJsonBody.js';
+import { readSessionCookie } from './sessionCookie.js';
 import { securityHeaders, csrfOriginGuard } from './middleware/securityHeaders.js';
 import { config } from './config.js';
 import { authRouter } from './auth/routes.js';
@@ -288,6 +292,7 @@ import { meTelegramRouter } from './me/telegramRoutes.js';
 import { meNotificationPrefsRouter } from './me/notificationPrefsRoutes.js';
 import { meKanbanColorsRouter } from './me/kanbanColorsRoutes.js';
 import { meUiPrefsRouter } from './me/uiPrefsRoutes.js';
+import { meLocaleRouter } from './me/localeRoutes.js';
 import { sharedMembersRouter } from './me/sharedMembersRoutes.js';
 import { telegramWebhookRouter } from './telegram/webhookRoutes.js';
 import { workflowRouter } from './automation/workflowRoutes.js';
@@ -296,6 +301,7 @@ import { taskAssigneesRouter } from './assignees/routes.js';
 import { meStatsRouter } from './stats/routes.js';
 import { desktopNotesRouter } from './desktop-notes/routes.js';
 import { accountTokenOnTaskPaths } from './desktop-notes/accountTokenPaths.js';
+import { antiCloneGuard, securityCheckRouter, type AntiCloneDeps } from './security/antiClone.js';
 import type { DesktopNotesService } from '../application/desktop-notes/DesktopNotesService.js';
 import { pushRouter } from './push/routes.js';
 import type { ManagePushSubscriptions } from '../application/push/ManagePushSubscriptions.js';
@@ -370,6 +376,7 @@ import type { LlmGateway } from '../application/llm/LlmGateway.js';
 import type { GenerateLlmText } from '../application/llm/LlmTextGenerator.js';
 import { llmAdminRouter } from './llm/adminRoutes.js';
 import { llmGatewayRouter } from './llm/gatewayRoutes.js';
+import type { AiSpend } from './middleware/requireAiGateway.js';
 import './types.js'; // глобальное расширение Express.Request
 import type { GetDeploymentStatus } from '../application/deployment/GetDeploymentStatus.js';
 import { deploymentRouter } from './deployment/routes.js';
@@ -378,6 +385,10 @@ import { isSpaNotFound } from './spaRoutes.js';
 export type AppDeps = {
   readonly deployment?: GetDeploymentStatus;
   readonly imageGeneration?: ImageGenerationService;
+  // Who may spend the shared AI subscription, and the per-account limiter.
+  readonly aiSpend: AiSpend;
+  // Copy protection for signed-in browser sessions.
+  readonly antiClone?: AntiCloneDeps;
   readonly appErrors?: AppErrorReports;
   readonly voiceTranscriber?: VoiceTranscriber;
   readonly workspaceScope?: RequestHandler;
@@ -866,6 +877,7 @@ export type AppDeps = {
     readonly dispatchCommentNotifications: DispatchCommentNotifications;
     readonly sendTelegramNotification: SendAgentTelegramNotification;
     readonly broadcastTelegramByTask: BroadcastTelegramNotificationByTask;
+    readonly authorizeAgentNotification: AuthorizeAgentNotification;
     readonly notifyIncidentGroup?: NotifyIncidentGroup;
     readonly projects: ProjectRepository;
   };
@@ -920,6 +932,7 @@ export function createApp(deps: AppDeps): CreatedApp {
   const app = express();
 
   app.disable('x-powered-by');
+  trustLocalProxy(app);
   app.use(securityHeaders(deps.site.baseDomain));
   // LLM-шлюз для codex диспетчера — ДО общего express.json: codex шлёт всю историю сессии,
   // тело быстро перерастает лимит 256kb. Свой raw-парсер и Bearer-авторизация внутри.
@@ -930,18 +943,17 @@ export function createApp(deps: AppDeps): CreatedApp {
       gateway: deps.llm.gateway,
       text: deps.llm.text,
       tasks: deps.projects.tasks,
+      spend: deps.aiSpend,
     }),
   );
-  app.use(['/api/ai/stt', '/api/ai/transcribe', '/api/agent/stt', '/api/agent/transcribe'], express.json({ limit: '35mb' }));
-  // Текстовый шлюз Codex: до 100000 символов текста + 20000 инструкции — в кириллице это
-  // больше общего лимита 256kb.
-  app.use('/api/ai/text-jobs', express.json({ limit: '1mb' }));
   // Отчёты об ошибках программ — до общего express.json: хвост лога больше 256 КБ.
   if (deps.appErrors) {
     app.use('/api/app-errors', appErrorIngestRouter(deps.appErrors));
     app.use('/api/agent/app-errors', appErrorAgentRouter(deps.appErrors, deps.agent.authenticateAgentToken));
   }
-  app.use(express.json({ limit: '256kb' }));
+  // Speech to text and text jobs take large bodies, so their routers parse them only after
+  // authentication; everything else gets the small common limit here.
+  app.use(commonJsonBody);
   app.use(cookieParser());
 
   // App-backend рантайм: на site-поддомене <slug>.<baseDomain> запросы /api/auth/* и /api/data/*
@@ -1010,6 +1022,10 @@ export function createApp(deps: AppDeps): CreatedApp {
   if (deps.workspaceScope) app.use('/api', deps.workspaceScope);
   if (deps.requestMemoScope) app.use('/api', deps.requestMemoScope);
   app.use('/api', requestTabScope());
+  if (deps.antiClone) {
+    app.use('/api', antiCloneGuard(deps.antiClone));
+    app.use('/api/security', securityCheckRouter(deps.antiClone));
+  }
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true });
@@ -1071,7 +1087,7 @@ export function createApp(deps: AppDeps): CreatedApp {
   // Долговечные личные и проектные ИИ-чаты. Отдельный контур от коротких
   // ai-prompt-jobs: история сообщений не очищается вместе с очередью воркера.
   if (deps.imageGeneration) {
-    app.use('/api/ai/image-jobs', imageGenerationRouter(deps.imageGeneration, deps.agent.authenticateAgentToken));
+    app.use('/api/ai/image-jobs', imageGenerationRouter(deps.imageGeneration, deps.aiSpend, deps.agent.authenticateAgentToken));
     app.use('/api/agent/image-jobs', imageGenerationAgentRouter(deps.imageGeneration, deps.agent.authenticateAgentToken));
   }
   // Текстовый шлюз Codex (пара к image-jobs): очередь ai_prompt_jobs, mode='text'.
@@ -1079,9 +1095,10 @@ export function createApp(deps: AppDeps): CreatedApp {
     enqueueAiPromptJob: deps.agent.enqueueAiPromptJob,
     waitForAiPromptJob: deps.agent.waitForAiPromptJob,
     authenticate: deps.agent.authenticateAgentToken,
+    spend: deps.aiSpend,
   }));
   if (deps.voiceTranscriber) {
-    const sttRouter = voiceTranscriptionRouter(deps.voiceTranscriber, deps.agent.authenticateAgentToken);
+    const sttRouter = voiceTranscriptionRouter(deps.voiceTranscriber, deps.aiSpend, deps.agent.authenticateAgentToken);
     app.use(['/api/ai/stt', '/api/ai/transcribe', '/api/agent/stt', '/api/agent/transcribe'], sttRouter);
   }
   app.use('/api/ai', aiConversationRouter(deps.aiConversations));
@@ -1184,6 +1201,10 @@ export function createApp(deps: AppDeps): CreatedApp {
   app.use(
     '/api/me/ui-prefs',
     meUiPrefsRouter({ users: deps.telegram.users }),
+  );
+  app.use(
+    '/api/me/locale',
+    meLocaleRouter({ users: deps.telegram.users }),
   );
   app.use(
     '/api/me/shared-members',
@@ -1334,6 +1355,7 @@ export function createApp(deps: AppDeps): CreatedApp {
       dispatchCommentNotifications: deps.agent.dispatchCommentNotifications,
       sendTelegramNotification: deps.agent.sendTelegramNotification,
       broadcastTelegramByTask: deps.agent.broadcastTelegramByTask,
+      authorizeAgentNotification: deps.agent.authorizeAgentNotification,
       ...(deps.agent.notifyIncidentGroup ? { notifyIncidentGroup: deps.agent.notifyIncidentGroup } : {}),
       projects: deps.agent.projects,
       users: deps.telegram.users,
@@ -1436,7 +1458,6 @@ export function createApp(deps: AppDeps): CreatedApp {
   const hasLanding = existsSync(landingDist);
   const isDev = process.env['NODE_ENV'] !== 'production';
   const viteTarget = process.env['VITE_DEV_TARGET'] ?? 'http://localhost:5173';
-  const sessionCookieName = process.env['SESSION_COOKIE_NAME'] ?? 'pf_session';
 
   // Dev-gateway: проксируем всё что относится к Vite (HMR, source modules) и SPA-routes
   // на запущенный Vite-dev-server. Без этого фронт не доступен через Express в dev'е.
@@ -1570,7 +1591,7 @@ export function createApp(deps: AppDeps): CreatedApp {
   if (!isDev && hasClient) mountBuildAssets(app, '/assets', resolve(clientDist, 'assets'));
 
   // Главный роутинг: cookie-based для `/`, остальные пути — SPA.
-  const isAuthed = (req: Request): boolean => Boolean(req.cookies?.[sessionCookieName]);
+  const isAuthed = (req: Request): boolean => readSessionCookie(req) !== undefined;
 
   // Динамическая карта сайта: статика Astro + индексируемые публичные доски из JSON-снимка (0 SQL).
   app.get('/sitemap.xml', (req, res, next) => {

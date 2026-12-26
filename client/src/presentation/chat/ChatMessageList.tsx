@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { plural } from '@/lib/i18n/runtime';
 import { ArrowDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { ChatMessage } from '@/domain/chat/ChatMessage';
@@ -111,6 +112,21 @@ export function ChatMessageList(props: Props): React.ReactElement {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [messages]);
 
+  // Картинки вложений догружаются ПОСЛЕ прокрутки вниз: высота ленты растёт, а scrollTop
+  // остаётся прежним — последнее сообщение с фото было срезано по композер. Событие load
+  // не всплывает, ловим его в фазе захвата; пользователь был внизу — прилипаем снова.
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const onMediaLoad = (e: Event): void => {
+      if (!(e.target instanceof HTMLImageElement) || !atBottomRef.current) return;
+      el.scrollTop = el.scrollHeight;
+      beforeRef.current = { scrollHeight: el.scrollHeight, atBottom: true };
+    };
+    el.addEventListener('load', onMediaLoad, true);
+    return () => el.removeEventListener('load', onMediaLoad, true);
+  }, []);
+
   // Drag-выделение: зажать в области рядом с сообщением и протянуть мышью → сообщения под
   // протяжкой выделяются (для массового удаления). На пузыре/кнопке/ссылке не начинаем —
   // там работает выделение текста / клик.
@@ -215,7 +231,7 @@ export function ChatMessageList(props: Props): React.ReactElement {
           className="absolute inset-be-3 start-1/2 z-10 inline-flex -translate-x-1/2 items-center gap-1 rounded-full bg-primary px-3 py-1 text-xs font-medium text-primary-foreground shadow-float motion-safe:transition-transform motion-safe:hover:scale-105"
         >
           <ArrowDown className="size-3.5" />
-          {newCount > 0 ? `${newCount} новых` : 'Вниз'}
+          {newCount > 0 ? `${newCount} ${plural(newCount, 'новое', 'новых', 'новых')}` : 'Вниз'}
         </button>
       )}
     </div>

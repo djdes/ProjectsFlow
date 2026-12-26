@@ -12,6 +12,7 @@ import { SuggestionList, type SuggestionListHandle, type SuggestionItem } from '
 import { FloatingFormatMenu, type FloatingAnchor } from './FloatingFormatMenu';
 import { FormatMenu } from './FormatMenu';
 import { TaskTitleLine } from './extensions/taskTitleLine';
+import { isSuggestionMenuOpen } from './suggestionRender';
 import { extractClipboardFiles, isImageFile } from '@/presentation/components/attachments/files';
 
 export type { MentionMember };
@@ -485,6 +486,9 @@ export const RichTextEditor = React.forwardRef<RichTextEditorHandle, RichTextEdi
           return true;
         }
         if (event.key !== 'Enter') return false;
+        // Открыт список @-упоминаний или slash-меню — Enter выбирает пункт (его ловит плагин
+        // подсказок), а не отправляет комментарий с недописанным «@Ив».
+        if (isSuggestionMenuOpen()) return false;
         if (variant === 'title') {
           event.preventDefault();
           onSubmitRef.current?.();

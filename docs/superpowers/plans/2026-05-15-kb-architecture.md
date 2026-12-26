@@ -201,7 +201,7 @@ export type NewSecretRow = typeof secrets.$inferInsert;
 
 ```powershell
 Set-Location 'C:\www\ProjectsFlow\server'
-$env:DATABASE_URL = 'mysql://projectsflow:fIN7ip0jMrXtGnF2T1XZrCP0YCLWWnnX@127.0.0.1:3306/projectsflow'
+$env:DATABASE_URL = 'mysql://projectsflow:<пароль>@127.0.0.1:3306/projectsflow'
 npx drizzle-kit push --config=drizzle.config.ts --force
 ```
 
@@ -850,7 +850,7 @@ kbRepoFullName: varchar('kb_repo_full_name', { length: 255 }),
 
 ```powershell
 Set-Location 'C:\www\ProjectsFlow\server'
-$env:DATABASE_URL = 'mysql://projectsflow:fIN7ip0jMrXtGnF2T1XZrCP0YCLWWnnX@127.0.0.1:3306/projectsflow'
+$env:DATABASE_URL = 'mysql://projectsflow:<пароль>@127.0.0.1:3306/projectsflow'
 npx drizzle-kit push --config=drizzle.config.ts --force
 ```
 

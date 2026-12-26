@@ -35,6 +35,23 @@ test('read-only task does not expose worker cancellation', async () => {
   }
 });
 
+test('editor who does not manage the task can stop a running worker, but gets no other edit controls', async () => {
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(withProviders(
+      React.createElement(CancelWorkButton, {
+        task: { id: 'foreign', projectId: 'project', status: 'in_progress', canEdit: false, canCancelWork: true, ralphCancelRequestedAt: null } as Task,
+        workerRunning: true, onChanged: () => {},
+      }))));
+    assert.match(host.textContent!, /Отменить работу/);
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});
+
 test('revoke applies the response without a parent refetch, errors retain pending, fresh props win', async () => {
   const source = {
     id: 'task', projectId: 'project', status: 'in_progress',

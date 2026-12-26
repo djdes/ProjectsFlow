@@ -69,7 +69,7 @@ export class DeliverWorkspaceInvites {
             const id = `${hash.slice(0, 8)}-${hash.slice(8, 12)}-5${hash.slice(13, 16)}-8${hash.slice(17, 20)}-${hash.slice(20, 32)}`;
             await this.deps.notifications.create({ id, userId: user.id, payload: {
               type: 'workspace_invite', workspaceId: invite.workspaceId, workspaceName: workspace.name,
-              role: invite.role, inviteId: invite.id, token: invite.token,
+              role: invite.role, inviteId: invite.id,
               actorUserId: invite.createdByUserId, actorDisplayName,
             } });
           } catch (error) {
@@ -81,10 +81,10 @@ export class DeliverWorkspaceInvites {
         send('telegram', async () => {
           const user = await recipient;
           if (!user) return 'not_registered';
+          // No accept link here: the account email is not verified, only the mailbox gets the token.
           const result = await this.deps.telegram.execute({
             userId: user.id, kind: 'workspace_invite', skipDedupCheck: true,
-            text: `<b>Приглашение в пространство «${escapeHtml(workspace.name)}»</b>\n\n${escapeHtml(actorDisplayName)} приглашает вас в ProjectsFlow.\nРоль: ${invite.role === 'editor' ? 'Редактор' : 'Наблюдатель'}.\nДоступны проекты, выбранные для вас. Приглашение действует 7 дней.`,
-            replyMarkup: { inline_keyboard: [[{ text: 'Принять приглашение', url: acceptUrl }]] },
+            text: `<b>Приглашение в пространство «${escapeHtml(workspace.name)}»</b>\n\n${escapeHtml(actorDisplayName)} приглашает вас в ProjectsFlow.\nРоль: ${invite.role === 'editor' ? 'Редактор' : 'Наблюдатель'}.\nДоступны проекты, выбранные для вас. Приглашение действует 7 дней.\n\nЧтобы принять, откройте ссылку из письма на вашу почту или попросите ссылку у пригласившего.`,
           });
           if (result.status === 'ok') return 'sent';
           if (['not_connected', 'not_started', 'forbidden', 'pref_off'].includes(result.status)) return 'not_connected';

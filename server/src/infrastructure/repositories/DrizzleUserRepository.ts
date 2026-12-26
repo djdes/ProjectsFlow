@@ -14,14 +14,17 @@ import type { NotificationPrefs } from '../../domain/notifications/NotificationP
 import type { UiPrefs } from '../../domain/user/UiPrefs.js';
 import type { Subscription } from '../../domain/usage/Subscription.js';
 import type { PlanId } from '../../domain/usage/Plan.js';
+import { isLocale, type Locale } from '../../domain/user/locales.js';
 import { parseJsonCol } from './jsonCol.js';
 
-function toUser(row: UserRow): User {
+// Экспорт для тестов маппинга. Неизвестный код языка в БД отдаём как null.
+export function toUser(row: UserRow): User {
   return {
     id: row.id,
     email: row.email,
     displayName: row.displayName,
     avatarUrl: row.avatarUrl ?? null,
+    locale: isLocale(row.locale) ? row.locale : null,
     isAdmin: row.isAdmin,
     createdAt: row.createdAt,
   };
@@ -82,6 +85,10 @@ export class DrizzleUserRepository implements UserRepository {
 
   async updatePasswordHash(id: string, passwordHash: string): Promise<void> {
     await this.db.update(users).set({ passwordHash }).where(eq(users.id, id));
+  }
+
+  async setLocale(id: string, locale: Locale): Promise<void> {
+    await this.db.update(users).set({ locale }).where(eq(users.id, id));
   }
 
   async setAvatarUrl(id: string, avatarUrl: string | null): Promise<User> {

@@ -68,11 +68,11 @@ export function KbPage(): React.ReactElement {
         <PageTopBar>{breadcrumbs}</PageTopBar>
         <PageMessage
           className="min-h-0 flex-1"
-          title="KB не подключён"
-          description="Подключи KB-репо на странице проекта."
+          title="База знаний не подключена"
+          description="Здесь хранятся заметки и доступы проекта. Подключить базу можно в «Обзоре» проекта."
         >
           <Button asChild variant="outline">
-            <Link to={`/projects/${project.id}`}>К проекту</Link>
+            <Link to={`/projects/${project.id}/overview`}>Открыть обзор</Link>
           </Button>
         </PageMessage>
       </div>
@@ -92,7 +92,7 @@ export function KbPage(): React.ReactElement {
         </Button>
       </div>
       <p className="px-2 pbe-2 text-xs font-medium text-muted-foreground">
-        {project.name} / KB
+        {project.name} / База знаний
       </p>
       <KbSearchBar value={searchQuery} onChange={setSearchQuery} />
       {treeLoading && <ListSkeleton rows={5} />}

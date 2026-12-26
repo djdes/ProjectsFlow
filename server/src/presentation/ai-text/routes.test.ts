@@ -44,6 +44,8 @@ type Harness = {
   waitError?: Error;
 };
 
+const openSpend = { access: async () => true, rateLimiter: { hit: () => true } };
+
 function buildApp(h: Harness): express.Express {
   const authenticate = {
     async execute(token: string) {
@@ -54,7 +56,7 @@ function buildApp(h: Harness): express.Express {
     },
   } as unknown as AuthenticateAgentToken;
   const app = express();
-  app.use(express.json());
+  app.use(express.json({ limit: '14mb' }));
   // «Сессия»: пользователь есть, если нет Bearer и не попросили анонима.
   app.use((req: Request, _res: Response, next: NextFunction) => {
     if (!req.headers.authorization && !req.headers['x-anonymous']) {
@@ -78,6 +80,7 @@ function buildApp(h: Harness): express.Express {
       },
     },
     authenticate,
+    spend: openSpend,
   }));
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     res.status(err instanceof ZodError ? 400 : 500).json({ error: String(err) });
@@ -125,6 +128,40 @@ test('POST: инструкция необязательна, лишние пол
   });
   assert.equal(JSON.parse(h.enqueued[0]!.text).instructions, '');
   assert.equal(h.enqueued.length, 1);
+});
+
+const JPEG = '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJ';
+
+test('POST: картинки едут конвертом v2, без картинок конверт остаётся v1', async () => {
+  const h = harness();
+  await withServer(h, async (url) => {
+    const images = [{ mime: 'image/jpeg', data: JPEG }, { mime: 'image/png', data: JPEG }];
+    assert.equal((await post(url, { input: 'Кадры видеоотзыва', instructions: 'Видна тренировка?', images })).status, 202);
+  });
+  assert.deepEqual(JSON.parse(h.enqueued[0]!.text), {
+    v: 2,
+    instructions: 'Видна тренировка?',
+    input: 'Кадры видеоотзыва',
+    images: [{ mime: 'image/jpeg', data: JPEG }, { mime: 'image/png', data: JPEG }],
+  });
+});
+
+test('POST: неверные картинки отклоняются', async () => {
+  const h = harness();
+  await withServer(h, async (url) => {
+    const bad = [
+      [],
+      [{ mime: 'image/gif', data: JPEG }],
+      [{ mime: 'image/jpeg', data: 'data:image/jpeg;base64,' + JPEG }],
+      [{ mime: 'image/jpeg', data: JPEG, name: 'x.jpg' }],
+      Array.from({ length: 9 }, () => ({ mime: 'image/jpeg', data: JPEG })),
+      [{ mime: 'image/jpeg', data: 'A'.repeat(1_500_004) }],
+    ];
+    for (const images of bad) {
+      assert.equal((await post(url, { input: 'x', images })).status, 400, JSON.stringify(images).slice(0, 80));
+    }
+  });
+  assert.equal(h.enqueued.length, 0);
 });
 
 test('POST: лимит → 429', async () => {

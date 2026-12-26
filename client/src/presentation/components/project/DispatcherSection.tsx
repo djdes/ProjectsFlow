@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { plural } from '@/lib/i18n/runtime';
 import { Bot, Info, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { toast } from '@/components/ui/sonner';
@@ -110,14 +111,11 @@ export function DispatcherSection({ project, onChanged }: Props): React.ReactEle
               <div>
                 <p className="font-medium">Нет ralph-кандидатов</p>
                 <p className="text-muted-foreground">
-                  Ни у одного участника проекта <strong>и ни у одного админа</strong>{' '}
-                  нет активного agent-токена. Создай токен в{' '}
+                  Ни у одного участника проекта нет активного agent-токена. Создай токен в{' '}
                   <a href="/profile" className="text-foreground underline">
                     профиле
                   </a>{' '}
-                  и установи MCP — после этого станешь диспетчером. Админ с токеном
-                  тоже автоматически появится в списке (его можно назначить даже
-                  если он не member).
+                  и установи MCP — после этого станешь диспетчером.
                 </p>
               </div>
             </div>
@@ -139,7 +137,7 @@ export function DispatcherSection({ project, onChanged }: Props): React.ReactEle
                   <strong>{currentDispatcher.displayName}</strong>{' '}
                   <span className="text-xs text-muted-foreground">
                     ({currentDispatcher.activeTokenCount}{' '}
-                    {currentDispatcher.activeTokenCount === 1 ? 'токен' : 'токенов'})
+                    {plural(currentDispatcher.activeTokenCount, 'токен', 'токена', 'токенов')})
                   </span>
                 </p>
               ) : (
@@ -199,7 +197,7 @@ export function DispatcherSection({ project, onChanged }: Props): React.ReactEle
                           {!c.isMember ? ' [не member]' : ''}
                           {' · '}
                           {c.activeTokenCount}{' '}
-                          {c.activeTokenCount === 1 ? 'токен' : 'токенов'}
+                          {plural(c.activeTokenCount, 'токен', 'токена', 'токенов')}
                         </option>
                       ))}
                     </select>

@@ -148,6 +148,20 @@ export async function checkTaskModifyAccess(
   if (task.projectId !== project.id) throw new ProjectNotFoundError();
   if (await isTaskHiddenByRules(deps, project, task, userId)) throw new ProjectNotFoundError();
 
+  // Остановить работу воркера может любой редактор проекта, который видит задачу, — не только
+  // ответственный и владелец (по решению владельца продукта: задачи из Telegram ведёт владелец
+  // группы, и рядовой редактор иначе не мог бы остановить запущенного воркера). Остальные
+  // управляющие действия — по-прежнему только через canManageTask. Видимость задачи уже
+  // проверена выше; личные задачи «Входящих» идут прежним путём ниже.
+  if (action === 'cancel_agent_job' && !project.isInbox) {
+    if (await deps.members.isProjectHidden?.(project.id, userId)) throw new ProjectNotFoundError();
+    if (await canManageTask(deps, project, task, userId)) {
+      return { project, isAssignee: task.assignee.userId === userId };
+    }
+    await requireProjectAccess(deps, project.id, userId, action);
+    return { project, isAssignee: task.assignee.userId === userId };
+  }
+
   const managementActions: readonly ProjectAction[] = [
     'update_task', 'move_task', 'assign_task', 'delete_task',
     'delegate_task_to_agent', 'cancel_agent_job',

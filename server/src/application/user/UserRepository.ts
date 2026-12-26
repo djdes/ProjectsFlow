@@ -6,6 +6,7 @@ import type { KanbanDefaultColors } from '../../domain/kanban/KanbanSettings.js'
 import type { UiPrefs } from '../../domain/user/UiPrefs.js';
 import type { Subscription } from '../../domain/usage/Subscription.js';
 import type { PlanId } from '../../domain/usage/Plan.js';
+import type { Locale } from '../../domain/user/locales.js';
 
 // Поля, приходящие из Login Widget — сохраняются как есть. tg_chat_id/tg_started_at
 // заполняются позже из webhook'а /start.
@@ -44,6 +45,8 @@ export interface UserRepository {
   updatePasswordHash(id: string, passwordHash: string): Promise<void>;
   // Установка/сброс аватара (URL на served-файл). null — удалить аватар.
   setAvatarUrl(id: string, avatarUrl: string | null): Promise<User>;
+  // Язык интерфейса (db/198). Значение уже проверено по LOCALES.
+  setLocale(id: string, locale: Locale): Promise<void>;
 
   // Telegram-привязка. Все методы opt-in: если юзер не использует TG — никогда не зовутся.
   getTelegramLink(userId: string): Promise<TelegramLink | null>;

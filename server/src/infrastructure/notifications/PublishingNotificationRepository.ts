@@ -38,6 +38,10 @@ export class PublishingNotificationRepository implements NotificationRepository 
     return this.inner.countUnread(userId, workspaceId, opts);
   }
 
+  countUnreadMineByWorkspace(userId: string): Promise<ReadonlyMap<string, number>> {
+    return this.inner.countUnreadMineByWorkspace(userId);
+  }
+
   countActionableUnread(userId: string, workspaceId?: string): Promise<number> {
     return this.inner.countActionableUnread(userId, workspaceId);
   }

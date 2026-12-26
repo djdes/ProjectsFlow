@@ -14,6 +14,13 @@ import type {
   NotificationRepository,
 } from '../../application/notifications/NotificationRepository.js';
 
+// Invite links travel by email only; rows stored before that still carry the token.
+function withoutInviteToken(payload: NotificationPayload): NotificationPayload {
+  if (payload.type !== 'workspace_invite' && payload.type !== 'project_invite') return payload;
+  const { token: _token, ...rest } = payload as typeof payload & { readonly token?: string };
+  return rest;
+}
+
 function toNotification(row: NotificationRow): Notification {
   // MariaDB хранит JSON как LONGTEXT → mysql2 возвращает строку, а не объект.
   // drizzle-orm не парсит (нет mapFromDriverValue для json-колонки). Парсим вручную.
@@ -25,7 +32,7 @@ function toNotification(row: NotificationRow): Notification {
     id: row.id,
     workspaceId: row.workspaceId,
     userId: row.userId,
-    payload,
+    payload: withoutInviteToken(payload),
     readAt: row.readAt ?? null,
     createdAt: row.createdAt,
   };
@@ -160,6 +167,22 @@ export class DrizzleNotificationRepository implements NotificationRepository {
         opts?.since ? or(gt(notifications.createdAt, opts.since), inArray(notifications.type, ACTIONABLE)) : undefined,
         opts?.mineOnly ? mineFor(userId) : undefined));
     return Number(rows[0]?.count ?? 0);
+  }
+
+  async countUnreadMineByWorkspace(userId: string): Promise<ReadonlyMap<string, number>> {
+    const rows = await this.db
+      .select({ workspaceId: notifications.workspaceId, count: sql<number>`COUNT(*)` })
+      .from(notifications)
+      .innerJoin(
+        workspaceMembers,
+        and(eq(workspaceMembers.workspaceId, notifications.workspaceId), eq(workspaceMembers.userId, userId)),
+      )
+      .where(and(eq(notifications.userId, userId), isNull(notifications.readAt),
+        notInArray(notifications.type, [...PERSONAL_NOTIFICATION_TYPES]), mineFor(userId)))
+      .groupBy(notifications.workspaceId);
+    const counts = new Map<string, number>();
+    for (const r of rows) if (r.workspaceId) counts.set(r.workspaceId, Number(r.count));
+    return counts;
   }
 
   async countActionableUnread(userId: string, workspaceId?: string): Promise<number> {

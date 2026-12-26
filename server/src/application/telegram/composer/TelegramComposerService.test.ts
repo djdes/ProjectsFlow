@@ -108,6 +108,8 @@ function makeHarness(opts?: {
   standardGroups?: Record<number, string | null>;
   // Мок ИИ-выбора проекта смешанной группы (db/193): id проекта или '' — «не уверен».
   llmProjectPick?: string;
+  // Мок ИИ-перефразирования задачи человеку из смешанной группы.
+  llmRephrase?: { title: string; body: string } | 'fail';
 }) {
   const projects: { id: string; name: string; workspaceId?: string }[] = opts?.projects ?? [
     { id: 'p1', name: 'Альфа' },
@@ -126,6 +128,8 @@ function makeHarness(opts?: {
   const groupOrigins: any[] = [];
   let seq = 0;
   const createTaskCalls: CreateTaskCall[] = [];
+  // Входы задания ИИ-разбора (проверяем, с каким проектом-фокусом ушла компоновка).
+  const enqueuedJobs: any[] = [];
   const moveTaskCalls: any[] = [];
   const sent: { chatId: number; text: string }[] = [];
   const edits: { messageId: number; text: string; replyMarkup?: any }[] = [];
@@ -465,7 +469,8 @@ function makeHarness(opts?: {
       },
     },
     enqueueAiPromptJob: {
-      async execute(_input: any) {
+      async execute(input: any) {
+        enqueuedJobs.push(input);
         if (aiOutcome === 'enqueue-throw') throw new Error('ai disabled (тест → ручной флоу)');
         return { id: 'job1' } as any;
       },
@@ -527,6 +532,20 @@ function makeHarness(opts?: {
           },
         }
       : {}),
+    ...(opts?.llmRephrase !== undefined
+      ? {
+          llm: {
+            async generate(input: any) {
+              llmPrompts.push(input.input);
+              if (input.jsonSchema?.name !== 'rephrase_group_task') {
+                return { text: JSON.stringify({ projectId: '', reason: 't' }), model: 'test-llm', usage: null, costUsd: null };
+              }
+              if (opts.llmRephrase === 'fail') throw new Error('llm down');
+              return { text: JSON.stringify(opts.llmRephrase), model: 'test-llm', usage: null, costUsd: null };
+            },
+          },
+        }
+      : {}),
     ...(opts?.llmProjectPick !== undefined
       ? {
           llm: {
@@ -583,6 +602,7 @@ function makeHarness(opts?: {
     groupOrigins,
     drafts,
     createTaskCalls,
+    enqueuedJobs,
     moveTaskCalls,
     sent,
     edits,
@@ -2889,6 +2909,49 @@ test('рабочая группа: «+псевдоним» выбирает пр
   assert.equal([...h.drafts.values()][0]!.projectId, 'p1');
 });
 
+// --- Проект, угаданный по тексту, не пинит сегменты (прод: задачи магдея ушли в Subexpress.ru) ---
+const SUB_PROJECTS = [
+  { id: 'mag', name: 'Magday' },
+  { id: 'sub', name: 'Subexpress.ru' },
+  { id: 'dox', name: 'DocsFlow' },
+];
+const subOpts = { projects: SUB_PROJECTS, groupProjects: { [GROUP_CHAT]: ['mag', 'sub', 'dox'] }, standardGroups: { [GROUP_CHAT]: 'Скрипты' } };
+const SUB_TEXT = 'по магдей 1) Вернуть предзаказы 2) условия по опту взять от subexpress.ru';
+
+test('группа без «+проекта»: проект, упомянутый в тексте (сайт конкурента), не пинит сегменты ИИ', async () => {
+  const h = makeHarness({ ...subOpts, aiSegments: [
+    seg1({ id: 's1', title: 'Предзаказы', projectId: 'mag', projectName: 'Magday' }),
+    seg1({ id: 's2', title: 'Опт', projectId: 'dox', projectName: 'DocsFlow' }),
+    seg1({ id: 's3', title: 'Оплата', projectId: 'mag', projectName: 'Magday' }),
+  ] });
+  await h.service.startFromMessage(111, GROUP_CHAT, SUB_TEXT, gctx('u1'));
+  const draft = [...h.drafts.values()][0]!;
+  assert.deepEqual(draft.segments!.map((s) => s.projectId), ['mag', 'dox', 'mag']);
+  // Угаданный проект не уходит в ИИ как фокус: модель выбирает по пространству группы.
+  assert.equal(h.enqueuedJobs[0]!.projectId, null);
+});
+
+test('группа без «+проекта»: сегмент, где ИИ проект не выбрал, получает угаданный проект', async () => {
+  const h = makeHarness({ ...subOpts, aiSegments: [
+    seg1({ id: 's1', title: 'Предзаказы', projectId: 'mag', projectName: 'Magday' }),
+    seg1({ id: 's2', title: 'Опт', projectId: null, projectName: null }),
+  ] });
+  await h.service.startFromMessage(111, GROUP_CHAT, SUB_TEXT, gctx('u1'));
+  const draft = [...h.drafts.values()][0]!;
+  assert.deepEqual(draft.segments!.map((s) => s.projectId), ['mag', 'sub']);
+});
+
+test('+Проект пинит все сегменты, даже если ИИ выбрал другие проекты', async () => {
+  const h = makeHarness({ ...subOpts, aiSegments: [
+    seg1({ id: 's1', title: 'Раз', projectId: 'dox', projectName: 'DocsFlow' }),
+    seg1({ id: 's2', title: 'Два', projectId: 'sub', projectName: 'Subexpress.ru' }),
+  ] });
+  await h.service.startFromMessage(111, GROUP_CHAT, '+Magday 1) раз 2) два subexpress.ru', gctx('u1'));
+  const draft = [...h.drafts.values()][0]!;
+  assert.deepEqual(draft.segments!.map((s) => s.projectId), ['mag', 'mag']);
+  assert.equal(h.enqueuedJobs[0]!.projectId, 'mag');
+});
+
 // --- Режим группы incident (spec 2026-11-17, раздел 3) ---
 const INCIDENT_CHAT = -100777;
 const INCIDENT_KEY = 'incident-signing-key-not-a-secret-1234567';
@@ -3386,6 +3449,57 @@ test('смешанная группа: «Другой проект» — авт�
     assert.equal(h.createTaskCalls.length, 1);
     assert.equal((h.createTaskCalls[0] as any).projectId, 'yb');
     assert.match(h.edits.at(-1)?.text ?? '', /Подтверждено автором/);
+  }));
+
+test('смешанная группа: задача человеку перефразируется ИИ, оригинал — в комментарии', () =>
+  withIncidentKey(async () => {
+    const h = mixedHarness({ llmRephrase: { title: 'Сменить баннер на витрине', body: 'Заменить баннер на главной витрине.' } });
+    await h.service.startFromMessage(999, MIXED_CHAT, 'на витрине поменять баннер', mctx('u1', 'Ирина'), [], {
+      sourceKey: `m:${MIXED_CHAT}:41`, sourceMessageId: 41,
+    });
+    const card = h.sent.at(-1) as any;
+    const pick = card.replyMarkup.inline_keyboard.flat().find((b: any) => b.text === '👤 Создатель');
+    await h.service.handleCallback(mixedCq(pick.callback_data, 'pick'));
+    // Повторное нажатие после выбора — уже обработано, второй задачи нет.
+    await h.service.handleCallback(mixedCq(pick.callback_data, 'pick2'));
+    assert.equal(h.createTaskCalls.length, 1);
+    const call = h.createTaskCalls[0] as any;
+    assert.match(call.description, /^\*\*Сменить баннер на витрине\*\*\n\nЗаменить баннер на главной витрине\./);
+    assert.match(call.description, /от Ирина из Telegram/);
+    assert.ok((h as any).comments.some((cm: any) => /Оригинал сообщения:\*\*\n\nна витрине поменять баннер/.test(cm.body)));
+  }));
+
+test('смешанная группа: ИИ недоступен — задача человеку создаётся исходным текстом', () =>
+  withIncidentKey(async () => {
+    const h = mixedHarness({ llmRephrase: 'fail' });
+    await h.service.startFromMessage(999, MIXED_CHAT, 'на витрине поменять баннер', mctx('u1', 'Ирина'), [], {
+      sourceKey: `m:${MIXED_CHAT}:42`, sourceMessageId: 42,
+    });
+    const card = h.sent.at(-1) as any;
+    const pick = card.replyMarkup.inline_keyboard.flat().find((b: any) => b.text === '👤 Создатель');
+    await h.service.handleCallback(mixedCq(pick.callback_data, 'pick'));
+    assert.equal(h.createTaskCalls.length, 1);
+    assert.match((h.createTaskCalls[0] as any).description, /^на витрине поменять баннер\n\n— от Ирина из Telegram/);
+    // Причина сбоя ИИ видна автору, а не только в логе.
+    assert.ok(h.edits.some((e) => /Не удалось перефразировать: llm down/.test(e.text)));
+    assert.doesNotMatch(h.edits.at(-1)?.text ?? '', /Перефразирую/);
+  }));
+
+test('смешанная группа: временный сбой создания задачи человеку — бот сообщает, а не висит на «Перефразирую»', () =>
+  withIncidentKey(async () => {
+    const h = mixedHarness({
+      llmRephrase: { title: 'Сменить баннер', body: 'Заменить баннер.' },
+      createTaskError: () => new Error('connect ENOENT /run/mysqld/mysqld.sock'),
+    });
+    await h.service.startFromMessage(999, MIXED_CHAT, 'на витрине поменять баннер', mctx('u1', 'Ирина'), [], {
+      sourceKey: `m:${MIXED_CHAT}:43`, sourceMessageId: 43,
+    });
+    const card = h.sent.at(-1) as any;
+    const pick = card.replyMarkup.inline_keyboard.flat().find((b: any) => b.text === '👤 Создатель');
+    await h.service.handleCallback(mixedCq(pick.callback_data, 'pick'));
+    const last = h.edits.at(-1)?.text ?? '';
+    assert.doesNotMatch(last, /Перефразирую|Создаю задачу/);
+    assert.match(last, /Не получилось создать задачу|Не удалось создать задачу/);
   }));
 
 test('смешанная группа: у проекта нет воркера — автор выбирает исполнителя-человека', () =>

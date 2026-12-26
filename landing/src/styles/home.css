@@ -2964,6 +2964,20 @@ html:not(.js) .pf .hero {
   color: oklch(var(--white) / 0.5);
 }
 
+.foot__legal {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.pf .foot__legal a {
+  color: oklch(var(--white) / 0.7);
+}
+
+.pf .foot__legal a:hover {
+  color: oklch(var(--white));
+}
+
 .foot__word {
   margin-block-end: -0.12em;
   text-align: center;

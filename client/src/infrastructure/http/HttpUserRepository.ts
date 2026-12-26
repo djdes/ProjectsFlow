@@ -14,6 +14,7 @@ type UserDto = {
   displayName: string;
   avatarUrl: string | null;
   isAdmin?: boolean;
+  locale?: string | null;
   createdAt: string;
 };
 
@@ -24,6 +25,7 @@ function fromDto(dto: UserDto): User {
     displayName: dto.displayName,
     avatarUrl: dto.avatarUrl,
     isAdmin: dto.isAdmin ?? false,
+    locale: dto.locale ?? null,
   };
 }
 
@@ -49,6 +51,10 @@ export class HttpUserRepository implements UserRepository {
   async updateProfile(input: UpdateProfileInput): Promise<User> {
     const { user } = await httpClient.patch<{ user: UserDto }>('/auth/me', input);
     return fromDto(user);
+  }
+
+  async setLocale(locale: string): Promise<void> {
+    await httpClient.put<{ locale: string }>('/me/locale', { locale });
   }
 
   // multipart/form-data: httpClient под JSON, поэтому fetch вручную (как в attachments).

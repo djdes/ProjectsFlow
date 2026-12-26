@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { plural } from '@/lib/i18n/runtime';
 import {
   AlertTriangle,
   ArrowDown,
@@ -324,7 +325,7 @@ export function AppDataExplorer({
         </div>
 
         <div className="flex min-h-12 items-center justify-between gap-3 border-bs px-3 text-xs text-muted-foreground">
-          <span>{page ? `${page.total} ${page.total === 1 ? 'запись' : 'записей'}` : '—'}</span>
+          <span>{page ? `${page.total} ${plural(page.total, 'запись', 'записи', 'записей')}` : '—'}</span>
           <div className="flex items-center gap-1">
             <Button variant="ghost" size="icon" className="size-8" disabled={offset === 0 || loading} onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}><ChevronLeft className="size-4" /><span className="sr-only">Предыдущая страница</span></Button>
             <span className="min-w-16 text-center">{Math.floor(offset / PAGE_SIZE) + 1} / {Math.max(1, Math.ceil((page?.total ?? 0) / PAGE_SIZE))}</span>

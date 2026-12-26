@@ -62,6 +62,8 @@ export const users = mysqlTable(
     passwordHash: varchar('password_hash', { length: 255 }).notNull(),
     displayName: varchar('display_name', { length: 80 }).notNull(),
     avatarUrl: varchar('avatar_url', { length: 500 }),
+    // Язык интерфейса; NULL = не выбран. См. db/198.
+    locale: varchar('locale', { length: 8 }),
     // Системный admin/root: глобальный доступ ко всем проектам + раздел управления.
     isAdmin: boolean('is_admin').notNull().default(false),
     deletedAt: timestamp('deleted_at'),
@@ -1034,7 +1036,9 @@ export const taskComments = mysqlTable(
     // Перенесён из задачи-дубля при слиянии (db/195): её id и первая строка описания.
     mergedFromTaskId: char('merged_from_task_id', { length: 36 }),
     mergedFromLabel: varchar('merged_from_label', { length: 255 }),
-    createdAt: createdAtCol(),
+    // fsp 3 (db/196): комментарии одной секунды (ответ сразу за вопросом, серия от агента)
+    // иначе шли вперемешку — порядок по created_at с точностью до секунды не определён.
+    createdAt: timestamp('created_at', { fsp: 3 }).notNull().default(sql`CURRENT_TIMESTAMP(3)`),
     updatedAt: updatedAtCol(),
   },
   (t) => [index('idx_task_comments_task_created').on(t.taskId, t.createdAt)],
@@ -1105,6 +1109,8 @@ export const agentTokens = mysqlTable(
     taskId: char('task_id', { length: 36 }),
     parentTokenId: char('parent_token_id', { length: 36 }),
     expiresAt: timestamp('expires_at'),
+    // db/197: 'device' for tokens issued through device-code approval, NULL for manual ones.
+    issuedVia: varchar('issued_via', { length: 16 }),
     createdAt: createdAtCol(),
     lastUsedAt: timestamp('last_used_at'),
     revokedAt: timestamp('revoked_at'),

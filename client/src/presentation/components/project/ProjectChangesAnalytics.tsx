@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { plural } from '@/lib/i18n/runtime';
 import { useNavigate } from 'react-router-dom';
 import {
   CalendarClock,
@@ -74,7 +75,7 @@ function ChangesChart({
               key={day.date.toISOString()}
               className="group relative flex h-full min-w-0 flex-1 items-end"
               title={`${dateLabel}: ${day.count}`}
-              aria-label={`${dateLabel}: ${day.count} изменений`}
+              aria-label={`${dateLabel}: ${day.count} ${plural(day.count, 'изменение', 'изменения', 'изменений')}`}
             >
               <span
                 className="w-full rounded-bs-[3px] bg-primary/75 transition-colors group-hover:bg-primary"
@@ -264,7 +265,7 @@ export function ProjectChangesAnalytics({
             <MetricCard
               label="Событий"
               value={analytics.totalChanges}
-              hint={`${analytics.fieldChangeCount} отдельных изменений`}
+              hint={`${analytics.fieldChangeCount} ${plural(analytics.fieldChangeCount, 'отдельное изменение', 'отдельных изменения', 'отдельных изменений')}`}
               icon={FileClock}
             />
             <MetricCard

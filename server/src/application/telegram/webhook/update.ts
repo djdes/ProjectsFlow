@@ -100,6 +100,8 @@ export async function executeUpdate(c: Ctx, update: TelegramUpdate): Promise<voi
     );
   }
 
+  if (update.edited_message) return handleEditedMessage(c, update.edited_message);
+
   const msg = update.message;
   if (!msg || !msg.from) return;
   const attachments = messageAttachments(msg);
@@ -111,6 +113,43 @@ export async function executeUpdate(c: Ctx, update: TelegramUpdate): Promise<voi
     attachments,
     `m:${msg.chat.id}:${msg.message_id}`,
   );
+}
+
+const EDIT_SOURCES_LIMIT = 5_000;
+
+// Правка сообщения: в группе часто пишут без @упоминания, а бота дописывают правкой. Telegram
+// присылает это отдельным edited_message, поэтому без этой ветки бот молчал. Правку ведём как
+// обычное сообщение ТОЛЬКО если: группа; текст/подпись теперь обращается к боту по @упоминанию;
+// это не альбом и не голосовое; reply на сообщение бота и команды уже обработаны при исходной
+// доставке; по этому сообщению ещё ничего не создано (ни черновика, ни связи с задачей).
+export async function handleEditedMessage(c: Ctx, msg: TelegramMessage): Promise<void> {
+  if (!msg.from) return;
+  if (msg.chat.type !== 'group' && msg.chat.type !== 'supergroup') return;
+  if (msg.media_group_id || msg.voice) return;
+  if (msg.reply_to_message?.from?.is_bot === true) return;
+
+  const text = (await textWithMentions(c, msg)).trim();
+  if (text.startsWith('/')) return;
+  const bu = c.deps.botUsername;
+  if (!bu || !new RegExp('@' + bu + '\\b', 'i').test(text)) return;
+
+  const sourceKey = `m:${msg.chat.id}:${msg.message_id}`;
+  if (c.processedEditSources.has(sourceKey)) return;
+  // Отмечаем до первого await: два быстрых edited_message с упоминанием не запустят две обработки.
+  c.processedEditSources.add(sourceKey);
+  if (c.processedEditSources.size > EDIT_SOURCES_LIMIT) {
+    const oldest = c.processedEditSources.values().next().value;
+    if (oldest !== undefined) c.processedEditSources.delete(oldest);
+  }
+  try {
+    if (await c.deps.drafts.findBySourceKey(sourceKey)) return;
+    if (await isTaskLinkedMessage(c, msg.chat.id, msg.message_id)) return;
+    await handleMessage(c, msg, messageAttachments(msg), sourceKey);
+  } catch (err) {
+    // Ошибка — не «обработано»: повторная доставка правки должна иметь шанс.
+    c.processedEditSources.delete(sourceKey);
+    throw err;
+  }
 }
 
 // Текст сообщения, где люди без @username (text_mention) превращены в @-упоминания.

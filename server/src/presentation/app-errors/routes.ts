@@ -21,9 +21,13 @@ const ingestSchema = z.object({
 // отчёт несёт хвост лога, общий express.json ограничен 256 КБ.
 export function appErrorIngestRouter(service: AppErrorReports): Router {
   const r = Router();
-  r.post('/', express.json({ limit: '1mb' }), async (req: Request, res: Response, next: NextFunction) => {
+  // The key is checked before the body is read.
+  const requireKey = (req: Request, res: Response, next: NextFunction): void => {
+    if (!service.checkKey(req.get('x-app-error-key'))) { res.status(401).json({ error: 'invalid_key' }); return; }
+    next();
+  };
+  r.post('/', requireKey, express.json({ limit: '1mb' }), async (req: Request, res: Response, next: NextFunction) => {
     try {
-      if (!service.checkKey(req.get('x-app-error-key'))) { res.status(401).json({ error: 'invalid_key' }); return; }
       const parsed = ingestSchema.safeParse(req.body);
       if (!parsed.success) { res.status(400).json({ error: 'invalid_body' }); return; }
       const b = parsed.data;

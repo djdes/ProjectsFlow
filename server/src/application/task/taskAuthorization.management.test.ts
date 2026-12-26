@@ -29,13 +29,32 @@ test('editor and creator can read a colleague task but cannot manage it', async 
     const result = await new GetTask(deps()).execute('p', userId, 't');
     assert.equal(result.canEdit, false);
     assert.equal(result.canTransferProject, false);
-    for (const action of ['update_task', 'move_task', 'assign_task', 'delegate_task_to_agent', 'cancel_agent_job'] as const) {
+    for (const action of ['update_task', 'move_task', 'assign_task', 'delegate_task_to_agent'] as const) {
       await assert.rejects(() => requireTaskModifyAccess(deps(), 'p', 't', userId, action), InsufficientProjectRoleError);
     }
     for (const includeDeleted of [false, true]) {
       await assert.rejects(() => requireTaskDeleteAccess(deps(), 'p', 't', userId, 'delete_task', { includeDeleted }), InsufficientProjectRoleError);
     }
   }
+});
+
+// Остановить воркера может любой редактор, который видит задачу; управлять задачей он по-прежнему не может.
+test('any editor who sees the task can stop its worker, but viewers and outsiders cannot', async () => {
+  for (const userId of ['editor', 'creator']) {
+    const result = await new GetTask(deps()).execute('p', userId, 't');
+    assert.equal(result.canEdit, false);
+    assert.equal(result.canCancelWork, true);
+    await requireTaskModifyAccess(deps(), 'p', 't', userId, 'cancel_agent_job');
+  }
+  const viewer = await new GetTask(deps()).execute('p', 'viewer', 't');
+  assert.equal(viewer.canCancelWork, false);
+  await assert.rejects(() => requireTaskModifyAccess(deps(), 'p', 't', 'viewer', 'cancel_agent_job'), InsufficientProjectRoleError);
+  await assert.rejects(() => requireTaskModifyAccess(deps(), 'p', 't', 'outsider', 'cancel_agent_job'), ProjectNotFoundError);
+});
+
+test('a project-hidden editor cannot stop a worker', async () => {
+  const dependencies = { ...deps(), members: { ...deps().members, isProjectHidden: async () => true } } as TaskAccessDeps;
+  await assert.rejects(() => requireTaskModifyAccess(dependencies, 'p', 't', 'editor', 'cancel_agent_job'), ProjectNotFoundError);
 });
 
 test('current assignee and project owner retain management, including assigned viewer', async () => {
@@ -74,6 +93,9 @@ test('board capabilities lock colleague tasks while keeping assigned and owner c
   });
   assert.deepEqual((await list.execute('p', 'editor')).map((task) => task.canEdit), [true, false]);
   assert.deepEqual((await list.execute('p', 'owner')).map((task) => task.canEdit), [true, true]);
+  // Редактор останавливает чужую работу, но не редактирует её; рядовой viewer не может ни того, ни другого.
+  assert.deepEqual((await list.execute('p', 'editor')).map((task) => task.canCancelWork), [true, true]);
+  assert.deepEqual((await list.execute('p', 'viewer')).map((task) => task.canCancelWork), [false, false]);
 });
 
 // Общий проект (db/182): задачу из подключённого пространства ведёт и принимает его

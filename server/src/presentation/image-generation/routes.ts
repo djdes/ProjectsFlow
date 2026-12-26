@@ -7,11 +7,12 @@ import { ImageGenerationError } from '../../domain/image-generation/ImageGenerat
 import { requireAuth } from '../middleware/requireAuth.js';
 import { requireAgentToken } from '../middleware/requireAgentToken.js';
 import type { AuthenticateAgentToken } from '../../application/agent/AuthenticateAgentToken.js';
+import { requireAiGateway, type AiSpend } from '../middleware/requireAiGateway.js';
 const dto = (job: ImageGeneration) => ({ id: job.id, conversationId: job.conversationId ?? null, prompt: job.prompt, status: job.status, error: job.errorMessage, createdAt: job.createdAt.toISOString(), imageUrl: job.status==='succeeded'?`/api/ai/image-jobs/${job.id}/image`:null });
 const wrap = (fn: (req: Request,res: Response) => Promise<void>) => async(req: Request,res: Response,next: NextFunction) => {
   try { await fn(req,res); } catch(error) { if(error instanceof ImageGenerationError)res.status(error.status).json({error:'image_generation_error',message:error.message});else next(error); }
 };
-export function imageGenerationRouter(service: ImageGenerationService, authenticate?: AuthenticateAgentToken): Router {
+export function imageGenerationRouter(service: ImageGenerationService, spend: AiSpend, authenticate?: AuthenticateAgentToken): Router {
   const r=Router();
   if (authenticate) r.use((req,res,next) => {
     if (req.headers.authorization) {
@@ -28,7 +29,7 @@ export function imageGenerationRouter(service: ImageGenerationService, authentic
   // Register the literal path before /:id; "quota" is not a job UUID.
   r.get('/quota',wrap(async(req,res)=>{res.set('Cache-Control','private, no-store').json(await service.quota(req.user!.id));}));
   const references=multer({storage:multer.memoryStorage(),limits:{files:8,fileSize:6*1024*1024,fields:3,fieldSize:32000}});
-  r.post('/',references.array('images',8),wrap(async(req,res)=>{
+  r.post('/',requireAiGateway(spend,{bucket:'image',perMinute:10}),references.array('images',8),wrap(async(req,res)=>{
     const size=z.coerce.number().int().min(256).max(4096).optional();
     const body=z.object({prompt:z.string().trim().min(1).max(8000),width:size,height:size,conversationId:z.string().uuid().optional()}).strict().parse(req.body);
     const files=(req.files ?? []) as Express.Multer.File[];

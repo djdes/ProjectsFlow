@@ -28,6 +28,9 @@ jobs:
       # IndexNow: ключ на сайте совпадает с ключом скрипта, отправляются только изменённые страницы.
       - name: IndexNow script tests
         run: node --test scripts/submit-indexnow.test.mjs
+      # Словари интерфейса (client/i18n): значения {0}, формы чисел, служебные метки.
+      - name: Translations
+        run: npm run i18n -w @projectsflow/client -- check
 
   client-tests:
     name: Client tests

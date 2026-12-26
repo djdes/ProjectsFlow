@@ -1,10 +1,11 @@
-import { Router, type Request, type Response, type NextFunction } from 'express';
+import express, { Router, type Request, type Response, type NextFunction } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
 import type { VoiceTranscriber } from '../../application/telegram/VoiceTranscriber.js';
 import type { AuthenticateAgentToken } from '../../application/agent/AuthenticateAgentToken.js';
 import { requireAuth } from '../middleware/requireAuth.js';
 import { requireAgentToken } from '../middleware/requireAgentToken.js';
+import { requireAiGateway, type AiSpend } from '../middleware/requireAiGateway.js';
 
 const MAX_AUDIO_BYTES = 25 * 1024 * 1024;
 const DEFAULT_MODEL = 'whisper-large-v3-turbo';
@@ -21,6 +22,7 @@ const bodySchema = z.object({
 
 export function voiceTranscriptionRouter(
   transcriber: VoiceTranscriber,
+  spend: AiSpend,
   authenticate?: AuthenticateAgentToken,
 ): Router {
   const r = Router();
@@ -66,7 +68,8 @@ export function voiceTranscriptionRouter(
     { name: 'audio', maxCount: 1 },
   ]);
 
-  r.post('/', (req: Request, res: Response, next: NextFunction) => {
+  const gate = requireAiGateway(spend, { bucket: 'stt', perMinute: 30 });
+  r.post('/', gate, express.json({ limit: '35mb' }), (req: Request, res: Response, next: NextFunction) => {
     const contentType = (req.headers['content-type'] ?? '').toLowerCase();
     if (contentType.includes('multipart/form-data')) {
       handleUpload(req, res, (err) => {

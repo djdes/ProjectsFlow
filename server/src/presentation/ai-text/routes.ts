@@ -1,4 +1,4 @@
-import { Router, type NextFunction, type Request, type Response } from 'express';
+import express, { Router, type NextFunction, type Request, type Response } from 'express';
 import { z } from 'zod';
 import type { AuthenticateAgentToken } from '../../application/agent/AuthenticateAgentToken.js';
 import { AiPromptRateLimitedError, type EnqueueAiPromptJob } from '../../application/ai-prompt/EnqueueAiPromptJob.js';
@@ -11,6 +11,7 @@ import {
 } from '../../domain/ai-prompt/errors.js';
 import { requireAgentToken } from '../middleware/requireAgentToken.js';
 import { requireAuth } from '../middleware/requireAuth.js';
+import { requireAiGateway, type AiSpend } from '../middleware/requireAiGateway.js';
 
 // Текстовый шлюз Codex для любых проектов: «упрости текст», «напиши пост», «сократи».
 // POST кладёт job в общую очередь ai_prompt_jobs (mode='text'), диспетчер Ralph исполняет его
@@ -19,10 +20,31 @@ import { requireAuth } from '../middleware/requireAuth.js';
 //
 // inputText job'а — JSON-конверт { v: 1, instructions, input }: его разбирает воркер, поэтому
 // поля не склеиваются в один промпт на сервере и инструкция не смешивается с данными.
+// С картинками (images: [{ mime, data }], base64) конверт — { v: 2, instructions, input, images }:
+// воркер кладёт их файлами рядом с прогоном и отдаёт `codex exec -i` (кадры видеоотзыва, скриншот).
+// Без картинок конверт остаётся v1 — старый воркер его понимает.
 
 export const MAX_TEXT_INPUT = 100_000;
 export const MAX_TEXT_INSTRUCTIONS = 20_000;
 export const TEXT_ENVELOPE_VERSION = 1;
+export const TEXT_IMAGES_ENVELOPE_VERSION = 2;
+export const MAX_TEXT_IMAGES = 8;
+// base64 одной картинки: ~1,5 МБ строки = ~1,1 МБ файла. Тело маршрута — до 14 МБ.
+export const MAX_TEXT_IMAGE_BASE64 = 1_500_000;
+export const TEXT_IMAGE_MIMES = ['image/jpeg', 'image/png', 'image/webp'] as const;
+
+const imageSchema = z
+  .object({
+    mime: z.enum(TEXT_IMAGE_MIMES),
+    data: z
+      .string()
+      .min(16, 'image data required')
+      .max(MAX_TEXT_IMAGE_BASE64, `image data must be up to ${MAX_TEXT_IMAGE_BASE64} base64 chars`)
+      .regex(/^[A-Za-z0-9+/]+={0,2}$/, 'image data must be plain base64'),
+  })
+  .strict();
+
+export type TextJobImage = z.infer<typeof imageSchema>;
 
 const createBodySchema = z
   .object({
@@ -32,6 +54,7 @@ const createBodySchema = z
       .trim()
       .max(MAX_TEXT_INSTRUCTIONS, `instructions must be up to ${MAX_TEXT_INSTRUCTIONS} chars`)
       .optional(),
+    images: z.array(imageSchema).min(1).max(MAX_TEXT_IMAGES, `images: up to ${MAX_TEXT_IMAGES}`).optional(),
   })
   .strict();
 
@@ -43,9 +66,13 @@ type Deps = {
   readonly enqueueAiPromptJob: Pick<EnqueueAiPromptJob, 'execute'>;
   readonly waitForAiPromptJob: Pick<WaitForAiPromptJob, 'execute'>;
   readonly authenticate?: AuthenticateAgentToken;
+  readonly spend: AiSpend;
 };
 
-export function buildTextEnvelope(input: string, instructions?: string): string {
+export function buildTextEnvelope(input: string, instructions?: string, images?: readonly TextJobImage[]): string {
+  if (images && images.length > 0) {
+    return JSON.stringify({ v: TEXT_IMAGES_ENVELOPE_VERSION, instructions: instructions ?? '', input, images });
+  }
   return JSON.stringify({ v: TEXT_ENVELOPE_VERSION, instructions: instructions ?? '', input });
 }
 
@@ -80,13 +107,15 @@ export function aiTextJobsRouter(deps: Deps): Router {
   }
   r.use(requireAuth);
 
-  // POST /api/ai/text-jobs — { input, instructions? } → 202 { id, status, createdAt }.
-  r.post('/', async (req: Request, res: Response, next: NextFunction) => {
+  // POST /api/ai/text-jobs — { input, instructions?, images? } → 202 { id, status, createdAt }.
+  const gate = requireAiGateway(deps.spend, { bucket: 'text', perMinute: 60 });
+  // Text up to 100k characters plus 8 base64 images: parsed here, after the caller is checked.
+  r.post('/', gate, express.json({ limit: '14mb' }), async (req: Request, res: Response, next: NextFunction) => {
     try {
       const body = createBodySchema.parse(req.body);
       const job = await deps.enqueueAiPromptJob.execute({
         userId: req.user!.id,
-        text: buildTextEnvelope(body.input, body.instructions),
+        text: buildTextEnvelope(body.input, body.instructions, body.images),
         projectId: null,
         mode: 'text',
       });
@@ -96,6 +125,7 @@ export function aiTextJobsRouter(deps: Deps): Router {
         via: req.agentToken ? 'agent-token' : 'session',
         inputChars: body.input.length,
         instructionsChars: body.instructions?.length ?? 0,
+        images: body.images?.length ?? 0,
       });
       res.status(202).json({ id: job.id, status: job.status, createdAt: job.createdAt.toISOString() });
     } catch (e) {

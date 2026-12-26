@@ -43,6 +43,7 @@ export class Login {
       email: candidate.email,
       displayName: candidate.displayName,
       avatarUrl: candidate.avatarUrl,
+      locale: candidate.locale,
       isAdmin: candidate.isAdmin,
       createdAt: candidate.createdAt,
     };

@@ -112,6 +112,18 @@ export const quickTaskSettingsScenarios = [
         await activate(t, profile);
         await t.visible(page.getByRole('menuitem', { name: 'Настройки', exact: true }), 'меню профиля');
       });
+      await t.step('непрочитанное в другом пространстве видно в переключателе', async () => {
+        // Меню профиля открыто прошлым шагом; закрываем и открываем заново — при открытии
+        // счётчики перечитываются, минутного опроса ждать не нужно.
+        await page.keyboard.press('Escape');
+        t.state.otherWorkspaceUnread = { 'ws-other': 3 };
+        await activate(t, page.locator(`button[title^="${ME.displayName}"]`));
+        const badge = page.locator('[role="menu"] [title="Непрочитанные уведомления для вас"]');
+        await t.waitFor(async () => (await badge.count()) === 1 && (await badge.innerText()) === '3', 'нет счётчика у пространства');
+        await t.visible(page.locator('button[title$="новое в других пространствах"]'), 'нет точки на аватаре');
+        await t.boxFitsCheck('меню профиля со счётчиком', '[role="menu"]');
+        await page.keyboard.press('Escape');
+      });
       await t.pageChecks('после переключения');
     },
   },

@@ -61,15 +61,17 @@ export async function listOfferedProjects(
 
 // ========================= AI-перефраз (compose) =========================
 
-// Однозначный проект-хинт из `+Проект` (для AI задаёт контекст и пинит сегменты).
-// Возвращает projectId (null если не указан/неоднозначен) и очищенный текст задачи.
+// Проект-хинт для AI: из `+Проект` (pinned — пинит все сегменты) или угаданный по тексту
+// (@упоминание «в <name>», привычное название в группе) — только запасной для сегментов,
+// где модель проект не выбрала. Возвращает projectId (null если не указан/неоднозначен)
+// и очищенный текст задачи.
 export async function resolveProjectHint(
   c: ComposerCtx,
   userId: string,
   parsed: { projectQuery: string | null; taskText: string },
   // Чат группы: искать только среди её проектов (db/189). null — все проекты автора.
   chatId: number | null = null,
-): Promise<{ projectId: string | null; taskText: string; ambiguous?: boolean }> {
+): Promise<{ projectId: string | null; taskText: string; ambiguous?: boolean; pinned: boolean }> {
   const taskText = parsed.taskText.trim();
   const list = async () =>
     (chatId === null
@@ -84,19 +86,19 @@ export async function resolveProjectHint(
       chatId !== null && chatId < 0 &&
       (await c.deps.groupProjects?.standardGroupInfo?.(chatId).catch(() => null)) != null;
     const hinted = !mentioned && inGroup ? (pickProjectByHints(taskText, all)?.id ?? null) : null;
-    return { projectId: mentioned ?? hinted, taskText };
+    return { projectId: mentioned ?? hinted, taskText, pinned: false };
   }
   const all = await list();
   const segment = [parsed.projectQuery, parsed.taskText].filter((s) => s.length > 0).join(' ');
   const greedy = greedyProjectPrefix(segment, all, (p) => p.name);
   // Одноимённые проекты выбирает автор кнопкой с названием пространства.
-  if (greedy && greedy.ties.length > 1) return { projectId: null, taskText, ambiguous: true };
-  if (greedy) return { projectId: greedy.item.id, taskText: greedy.remainder.trim() };
+  if (greedy && greedy.ties.length > 1) return { projectId: null, taskText, ambiguous: true, pinned: true };
+  if (greedy) return { projectId: greedy.item.id, taskText: greedy.remainder.trim(), pinned: true };
   const r = fuzzyMatch(parsed.projectQuery, all, (p) => p.name);
-  if (r.unique) return { projectId: r.unique.id, taskText };
+  if (r.unique) return { projectId: r.unique.id, taskText, pinned: true };
   const alias = matchProjectAlias(parsed.projectQuery, all);
-  if (alias) return { projectId: alias.id, taskText };
-  return { projectId: null, taskText };
+  if (alias) return { projectId: alias.id, taskText, pinned: true };
+  return { projectId: null, taskText, pinned: true };
 }
 
 /**
@@ -328,6 +330,8 @@ export async function pollCompose(c: ComposerCtx, userId: string, jobId: string)
 
 // Парсинг-результат → доменные сегменты черновика. hintProjectId (если задан +Проектом)
 // пинит все сегменты в этот проект (ответственного оставляем — провалидируется при создании).
+// fallbackProjectId — угаданный по тексту проект: берём только для сегментов, где модель
+// проект не выбрала (и не нужно уточнять пространство).
 export async function toDraftSegments(
   c: ComposerCtx,
   parsed: ParsedComposeSegment[],
@@ -343,6 +347,7 @@ export async function toDraftSegments(
   defaultAssigneeUserId: string | null = null,
   // Чат группы: проекты сегментов — только из её списка (db/189).
   chatId: number | null = null,
+  fallbackProjectId: string | null = null,
 ): Promise<TelegramDraftSegment[]> {
   const out: TelegramDraftSegment[] = [];
   const projects = hintProjectId
@@ -351,6 +356,7 @@ export async function toDraftSegments(
         ? await c.deps.members.listProjectsForUser(creatorUserId)
         : await chatProjects(c, creatorUserId, chatId)
       ).filter((p) => !p.isInbox);
+  const fallback = fallbackProjectId ? projects.find((p) => p.id === fallbackProjectId) ?? null : null;
   for (const s of parsed) {
     let project = hintProjectId ? null : matchSegmentProject(c, s, projects);
     // An explicit @assignee is a human instruction for the whole message. AI must
@@ -369,12 +375,14 @@ export async function toDraftSegments(
         ?? (choices.length === 1 ? choices[0]! : null);
       if (!project) projectChoices = await listOfferedProjects(c, creatorUserId, choices);
     }
-    const projectId = hintProjectId ?? project?.id ?? null;
+    // Угаданный проект — только если модель не назвала проект и пространство не спрашиваем.
+    const guessed = !hintProjectId && !project && projectChoices === undefined ? fallback : null;
+    const projectId = hintProjectId ?? project?.id ?? guessed?.id ?? null;
     out.push({
       title: s.title,
       body: s.body,
       projectId,
-      projectName: hintProjectId ? null : (project?.name ?? s.projectName),
+      projectName: hintProjectId ? null : (project?.name ?? guessed?.name ?? s.projectName),
       ...(projectChoices !== undefined ? { projectChoices } : {}),
       assigneeUserId: withDefaultAssignee(
         hintAssigneeUserId ?? (projectId ? await resolveSegmentAssignee(c, s, projectId, creatorUserId) : assigneeUserId),

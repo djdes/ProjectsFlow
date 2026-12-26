@@ -185,11 +185,6 @@ function buildApp(seed: Seed) {
         return [];
       },
     },
-    users: {
-      async getByEmail() {
-        return null;
-      },
-    },
     idGen: () => 'gen-id',
   });
 
@@ -307,6 +302,34 @@ test('GET /:id/invites — список без token/url', async () => {
       assert.equal(body.invites.length, 1);
       assert.equal('token' in body.invites[0]!, false);
       assert.equal('url' in body.invites[0]!, false);
+    },
+  );
+});
+
+test('POST /:id/members по email только приглашает: участник появляется после принятия', async () => {
+  await withServer(
+    {
+      workspaces: [{ id: 'w1', ownerUserId: 'owner1' }],
+      members: [{ workspaceId: 'w1', userId: 'owner1', role: 'owner' }],
+    },
+    async (baseUrl) => {
+      const res = await fetch(`${baseUrl}/api/workspaces/w1/members`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-test-user': 'owner1' },
+        body: JSON.stringify({ email: 'friend@test.dev' }),
+      });
+      assert.equal(res.status, 202);
+      const { invite } = (await res.json()) as { invite: Record<string, unknown> };
+      assert.equal(invite['email'], 'friend@test.dev');
+      assert.equal('token' in invite, false);
+      assert.equal('url' in invite, false);
+
+      const lead = await fetch(`${baseUrl}/api/workspaces/w1/members`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-test-user': 'owner1' },
+        body: JSON.stringify({ email: 'boss@test.dev', role: 'owner' }),
+      });
+      assert.equal(lead.status, 400);
     },
   );
 });

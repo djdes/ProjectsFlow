@@ -29,6 +29,7 @@ export function ReworkTaskButton({
       await taskRepository.createComment(
         projectId,
         taskId,
+        // i18n-ignore: saved into a comment that teammates and the worker read
         '🔄 Запрошена переработка\n\n<!-- ralph-rework-request {"v":1} -->',
         { mode: 'none' },
       );

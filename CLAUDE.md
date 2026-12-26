@@ -133,6 +133,9 @@ HTTP-репозиториях. Запрет на импорт `@/infrastructure/
   `RequestMemo` (`requestMemoScope`), между запросами — ничего. Перечитать при возврате на вкладку —
   только `onTabReturn` (`lib/tabReturn`: один сигнал, после ≥15 с отсутствия), без голых
   `focus`/`visibilitychange`.
+- Языки интерфейса — [client/i18n/README.md](client/i18n/README.md): тексты пишем по-русски, переводит сборка.
+  Количество — только `plural(n, 'задача', 'задачи', 'задач')` из `@/lib/i18n/runtime`; строку-данные (сравнение, разбор,
+  текст в общий комментарий) помечаем `i18n-ignore`; ошибки различаем по `name`/коду, не по тексту.
 - Шрифты подключаются через `@fontsource-variable/*` в `main.tsx`, без CDN.
 - `/llms.txt` (описание сайта для ИИ-помощников, llmstxt.org) — `landing/src/pages/llms.txt.ts`: собирается при
   сборке лендинга из `data/site.ts`, `data/pricing.ts`, `data/faq.ts` и коллекции блога; своего текста не содержит.

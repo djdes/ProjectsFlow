@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { plural } from '@/lib/i18n/runtime';
 import {
   Bot,
   CalendarClock,
@@ -605,7 +606,7 @@ export function AutomationDialog({
     try {
       await digestSettingsRepository.save(projectId, digestToPayload(digest));
       const res = await digestSettingsRepository.sendNow(projectId);
-      if (res.taskCount > 0) toast.success(`Сводка отправлена (${res.taskCount} задач)`);
+      if (res.taskCount > 0) toast.success(`Сводка отправлена (${res.taskCount} ${plural(res.taskCount, 'задача', 'задачи', 'задач')})`);
       else toast.message('В выбранных колонках нет задач — отправлять нечего');
     } catch (e) {
       setError(`Не удалось отправить: ${(e as Error).message}`);

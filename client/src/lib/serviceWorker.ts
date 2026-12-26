@@ -47,7 +47,9 @@ export function registerServiceWorker(): void {
       .then(async () => {
         if (saveData()) return;
         const registration = await navigator.serviceWorker.ready;
-        registration.active?.postMessage({ type: 'pf:warm-cache' });
+        // The catalog of the interface language loads before the worker controls the first page.
+        const catalog = document.querySelector('script[src^="/assets/i18n-"]')?.getAttribute('src');
+        registration.active?.postMessage({ type: 'pf:warm-cache', catalog });
       })
       .catch((error: unknown) => {
         console.warn('[pwa] service worker registration failed', error);
