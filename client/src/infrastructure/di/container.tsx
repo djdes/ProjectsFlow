@@ -31,6 +31,7 @@ import { HttpProjectFinanceRepository } from "@/infrastructure/http/HttpProjectF
 import { HttpTelegramRepository } from "@/infrastructure/http/HttpTelegramRepository";
 import { HttpMonitoringRepository } from "@/infrastructure/http/HttpMonitoringRepository";
 import { HttpLiveRepository } from "@/infrastructure/http/HttpLiveRepository";
+import { HttpWorkerBudgetRepository } from "@/infrastructure/http/HttpWorkerBudgetRepository";
 import { HttpChatRepository } from "@/infrastructure/http/HttpChatRepository";
 import { HttpWorkspaceRepository } from "@/infrastructure/http/HttpWorkspaceRepository";
 import { HttpActivityRepository } from "@/infrastructure/http/HttpActivityRepository";
@@ -93,6 +94,7 @@ import type {
 import type { TelegramRepository } from "@/application/telegram/TelegramRepository";
 import type { MonitoringRepository } from "@/application/monitoring/MonitoringRepository";
 import type { LiveRepository } from "@/application/live/LiveRepository";
+import type { WorkerBudgetRepository } from "@/application/worker-budget/WorkerBudgetRepository";
 import type { ChatRepository } from "@/application/chat/ChatRepository";
 import type { UserRepository } from "@/application/user/UserRepository";
 import type { WorkspaceRepository } from "@/application/workspace/WorkspaceRepository";
@@ -161,6 +163,7 @@ type Container = {
   telegramRepository: TelegramRepository;
   monitoringRepository: MonitoringRepository;
   liveRepository: LiveRepository;
+  workerBudgetRepository: WorkerBudgetRepository;
   chatRepository: ChatRepository;
   aiPromptRepository: AiPromptRepository;
   aiConversationRepository: AiConversationRepository;
@@ -230,6 +233,7 @@ function buildContainer(): Container {
   const telegramRepo = new HttpTelegramRepository();
   const monitoringRepo = new HttpMonitoringRepository();
   const liveRepo = new HttpLiveRepository();
+  const workerBudgetRepo = new HttpWorkerBudgetRepository();
   const chatRepo = new HttpChatRepository();
   const workspaceRepo = new HttpWorkspaceRepository();
   const activityRepo = new HttpActivityRepository();
@@ -277,6 +281,7 @@ function buildContainer(): Container {
     telegramRepository: telegramRepo,
     monitoringRepository: monitoringRepo,
     liveRepository: liveRepo,
+    workerBudgetRepository: workerBudgetRepo,
     chatRepository: chatRepo,
     aiPromptRepository: aiPromptRepo,
     aiConversationRepository: aiConversationRepo,
@@ -348,6 +353,7 @@ export function WorkspaceContainerProvider({ workspaceId, children }: { workspac
     return {
       ...parent, projectRepository, taskRepository, taskAssigneeRepository,
       statsRepository: new HttpStatsRepository(client),
+      workerBudgetRepository: new HttpWorkerBudgetRepository(client),
       recordTaskView: new RecordTaskView(new HttpRecentTaskViewRepository(client)),
       listProjects: new ListProjects(projectRepository),
       getProject: new GetProject(projectRepository),

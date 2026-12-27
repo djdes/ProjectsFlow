@@ -13,6 +13,8 @@ import { DrizzleApprovalSummaryRepository } from '../../infrastructure/repositor
 import { DrizzleDesktopNoteRepository } from '../../infrastructure/repositories/DrizzleDesktopNoteRepository.js';
 import { DrizzleWorkspaceTaskTemplateRepository } from '../../infrastructure/repositories/DrizzleWorkspaceTaskTemplateRepository.js';
 import { GetApprovalSummary } from '../../application/approval-summary/GetApprovalSummary.js';
+import { GetWorkerAnalytics } from '../../application/worker-budget/GetWorkerAnalytics.js';
+import { ManageWorkerBudget } from '../../application/worker-budget/ManageWorkerBudget.js';
 import { GetInviteByToken } from '../../application/project/GetInviteByToken.js';
 import { GetProjectActivity } from '../../application/project/GetProjectActivity.js';
 import { GetProjectViewsAnalytics } from '../../application/project/GetProjectViewsAnalytics.js';
@@ -46,7 +48,7 @@ import { agentRateLimiter, appBaseUrl, attachmentStorage, automationRepo, commen
 import { submitSupportTicket } from '../messaging.js';
 import { telegramGroupOnboarding } from '../telegramComposer.js';
 import { MAX_SITE_BYTES, SITE_BASE_DOMAIN, appAnalyticsRuntime, appBackendRepo, appDashboardSettingsRepo, appRuntime, getAppBackendStatus, getAppTraffic, manageAppAuthProviders, provisionAppBackend, siteArtifactRepo, siteArtifactStorage } from '../sitesAndApps.js';
-import { liveRepo, queryAppLogs } from '../liveAndChat.js';
+import { liveRepo, queryAppLogs, workerBudgetRepo } from '../liveAndChat.js';
 import { manageAppBackendData, manageAppDashboardSettings } from '../automationJobs.js';
 import { bulkSetWorkspaceCommitSync, listWorkspaceCommitSyncProjects, manageWorkspaceAssigneeDigest, setWorkspaceCommitSyncProjects } from '../digests.js';
 import { createdPublicBoardSnapshotCache } from '../aiActions.js';
@@ -63,6 +65,21 @@ export const approvalSummaryHttpDeps: AppDeps['approvalSummary'] = {
     // Только подписка платформы, без запасной модели: недоступна — карточка без сводки.
     llm: llmTextGenerator,
     log: (message) => console.warn(message),
+  }),
+};
+
+export const workerBudgetHttpDeps: AppDeps['workerBudget'] = {
+  manage: new ManageWorkerBudget({
+    projects: projectRepo,
+    members: projectMemberRepo,
+    budgets: workerBudgetRepo,
+  }),
+  getAnalytics: new GetWorkerAnalytics({
+    projects: projectRepo,
+    members: projectMemberRepo,
+    tasks: taskRepo,
+    budgets: workerBudgetRepo,
+    now,
   }),
 };
 

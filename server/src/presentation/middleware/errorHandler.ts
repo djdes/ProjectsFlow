@@ -148,6 +148,10 @@ import {
   LiveSessionNotFoundError,
   LiveSessionGoneError,
 } from '../../domain/live/errors.js';
+import {
+  WorkerBudgetExceededError,
+  WorkerBudgetValidationError,
+} from '../../domain/worker-budget/WorkerBudget.js';
 import { PlanRequiredError, PrimeTrialUsedError, UsageBlockedError, VipNotSelfServeError } from '../../domain/usage/errors.js';
 import {
   WorkerDisabledError,
@@ -1133,6 +1137,19 @@ export function errorHandler(
     res.status(409).json({
       error: 'app_duplicate_value',
       message: 'Запись с такими данными уже существует',
+    });
+    return;
+  }
+
+  if (err instanceof WorkerBudgetValidationError) {
+    res.status(400).json({ error: 'worker_budget_invalid', message: err.message });
+    return;
+  }
+  if (err instanceof WorkerBudgetExceededError) {
+    res.status(409).json({
+      error: 'worker_budget_exceeded',
+      reason: err.reason,
+      message: err.message,
     });
     return;
   }

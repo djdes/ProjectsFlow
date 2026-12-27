@@ -380,6 +380,8 @@ import type { AiSpend } from './middleware/requireAiGateway.js';
 import './types.js'; // глобальное расширение Express.Request
 import type { GetDeploymentStatus } from '../application/deployment/GetDeploymentStatus.js';
 import { deploymentRouter } from './deployment/routes.js';
+import { workerBudgetRouter, type WorkerBudgetRouterDeps } from './worker-budget/routes.js';
+import type { EvaluateWorkerBudgetGuard } from '../application/worker-budget/EvaluateWorkerBudgetGuard.js';
 import { isSpaNotFound } from './spaRoutes.js';
 
 export type AppDeps = {
@@ -549,6 +551,8 @@ export type AppDeps = {
   readonly desktopNotes?: DesktopNotesService;
   // ИИ-сводка «что сделано» на карточках полки «На утверждении» (db/186).
   readonly approvalSummary?: ApprovalSummaryRouterDeps;
+  // Бюджеты воркера, маршрутизация моделей и аналитика эффективности (db/202).
+  readonly workerBudget?: WorkerBudgetRouterDeps;
   // "Notifications on this device", Web Push (db/184). Optional: tests do not need it.
   readonly push?: {
     readonly manage: ManagePushSubscriptions;
@@ -843,6 +847,7 @@ export type AppDeps = {
     readonly claimCommitSyncJob: ClaimCommitSyncJob;
     readonly completeCommitSyncJob: CompleteCommitSyncJob;
     readonly dispatchAllowed: CheckDispatchAllowed;
+    readonly evaluateWorkerBudgetGuard?: EvaluateWorkerBudgetGuard;
     readonly ackRalphCancel: AckRalphCancel;
     readonly checkRepoUsage: CheckRepoUsage;
     readonly requestRepoAccess: RequestRepoAccess;
@@ -1147,6 +1152,8 @@ export function createApp(deps: AppDeps): CreatedApp {
   );
   // ИИ-сводка «что сделано» для полки «На утверждении»: /:projectId/tasks/:taskId/approval-summary.
   if (deps.approvalSummary) app.use('/api/projects', approvalSummaryRouter(deps.approvalSummary));
+  // Лимиты бюджета воркера и аналитика эффективности: /:projectId/worker-budget, /:projectId/worker-analytics.
+  if (deps.workerBudget) app.use('/api/projects', workerBudgetRouter(deps.workerBudget));
   // Настройки дайджеста проекта: Telegram-группа + ежедневная сводка.
   app.use('/api/projects', digestRouter(deps.digest));
   // «Доступ пространств» проекта (db/182).
@@ -1317,6 +1324,9 @@ export function createApp(deps: AppDeps): CreatedApp {
       claimCommitSyncJob: deps.agent.claimCommitSyncJob,
       completeCommitSyncJob: deps.agent.completeCommitSyncJob,
       dispatchAllowed: deps.agent.dispatchAllowed,
+      ...(deps.agent.evaluateWorkerBudgetGuard
+        ? { evaluateWorkerBudgetGuard: deps.agent.evaluateWorkerBudgetGuard }
+        : {}),
       uploadTaskAttachment: deps.tasks.uploadAttachment,
       listTaskAttachments: deps.tasks.listAttachments,
       getTaskAttachment: deps.tasks.getAttachment,
