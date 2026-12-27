@@ -70,6 +70,8 @@ function taskLists(projectId: string | null): PathMatch {
 
 // What an own write may change. A write not listed here may change anything.
 const WRITE_SCOPES: ReadonlyArray<readonly [RegExp, (match: RegExpMatchArray) => PathMatch | null]> = [
+  // Editorial writes do not affect any cached workspace reads.
+  [/^\/admin\/seo\//, () => null],
   // Made while just looking around: no cached resource depends on them.
   [/^\/recent-task-views(\/|$)/, () => null],
   [/^\/notifications(\/|$)/, () => null],

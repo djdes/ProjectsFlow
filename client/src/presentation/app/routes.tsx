@@ -172,6 +172,10 @@ export const router = createBrowserRouter(
       { path: 'desktop-notes', element: el(<DesktopNotesPage />) },
       { path: 'workspaces/:workspaceId/settings', element: el(<WorkspaceSettingsPage />) },
       {
+        path: 'admin/seo',
+        element: <AdminOnly><Navigate to="/admin?tab=seo" replace /></AdminOnly>,
+      },
+      {
         path: 'admin',
         element: (
           <AdminOnly>

@@ -277,6 +277,8 @@ import { kbRouter } from './kb/routes.js';
 import { tasksRouter } from './tasks/routes.js';
 import { searchRouter } from './search/routes.js';
 import type { EmailSender } from '../application/notifications/EmailSender.js';
+import { seoRouter } from './seo/admin.js';
+import { includeEditorialLinks, includeEditorialSitemap, mountArticles } from './seo/public.js';
 import { adminRouter } from './admin/routes.js';
 import { adminMailingRouter, mailingUnsubscribeRouter } from './mailing/routes.js';
 import type { MailingService } from '../application/mailing/MailingService.js';
@@ -379,7 +381,7 @@ import type { AiSpend } from './middleware/requireAiGateway.js';
 import './types.js'; // глобальное расширение Express.Request
 import type { GetDeploymentStatus } from '../application/deployment/GetDeploymentStatus.js';
 import { deploymentRouter } from './deployment/routes.js';
-import { isSpaNotFound } from './spaRoutes.js';
+import { isSpaNotFound, shouldNoindexSpa } from './spaRoutes.js';
 
 export type AppDeps = {
   readonly deployment?: GetDeploymentStatus;
@@ -629,6 +631,7 @@ export type AppDeps = {
     readonly text: GenerateLlmText;
   };
   readonly admin: {
+    readonly seo?: import('../application/seo/SeoService.js').SeoService;
     readonly getPlatformStats: GetPlatformStats;
     readonly listAllProjects: ListAllProjects;
     readonly listAllUsers: ListAllUsers;
@@ -1182,6 +1185,7 @@ export function createApp(deps: AppDeps): CreatedApp {
   app.use('/api/search', searchRouter(deps.search));
   app.use('/api/admin/llm', llmAdminRouter(deps.llm));
   app.use('/api/admin/mailings', adminMailingRouter(deps.mailing));
+  if (deps.admin.seo) app.use('/api/admin/seo', seoRouter(deps.admin.seo));
   app.use('/api/admin', adminRouter(deps.admin));
   app.use('/api/employees', employeesRouter({ manage: deps.finance.manageEmployees }));
   app.use(
@@ -1612,22 +1616,23 @@ export function createApp(deps: AppDeps): CreatedApp {
   // Главный роутинг: cookie-based для `/`, остальные пути — SPA.
   const isAuthed = (req: Request): boolean => readSessionCookie(req) !== undefined;
 
+  const seo = deps.admin.seo;
+  if (hasLanding && seo) mountArticles(app, seo, landingDist);
+
   // Динамическая карта сайта: статика Astro + индексируемые публичные доски из JSON-снимка (0 SQL).
   app.get('/sitemap.xml', (req, res, next) => {
     void (async () => {
       const indexed = deps.public.snapshotCache
         ? await deps.public.snapshotCache.listIndexedBoards().catch(() => [])
         : [];
-      const proto = (req.headers['x-forwarded-proto'] as string | undefined)?.split(',')[0]?.trim() || req.protocol || 'https';
-      const host = req.get('host') || 'projectsflow.ru';
-      const xml = await buildMergedSitemapXml(landingDist, indexed, `${proto}://${host}`);
+      const xml = await buildMergedSitemapXml(landingDist, indexed);
       if (!xml) {
         next();
         return;
       }
       res.setHeader('Content-Type', 'application/xml; charset=utf-8');
       res.setHeader('Cache-Control', 'public, max-age=300');
-      res.status(200).send(xml);
+      res.status(200).send(seo ? includeEditorialSitemap(xml, seo.published()) : xml);
     })().catch(next);
   });
 
@@ -1754,7 +1759,9 @@ export function createApp(deps: AppDeps): CreatedApp {
       const file = resolve(landingDist, rel, 'index.html');
       // Защита от path-traversal: не выходим за пределы landingDist.
       if (file.startsWith(landingDist + sep) && existsSync(file)) {
-        void sendLandingHtmlWithAuth(res, file, isAuthed(req)).catch(next);
+        const enrich = rel === 'blog' && seo
+          ? (html: string) => includeEditorialLinks(html, seo.published()) : undefined;
+        void sendLandingHtmlWithAuth(res, file, isAuthed(req), enrich).catch(next);
         return;
       }
       next();
@@ -1762,6 +1769,7 @@ export function createApp(deps: AppDeps): CreatedApp {
   }
 
   app.get('*', (req, res, next) => {
+    if (shouldNoindexSpa(req.path, req.get('host'))) res.setHeader('X-Robots-Tag', 'noindex');
     if (isDev && viteProxy) {
       viteProxy(req, res, next);
       return;

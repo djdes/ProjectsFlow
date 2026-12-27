@@ -2852,3 +2852,23 @@ export const approvalSummaries = mysqlTable('approval_summaries', {
   summary: text('summary').notNull(),
   generatedAt: timestamp('generated_at').notNull().defaultNow(),
 });
+
+// Editorial publications and immutable period keys for SEO reports (db/200).
+export const seoArticles = mysqlTable('seo_articles', {
+  slug: varchar('slug', {length: 96}).notNull(),
+  locale: char('locale', {length: 2}).notNull(),
+  revision: int('revision', {unsigned:true}).notNull(),
+  content: json('content').notNull(),
+  editorId: char('editor_id', {length: 36}).notNull(),
+  updatedMs: bigint('updated_ms', {mode:'number', unsigned:true}).notNull(),
+}, t => [primaryKey({columns:[t.slug, t.locale]}), index('idx_seo_articles_updated').on(t.updatedMs)]);
+
+export const seoObservations = mysqlTable('seo_observations', {
+  kind: varchar('kind', {length: 16}).notNull(),
+  observationId: char('observation_id', {length: 64}).notNull(),
+  provider: varchar('provider', {length: 24}).notNull(),
+  observedOn: date('observed_on').notNull(),
+  payload: json('payload').notNull(),
+  editorId: char('editor_id', {length: 36}).notNull(),
+  updatedMs: bigint('updated_ms', {mode:'number', unsigned:true}).notNull(),
+}, t => [primaryKey({columns:[t.kind, t.observationId]}), index('idx_seo_observations_date').on(t.kind, t.observedOn, t.updatedMs)]);

@@ -23,6 +23,8 @@ import { HttpDesktopNotesRepository } from "@/infrastructure/http/HttpDesktopNot
 import { HttpAiPromptRepository } from "@/infrastructure/http/HttpAiPromptRepository";
 import { HttpAutomationRepository } from "@/infrastructure/http/HttpAutomationRepository";
 import { HttpWorkflowRepository } from "@/infrastructure/http/HttpWorkflowRepository";
+import { HttpSeoRepository } from "@/infrastructure/http/HttpSeoRepository";
+import type { SeoRepository } from "@/application/admin/SeoRepository";
 import { HttpAdminRepository } from "@/infrastructure/http/HttpAdminRepository";
 import { HttpLlmAdminRepository } from "@/infrastructure/http/HttpLlmAdminRepository";
 import { HttpMailingRepository } from "@/infrastructure/http/HttpMailingRepository";
@@ -153,6 +155,7 @@ type Container = {
   agentDeviceRepository: AgentDeviceRepository;
   desktopNotesRepository: DesktopNotesRepository;
   adminRepository: AdminRepository;
+  seoRepository: SeoRepository;
   // Подписка ChatGPT платформы: вход по коду, статус, очереди на сервере (только админ).
   llmAdminRepository: LlmAdminRepository;
   mailingRepository: MailingRepository;
@@ -270,6 +273,7 @@ function buildContainer(client: HttpClient = httpClient): Container {
     agentDeviceRepository: agentDeviceRepo,
     desktopNotesRepository: new HttpDesktopNotesRepository(client),
     adminRepository: adminRepo,
+    seoRepository: new HttpSeoRepository(client),
     llmAdminRepository: new HttpLlmAdminRepository(client),
     mailingRepository: new HttpMailingRepository(client),
     employeeRepository: employeeRepo,

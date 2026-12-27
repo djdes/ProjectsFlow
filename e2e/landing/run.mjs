@@ -565,13 +565,13 @@ async function desktopStructure({ page, check }) {
       guarantees: document.querySelectorAll('.guar li').length,
       platformCards: document.querySelectorAll('#platforms .fan .pcard').length,
       marquee: document.querySelectorAll('.marquee').length,
-      posts: document.querySelectorAll('.foot a[href^="/blog/"]').length,
+      posts: document.querySelectorAll('.foot a[href^="/blog/"]:not([href="/blog/"])').length,
       font: document.fonts.check('500 32px "Inter Variable"'),
     };
   });
   check('скрипт движения включил .pf--motion', info.root.includes('pf--motion'), info.root);
   check('заголовок «Опиши идею. Получи готовый продукт.»', info.h1.includes('Опиши идею.') && info.h1.includes('Получи готовый продукт.'), info.h1);
-  check('разделы шапки: #features #how #pricing #faq /blog', info.navHrefs.join(' ') === '#features #how #pricing #faq /blog', info.navHrefs.join(' '));
+  check('разделы шапки: #features #how #pricing #faq /blog/', info.navHrefs.join(' ') === '#features #how #pricing #faq /blog/', info.navHrefs.join(' '));
   check('три тарифа из pricing.ts', info.plans.map((p) => p.name).join('|') === 'Бесплатный|Прайм|VIP', info.plans.map((p) => p.name).join('|'));
   check('цены 0 ₽ / 1 900 ₽ / 3 900 ₽', info.plans.map((p) => p.price).join('|') === '0 ₽|1 900 ₽|3 900 ₽', info.plans.map((p) => p.price).join('|'));
   check('у «Прайма» бейдж «Популярный» и пробный час', info.plans[1]?.badge === 'Популярный' && info.plans[1]?.trial === 'Попробовать 1 час бесплатно', JSON.stringify(info.plans[1]));
@@ -1141,7 +1141,103 @@ async function fromBlog({ page, check }) {
   check('из журнала по ссылке «Тарифы»: раздел встаёт ровно под шапку', r.y > 0 && Math.abs(r.top - r.margin) <= 3 && r.heading >= r.header - 1, JSON.stringify(r));
 }
 
+async function library({page, check, baseUrl}) {
+  const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth &&
+    ![...document.querySelectorAll('.library main *')].some(n => n.getBoundingClientRect().right > innerWidth + 1));
+  check('библиотека помещается на телефоне', await fits());
+  await page.locator('.shelf a[href="/pricing/"]').click();
+  check('тарифы помещаются на телефоне', await fits() && await page.locator('.offer a:visible').count() === 3);
+  await page.locator('#months').fill('2');
+  await page.locator('#personal').fill('200.50');
+  check('учтена своя подписка', (await page.locator('[data-id=free] strong').innerText()).includes('401'));
+  await page.locator('#months').fill('0');
+  check('нельзя рассчитать ноль месяцев', await page.locator('#invalid-cost').isVisible() && await page.locator('output').isHidden());
+  await page.goto(baseUrl + '/resources/');
+  await page.locator('.shelf a[href="/templates/"]').click();
+  await page.locator('.filter input').fill('неттакогослова');
+  check('пустая выдача', await page.locator('.shelf a:visible').count() === 0);
+  check('сообщение при пустом поиске', (await page.locator('.filter output').innerText()).includes('нет'));
+  await page.locator('.filter input').fill('ВОРКЕР');
+  await page.locator('.shelf a[href="/templates/ai-task/"]').click();
+  check('шаблон с Markdown', (await page.locator('[download]').getAttribute('download')) === 'ai-task.md' && await fits());
+  await page.goto(baseUrl + '/tools/budget/');
+  const out = () => page.locator('output').innerText().then(s => s.replace(/\s/g, ''));
+  check('бюджет с резервом', (await out()).startsWith('55200₽'));
+  await page.locator('input').first().fill('10');
+  check('пересчёт по вводу', (await out()).startsWith('17250₽') && await fits());
+  await page.locator('button[type=reset]').click();
+  await page.waitForFunction(() => document.querySelector('output').value.replace(/\s/g, '').startsWith('55200'));
+  await page.goto(baseUrl + '/tools/conversion/');
+  await page.locator('input').first().fill('3');
+  check('проверка количества заявок', (await out()).includes('больше'));
+  await page.goto(baseUrl + '/blog/');
+  const cta = page.locator('header a[data-auth-authed]');
+  check('из журнала в приложение без 404', await cta.isVisible() && await cta.getAttribute('href') === '/');
+}
+
+async function analyticsConsent({page, check, baseUrl}) {
+  await page.evaluate(() => {
+    window.startedCounters = [];
+    const append = document.head.append.bind(document.head);
+    document.head.append = node => {
+      if (node instanceof HTMLScriptElement && node.src.startsWith('https://')) {
+        window.startedCounters.push(node.src);
+      } else append(node);
+    };
+  });
+  await page.evaluate(src => new Promise(resolve => {
+    const script = document.createElement('script');
+    script.src = src;
+    script.dataset.ga = 'G-TEST00';
+    script.dataset.ym = '12345';
+    script.onload = () => resolve();
+    document.head.append(script);
+  }), baseUrl + '/seo-analytics.js');
+  const count = () => page.evaluate(() => window.startedCounters.length);
+  check('до согласия счётчики не подключены', await count() === 0);
+  await page.getByRole('button',{name:'Отказаться'}).click();
+  check('после отказа счётчики не подключены', await count() === 0);
+  await page.getByRole('button',{name:'Настроить аналитику'}).click();
+  await page.getByRole('button',{name:'Разрешить'}).click();
+  check('после согласия подключаются оба настроенных счётчика', await count() === 2);
+  const goals = await page.evaluate(() => {
+    const click = href => {
+      const a = document.createElement('a');
+      a.href = href;
+      a.addEventListener('click', event => event.preventDefault());
+      document.body.append(a);
+      a.click();
+      a.remove();
+    };
+    click('/register?plan=private-value');
+    click('/other/');
+    history.replaceState(null, '', '/templates/example/');
+    const a = document.createElement('a');
+    a.download = 'secret.md';
+    a.href = 'data:text/plain,private-value';
+    a.addEventListener('click',event => event.preventDefault());
+    document.body.append(a);
+    a.click();
+    a.remove();
+    const calc = document.createElement('div');
+    calc.className = 'calc';
+    calc.innerHTML = '<input value="private-value">';
+    document.body.append(calc);
+    for (let i=0; i<2; i++) calc.firstChild.dispatchEvent(new Event('change', {bubbles:true}));
+    return {
+      ga:window.dataLayer.filter(args => args[0] === 'event').map(args => args[1]),
+      ym:window.ym.a.filter(args => args[1] === 'reachGoal').map(args => args[2]),
+      leaked:JSON.stringify([window.dataLayer,window.ym.a]).includes('private-value'),
+    };
+  });
+  const expected = 'registration_click,template_download,calculator_used';
+  check('три цели без дублей в обоих счётчиках', goals.ga.join() === expected && goals.ym.join() === expected);
+  check('в целях нет введённых значений и параметров ссылок', !goals.leaked);
+}
+
 const CASES = [
+  { id: 'seo-consent', title: 'Согласие на аналитику', viewport: {width: 390, height: 800}, path:'/blog/', run:analyticsConsent },
+  { id: 'library', title: 'Библиотека, шаблоны, расчёты и вход из журнала', viewport: {width: 320, height: 720}, path: '/resources/', authed: true, run: library },
   { id: 'data', title: 'данные: /index.md, /llms-full.txt, без старой витрины', fsOnly: true, run: checkData },
   { id: 'desktop', title: 'ПК 1440: разметка и данные', viewport: DESKTOP, run: desktopStructure },
   { id: 'desktop-motion', title: 'ПК 1440: движение при прокрутке', viewport: DESKTOP, run: desktopMotion },

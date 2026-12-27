@@ -1,6 +1,7 @@
 // /llms-full.txt — полный справочник продукта, тарифов, FAQ и всех статей журнала (0 SQL).
 import type { APIRoute } from 'astro';
-import { getCollection } from 'astro:content';
+import { sections } from '@/data/library';
+import { publishedPosts } from '@/lib/posts';
 import { FAQ } from '@/data/faq';
 import { PLANS, formatRub } from '@/data/pricing';
 import { BIG_FEATURES, DETAILS, GUARANTEES, PLATFORMS, STATEMENT, STEPS } from '@/data/home';
@@ -8,9 +9,7 @@ import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from '@/data/site';
 import { readingMinutes } from '@/lib/blog';
 
 export const GET: APIRoute = async () => {
-  const posts = (await getCollection('blog', ({ data }) => !data.draft)).sort(
-    (a, b) => b.data.date.valueOf() - a.data.date.valueOf(),
-  );
+  const posts = await publishedPosts();
 
   const lines: string[] = [
     `# ${SITE_NAME} — Полный справочник для ИИ-систем (llms-full.txt)`,
@@ -18,6 +17,10 @@ export const GET: APIRoute = async () => {
     `> ${SITE_DESCRIPTION}`,
     '',
     `- Сайт: ${SITE_URL}/ (Markdown: ${SITE_URL}/index.md)`,
+    ...sections.flatMap(s => [
+      '- [' + s.name + '](' + SITE_URL + '/' + s.id + '/) — ' + s.description,
+      ...s.entries.map(e => '  - [' + e.title + '](' + SITE_URL + '/' + s.id + '/' + e.slug + '.md)'),
+    ]),
     `- Журнал: ${SITE_URL}/blog/ (Markdown: ${SITE_URL}/blog.md)`,
     `- Краткий индекс: ${SITE_URL}/llms.txt`,
     '',

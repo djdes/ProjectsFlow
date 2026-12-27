@@ -3,7 +3,7 @@
 // Статичные Astro-компоненты без гидрации; тексты — data/home.ts, тарифы — pricing.ts, вопросы — faq.ts.
 import '@fontsource-variable/inter/opsz.css';
 import '@/styles/home.css';
-import { getCollection } from 'astro:content';
+import { publishedPosts } from '@/lib/posts';
 import BaseLayout from '@/layouts/BaseLayout.astro';
 import HomeDetails from '@/components/home/HomeDetails.astro';
 import HomeFaq from '@/components/home/HomeFaq.astro';
@@ -22,8 +22,7 @@ import { SITE_DESCRIPTION } from '@/data/site';
 
 const appBase = (import.meta.env.PUBLIC_APP_URL ?? '').replace(/\/+$/, '');
 
-const posts = (await getCollection('blog', ({ data }) => !data.draft))
-  .sort((a, b) => b.data.date.valueOf() - a.data.date.valueOf())
+const posts = (await publishedPosts())
   .slice(0, 3)
   .map((p) => ({ slug: p.id, title: p.data.title }));
 
