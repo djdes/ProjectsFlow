@@ -1,0 +1,117 @@
+---
+// English landing page (/en/): mirrors landing/src/pages/index.astro with English data & schema.org.
+import '@fontsource-variable/inter/opsz.css';
+import '@/styles/home.css';
+import { publishedPosts } from '@/lib/posts';
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import HomeDetails from '@/components/home/HomeDetails.astro';
+import HomeFaq from '@/components/home/HomeFaq.astro';
+import HomeFeatures from '@/components/home/HomeFeatures.astro';
+import HomeFinal from '@/components/home/HomeFinal.astro';
+import HomeFooter from '@/components/home/HomeFooter.astro';
+import HomeHero from '@/components/home/HomeHero.astro';
+import HomeNav from '@/components/home/HomeNav.astro';
+import HomePlatforms from '@/components/home/HomePlatforms.astro';
+import HomePricing from '@/components/home/HomePricing.astro';
+import HomeStatement from '@/components/home/HomeStatement.astro';
+import HomeSteps from '@/components/home/HomeSteps.astro';
+import { enBlogMeta } from '@/data/en/blog';
+import { FAQ } from '@/data/en/faq';
+import { PLANS } from '@/data/en/pricing';
+import { SITE_DESCRIPTION, SITE_NAME, SITE_TITLE, SITE_URL } from '@/data/en/site';
+
+const appBase = (import.meta.env.PUBLIC_APP_URL ?? '').replace(/\/+$/, '');
+
+const posts = (await publishedPosts())
+  .slice(0, 3)
+  .map((p) => {
+    const meta = enBlogMeta(p.id, { title: p.data.title, description: p.data.description });
+    return { slug: p.id, title: meta.title };
+  });
+
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'Organization',
+    name: SITE_NAME,
+    url: SITE_URL,
+    logo: `${SITE_URL}/favicon.svg`,
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'WebSite',
+    name: SITE_NAME,
+    url: `${SITE_URL}/en/`,
+    inLanguage: 'en-US',
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'SoftwareApplication',
+    name: SITE_NAME,
+    applicationCategory: 'BusinessApplication',
+    operatingSystem: 'Web',
+    url: `${SITE_URL}/en/`,
+    inLanguage: 'en-US',
+    description: SITE_DESCRIPTION,
+    offers: PLANS.map((p) => ({
+      '@type': 'Offer',
+      name: p.name,
+      price: String(p.priceRub),
+      priceCurrency: 'RUB',
+      url: `${SITE_URL}${p.href}`,
+      availability: 'https://schema.org/InStock',
+    })),
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: FAQ.map((f) => ({
+      '@type': 'Question',
+      name: f.q,
+      acceptedAnswer: { '@type': 'Answer', text: f.a },
+    })),
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: SITE_NAME, item: `${SITE_URL}/` },
+      { '@type': 'ListItem', position: 2, name: 'English', item: `${SITE_URL}/en/` },
+    ],
+  },
+];
+---
+
+<BaseLayout
+  locale="en"
+  title={SITE_TITLE}
+  description={SITE_DESCRIPTION}
+  jsonLd={jsonLd}
+  markdownPath="/en/index.md"
+  themeColor="#000000"
+>
+  <div class="pf">
+    <HomeNav appBase={appBase} locale="en" />
+    <main id="main">
+      <div class="intro">
+        <HomeHero appBase={appBase} locale="en" />
+        <HomeStatement locale="en" />
+      </div>
+      <HomeFeatures locale="en" />
+      <HomeSteps appBase={appBase} locale="en" />
+      <HomeDetails locale="en" />
+      <HomePlatforms locale="en" />
+      <HomePricing appBase={appBase} locale="en" />
+      <HomeFaq locale="en" />
+      <HomeFinal appBase={appBase} locale="en" />
+    </main>
+    <HomeFooter appBase={appBase} posts={posts} locale="en" />
+  </div>
+</BaseLayout>
+
+<script>
+  import { initHomeMotion } from '@/scripts/home-motion';
+
+  const root = document.querySelector('.pf');
+  if (root instanceof HTMLElement) initHomeMotion(root);
+</script>

@@ -38,7 +38,12 @@ export function UnreadTasksProvider({
   const refresh = useCallback((): void => {
     statsRepository
       .unreadTaskIds()
-      .then((list) => setIds(new Set(list)))
+      .then((list) =>
+        setIds((prev) => {
+          if (prev.size === list.length && list.every((id) => prev.has(id))) return prev;
+          return new Set(list);
+        }),
+      )
       .catch(() => {
         // Тихо: подсветка — подсказка, а не повод показывать ошибку поверх работы.
       });

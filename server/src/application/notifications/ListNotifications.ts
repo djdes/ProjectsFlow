@@ -29,7 +29,7 @@ export class ListNotifications {
     const workspace = await this.deps.resolveActiveWorkspace(input.userId);
     if (!workspace) return [];
     const limit = Math.max(1, Math.min(input.limit || DEFAULT_LIMIT, MAX_LIMIT));
-    await this.deps.actionStates?.reconcile(input.userId, workspace.id);
+    const resolved = await this.deps.actionStates?.reconcile(input.userId, workspace.id);
     const list = await this.deps.repo.listByUser(input.userId, {
       limit,
       workspaceId: workspace.id,
@@ -37,6 +37,6 @@ export class ListNotifications {
       ...(input.actionableOnly ? { actionableOnly: true } : {}),
       ...(input.mineOnly ? { mineOnly: true } : {}),
     });
-    return this.deps.actionStates ? this.deps.actionStates.attach(list) : list;
+    return this.deps.actionStates ? this.deps.actionStates.attach(list, resolved) : list;
   }
 }

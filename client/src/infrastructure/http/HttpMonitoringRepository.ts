@@ -13,7 +13,7 @@ import type {
 import type { AlertCenter, AlertCenterEntry, AlertRule, ServerAlert } from '@/domain/monitoring/Alert';
 import type { MonitoringAnalysisResult, MonitoringAnalysisType } from '@/domain/monitoring/Analysis';
 import type { HistoryOptions, MonitoringRepository } from '@/application/monitoring/MonitoringRepository';
-import { HttpError, httpClient } from './httpClient';
+import { HttpError, httpClient, type HttpClient } from './httpClient';
 
 type RawAnalysis = {
   jobId: string;
@@ -74,15 +74,17 @@ function mapAlert(r: RawAlert): ServerAlert {
 }
 
 export class HttpMonitoringRepository implements MonitoringRepository {
+  constructor(private readonly client: HttpClient = httpClient) {}
+
   async listServers(projectId: string): Promise<ServerWithLatest[]> {
-    const { servers } = await httpClient.get<{ servers: { server: RawServer; latest: RawSnapshot | null }[] }>(
+    const { servers } = await this.client.get<{ servers: { server: RawServer; latest: RawSnapshot | null }[] }>(
       `/projects/${projectId}/monitoring/servers`,
     );
     return servers.map((s) => ({ server: mapServer(s.server), latest: mapSnapshot(s.latest) }));
   }
 
   async getLatest(projectId: string, serverId: string): Promise<ServerSnapshot | null> {
-    const { snapshot } = await httpClient.get<{ snapshot: RawSnapshot | null }>(
+    const { snapshot } = await this.client.get<{ snapshot: RawSnapshot | null }>(
       `/projects/${projectId}/monitoring/servers/${serverId}/latest`,
     );
     return mapSnapshot(snapshot);
@@ -98,35 +100,35 @@ export class HttpMonitoringRepository implements MonitoringRepository {
     if (opts?.until) params.set('until', opts.until.toISOString());
     if (opts?.limit) params.set('limit', String(opts.limit));
     const qs = params.toString();
-    const { points } = await httpClient.get<{ points: RawTrend[] }>(
+    const { points } = await this.client.get<{ points: RawTrend[] }>(
       `/projects/${projectId}/monitoring/servers/${serverId}/history${qs ? `?${qs}` : ''}`,
     );
     return points.map((p) => ({ ...p, collectedAt: new Date(p.collectedAt) }));
   }
 
   async getLogs(projectId: string, serverId: string, kind: LogKind): Promise<LogTail | null> {
-    const { log } = await httpClient.get<{ log: LogTail | null }>(
+    const { log } = await this.client.get<{ log: LogTail | null }>(
       `/projects/${projectId}/monitoring/servers/${serverId}/logs?kind=${kind}`,
     );
     return log;
   }
 
   async listAlerts(projectId: string, activeOnly: boolean): Promise<ServerAlert[]> {
-    const { alerts } = await httpClient.get<{ alerts: RawAlert[] }>(
+    const { alerts } = await this.client.get<{ alerts: RawAlert[] }>(
       `/projects/${projectId}/monitoring/alerts${activeOnly ? '?active=1' : ''}`,
     );
     return alerts.map(mapAlert);
   }
 
   async triggerCollect(projectId: string, serverId: string): Promise<ServerSnapshot> {
-    const { snapshot } = await httpClient.post<{ snapshot: RawSnapshot }>(
+    const { snapshot } = await this.client.post<{ snapshot: RawSnapshot }>(
       `/projects/${projectId}/monitoring/servers/${serverId}/collect`,
     );
     return mapSnapshot(snapshot) as ServerSnapshot;
   }
 
   async createServer(projectId: string, input: ServerConfigInput): Promise<MonitoringServer> {
-    const { server } = await httpClient.post<{ server: RawServer }>(
+    const { server } = await this.client.post<{ server: RawServer }>(
       `/projects/${projectId}/monitoring/servers`,
       input,
     );
@@ -138,7 +140,7 @@ export class HttpMonitoringRepository implements MonitoringRepository {
     serverId: string,
     input: ServerConfigInput,
   ): Promise<MonitoringServer> {
-    const { server } = await httpClient.patch<{ server: RawServer }>(
+    const { server } = await this.client.patch<{ server: RawServer }>(
       `/projects/${projectId}/monitoring/servers/${serverId}`,
       input,
     );
@@ -146,11 +148,11 @@ export class HttpMonitoringRepository implements MonitoringRepository {
   }
 
   async deleteServer(projectId: string, serverId: string): Promise<void> {
-    await httpClient.delete<void>(`/projects/${projectId}/monitoring/servers/${serverId}`);
+    await this.client.delete<void>(`/projects/${projectId}/monitoring/servers/${serverId}`);
   }
 
   async muteServer(projectId: string, serverId: string, minutes: number | null): Promise<MonitoringServer> {
-    const { server } = await httpClient.post<{ server: RawServer }>(
+    const { server } = await this.client.post<{ server: RawServer }>(
       `/projects/${projectId}/monitoring/servers/${serverId}/mute`,
       { minutes },
     );
@@ -158,14 +160,14 @@ export class HttpMonitoringRepository implements MonitoringRepository {
   }
 
   async getAlertRules(projectId: string): Promise<AlertRule[]> {
-    const { rules } = await httpClient.get<{ rules: AlertRule[] }>(
+    const { rules } = await this.client.get<{ rules: AlertRule[] }>(
       `/projects/${projectId}/monitoring/alert-rules`,
     );
     return rules;
   }
 
   async saveAlertRules(projectId: string, rules: AlertRule[]): Promise<AlertRule[]> {
-    const res = await httpClient.put<{ rules: AlertRule[] }>(
+    const res = await this.client.put<{ rules: AlertRule[] }>(
       `/projects/${projectId}/monitoring/alert-rules`,
       { rules },
     );
@@ -176,7 +178,7 @@ export class HttpMonitoringRepository implements MonitoringRepository {
     type RawOv = Omit<OverviewProject, 'servers'> & {
       servers: { id: string; name: string; kind: 'local' | 'remote'; status: OverviewProject['servers'][number]['status']; lastSnapshotAt: string | null }[];
     };
-    const { projects } = await httpClient.get<{ projects: RawOv[] }>(`/monitoring/overview`);
+    const { projects } = await this.client.get<{ projects: RawOv[] }>(`/monitoring/overview`);
     return projects.map((p) => ({
       ...p,
       servers: p.servers.map((s) => ({
@@ -198,7 +200,7 @@ export class HttpMonitoringRepository implements MonitoringRepository {
       lastSeenAt: new Date(e.lastSeenAt),
       resolvedAt: e.resolvedAt ? new Date(e.resolvedAt) : null,
     });
-    const { active, recent } = await httpClient.get<{ active: RawEntry[]; recent: RawEntry[] }>(
+    const { active, recent } = await this.client.get<{ active: RawEntry[]; recent: RawEntry[] }>(
       `/monitoring/alerts`,
     );
     return { active: active.map(map), recent: recent.map(map) };
@@ -209,7 +211,7 @@ export class HttpMonitoringRepository implements MonitoringRepository {
     serverId: string,
     analysisType: MonitoringAnalysisType,
   ): Promise<{ jobId: string }> {
-    const res = await httpClient.post<{ jobId: string }>(`/monitoring/analysis-jobs`, {
+    const res = await this.client.post<{ jobId: string }>(`/monitoring/analysis-jobs`, {
       projectId,
       serverId,
       analysisType,
@@ -219,7 +221,7 @@ export class HttpMonitoringRepository implements MonitoringRepository {
 
   async waitAnalysis(jobId: string, waitSeconds = 50): Promise<MonitoringAnalysisResult> {
     try {
-      const r = await httpClient.get<RawAnalysis>(
+      const r = await this.client.get<RawAnalysis>(
         `/monitoring/analysis-jobs/${encodeURIComponent(jobId)}?wait=${waitSeconds}`,
       );
       return mapAnalysis(r);
@@ -244,7 +246,7 @@ export class HttpMonitoringRepository implements MonitoringRepository {
 
   async listAnalysisHistory(projectId: string, serverId: string): Promise<MonitoringAnalysisResult[]> {
     const params = new URLSearchParams({ projectId, serverId });
-    const { jobs } = await httpClient.get<{ jobs: RawAnalysis[] }>(
+    const { jobs } = await this.client.get<{ jobs: RawAnalysis[] }>(
       `/monitoring/analysis-history?${params.toString()}`,
     );
     return jobs.map(mapAnalysis);

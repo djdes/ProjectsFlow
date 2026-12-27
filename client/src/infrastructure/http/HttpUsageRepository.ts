@@ -6,7 +6,7 @@ import type {
   WindowLabel,
 } from '@/domain/usage/Usage';
 import type { UsageRepository } from '@/application/usage/UsageRepository';
-import { httpClient } from './httpClient';
+import { httpClient, type HttpClient } from './httpClient';
 
 type WindowDto = {
   label: WindowLabel;
@@ -63,11 +63,13 @@ function fromDto(dto: UsageDto): UsageSummary {
 }
 
 export class HttpUsageRepository implements UsageRepository {
+  constructor(private readonly client: HttpClient = httpClient) {}
+
   async getUsage(): Promise<UsageSummary> {
-    return fromDto(await httpClient.get<UsageDto>('/auth/me/usage'));
+    return fromDto(await this.client.get<UsageDto>('/auth/me/usage'));
   }
 
   async changePlan(plan: PlanId): Promise<UsageSummary> {
-    return fromDto(await httpClient.post<UsageDto>('/auth/me/plan', { plan }));
+    return fromDto(await this.client.post<UsageDto>('/auth/me/plan', { plan }));
   }
 }

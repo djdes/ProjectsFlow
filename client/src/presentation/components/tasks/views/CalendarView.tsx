@@ -213,28 +213,36 @@ export function CalendarView({
       : new Intl.DateTimeFormat('ru-RU', { month: 'long', year: 'numeric' }).format(visibleMonth);
 
   // Подпись месяца в шапке следует за скроллом: первый заголовок «1-е число»,
-  // видимый в верхней части контейнера.
+  // видимый в верхней части контейнера. Троттлим до одного измерения за кадр (rAF).
+  const scrollFrameRef = useRef<number | null>(null);
+  useEffect(() => () => {
+    if (scrollFrameRef.current !== null) cancelAnimationFrame(scrollFrameRef.current);
+  }, []);
   const handleCalScroll = (): void => {
-    const el = scrollRef.current;
-    if (!el) return;
-    if (el.scrollTop + el.clientHeight > el.scrollHeight - 600) {
-      setMonthCount((c) => Math.min(c + 2, 36));
-    }
-    const top = el.getBoundingClientRect().top;
-    const anchors = el.querySelectorAll<HTMLElement>('[data-month-anchor]');
-    let current: string | null = null;
-    for (const a of anchors) {
-      if (a.getBoundingClientRect().top <= top + 80) current = a.dataset['monthAnchor'] ?? null;
-      else break;
-    }
-    if (current) {
-      const [y, m] = current.split('-').map(Number);
-      if (y && m) {
-        setVisibleMonth((prev) =>
-          prev.getFullYear() === y && prev.getMonth() === m - 1 ? prev : new Date(y, m - 1, 1),
-        );
+    if (scrollFrameRef.current !== null) return;
+    scrollFrameRef.current = requestAnimationFrame(() => {
+      scrollFrameRef.current = null;
+      const el = scrollRef.current;
+      if (!el) return;
+      if (el.scrollTop + el.clientHeight > el.scrollHeight - 600) {
+        setMonthCount((c) => Math.min(c + 2, 36));
       }
-    }
+      const top = el.getBoundingClientRect().top;
+      const anchors = el.querySelectorAll<HTMLElement>('[data-month-anchor]');
+      let current: string | null = null;
+      for (const a of anchors) {
+        if (a.getBoundingClientRect().top <= top + 80) current = a.dataset['monthAnchor'] ?? null;
+        else break;
+      }
+      if (current) {
+        const [y, m] = current.split('-').map(Number);
+        if (y && m) {
+          setVisibleMonth((prev) =>
+            prev.getFullYear() === y && prev.getMonth() === m - 1 ? prev : new Date(y, m - 1, 1),
+          );
+        }
+      }
+    });
   };
 
   // Скролл к месяцу после того, как он появился в сетке.
@@ -506,7 +514,7 @@ export function CalendarView({
         <div
           ref={scrollRef}
           onScroll={mode === 'week' ? undefined : handleCalScroll}
-          className={cn('grid grid-cols-7', mode !== 'week' && 'max-h-[70vh] overflow-y-auto')}
+          className={cn('grid grid-cols-7', mode !== 'week' && 'max-h-[70dvh] overflow-y-auto')}
         >
           {days.map((day) => (
             <DayCell

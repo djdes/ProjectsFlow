@@ -7,6 +7,8 @@ type Deps = {
   readonly publisher: RealtimePublisher;
   // Общий проект (db/182): кому из участников видна задача события. Без него — всем.
   readonly taskAudience?: (projectId: string, taskId: string, userIds: readonly string[]) => Promise<string[]>;
+  // Resolves project workspace scopes once per broadcast so SSE fanout executes 0 DB queries per tab.
+  readonly getProjectWorkspaceIds?: (projectId: string) => Promise<readonly string[]>;
   // Optional per-request tab identifier (`X-Tab-Id`) so the originating tab recognises its own SSE echo.
   readonly currentTabId?: () => string | null;
 };
@@ -16,6 +18,12 @@ type Deps = {
 // участников не должны влиять на основной запрос (вызывающий код глотает reject).
 export class ProjectEventBroadcaster {
   constructor(private readonly deps: Deps) {}
+
+  private resolveWorkspaceIds(projectId: string): Promise<readonly string[] | undefined> {
+    return this.deps.getProjectWorkspaceIds
+      ? this.deps.getProjectWorkspaceIds(projectId)
+      : Promise.resolve(undefined);
+  }
 
   // Участники проекта, которым видна задача (id задач скрытых правилами не рассылаем).
   private async taskMembers(projectId: string, taskId: string): Promise<{ ids: string[]; all: Awaited<ReturnType<ProjectMemberRepository['listByProject']>> }> {
@@ -35,11 +43,17 @@ export class ProjectEventBroadcaster {
     extraUserIds: readonly string[] = [],
   ): Promise<void> {
     const sourceTabId = kind === 'task_changed' ? (this.deps.currentTabId?.() ?? null) : null;
-    const members = await this.deps.members.listByProject(projectId);
+    const [members, workspaceIds] = await Promise.all([
+      this.deps.members.listByProject(projectId),
+      this.resolveWorkspaceIds(projectId),
+    ]);
     const userIds = new Set([...members.map((m) => m.userId), ...extraUserIds]);
-    const payload = (
-      sourceTabId ? { kind, projectId, sourceTabId } : { kind, projectId }
-    ) as RealtimeEvent;
+    const payload = {
+      kind,
+      projectId,
+      ...(sourceTabId ? { sourceTabId } : {}),
+      ...(workspaceIds ? { workspaceIds } : {}),
+    } as RealtimeEvent;
     for (const userId of userIds) {
       this.deps.publisher.publish(userId, payload);
     }
@@ -53,21 +67,26 @@ export class ProjectEventBroadcaster {
     readonly createdAt: Date;
     readonly recipientUserIds: readonly string[];
   }): Promise<void> {
-    const { ids, all: members } = await this.taskMembers(event.projectId, event.taskId);
+    const [{ ids, all: members }, workspaceIds] = await Promise.all([
+      this.taskMembers(event.projectId, event.taskId),
+      this.resolveWorkspaceIds(event.projectId),
+    ]);
     const actorDisplayName = event.actorUserId
       ? (members.find((member) => member.userId === event.actorUserId)?.user.displayName ?? null)
       : null;
     const recipientUserIds = new Set([...ids, ...event.recipientUserIds]);
+    const payload: RealtimeEvent = {
+      kind: 'task_version_created',
+      projectId: event.projectId,
+      taskId: event.taskId,
+      actorUserId: event.actorUserId,
+      actorDisplayName,
+      changedFields: event.changedFields,
+      createdAt: event.createdAt.toISOString(),
+      ...(workspaceIds ? { workspaceIds } : {}),
+    };
     for (const userId of recipientUserIds) {
-      this.deps.publisher.publish(userId, {
-        kind: 'task_version_created',
-        projectId: event.projectId,
-        taskId: event.taskId,
-        actorUserId: event.actorUserId,
-        actorDisplayName,
-        changedFields: event.changedFields,
-        createdAt: event.createdAt.toISOString(),
-      });
+      this.deps.publisher.publish(userId, payload);
     }
   }
 
@@ -81,17 +100,22 @@ export class ProjectEventBroadcaster {
     actorKind?: 'user' | 'agent' | 'system',
     agentName?: string | null,
   ): Promise<void> {
-    const { ids } = await this.taskMembers(projectId, taskId);
+    const [{ ids }, workspaceIds] = await Promise.all([
+      this.taskMembers(projectId, taskId),
+      this.resolveWorkspaceIds(projectId),
+    ]);
+    const payload: RealtimeEvent = {
+      kind: 'comment_added',
+      projectId,
+      taskId,
+      commentId,
+      ownerUserId,
+      actorKind,
+      agentName,
+      ...(workspaceIds ? { workspaceIds } : {}),
+    };
     for (const userId of ids) {
-      this.deps.publisher.publish(userId, {
-        kind: 'comment_added',
-        projectId,
-        taskId,
-        commentId,
-        ownerUserId,
-        actorKind,
-        agentName,
-      });
+      this.deps.publisher.publish(userId, payload);
     }
   }
 
@@ -105,24 +129,39 @@ export class ProjectEventBroadcaster {
     newStatus: string,
     actorUserId: string,
   ): Promise<void> {
-    const { ids } = await this.taskMembers(projectId, taskId);
+    const [{ ids }, workspaceIds] = await Promise.all([
+      this.taskMembers(projectId, taskId),
+      this.resolveWorkspaceIds(projectId),
+    ]);
+    const payload: RealtimeEvent = {
+      kind: 'task_status_changed',
+      projectId,
+      taskId,
+      oldStatus,
+      newStatus,
+      actorUserId,
+      ...(workspaceIds ? { workspaceIds } : {}),
+    };
     for (const userId of ids) {
-      this.deps.publisher.publish(userId, {
-        kind: 'task_status_changed',
-        projectId,
-        taskId,
-        oldStatus,
-        newStatus,
-        actorUserId,
-      });
+      this.deps.publisher.publish(userId, payload);
     }
   }
 
   // Сохранён снимок мониторинга — участники проекта мгновенно перекрашивают статус сервера.
   async broadcastSnapshotStored(projectId: string, serverId: string, status: string): Promise<void> {
-    const members = await this.deps.members.listByProject(projectId);
+    const [members, workspaceIds] = await Promise.all([
+      this.deps.members.listByProject(projectId),
+      this.resolveWorkspaceIds(projectId),
+    ]);
+    const payload: RealtimeEvent = {
+      kind: 'snapshot_stored',
+      projectId,
+      serverId,
+      status,
+      ...(workspaceIds ? { workspaceIds } : {}),
+    };
     for (const m of members) {
-      this.deps.publisher.publish(m.userId, { kind: 'snapshot_stored', projectId, serverId, status });
+      this.deps.publisher.publish(m.userId, payload);
     }
   }
 
@@ -135,31 +174,37 @@ export class ProjectEventBroadcaster {
     status: 'running' | 'completed' | 'failed' | 'timeout' | 'canceled',
     recipientUserIds: readonly string[] = [],
   ): Promise<void> {
-    // Инициатор воркера получает сигнал синхронно, ещё до обращения к БД за полным
-    // списком участников. Это важно для его уже открытого drawer и также покрывает
-    // root-admin, который видит проект через admin-bypass, но не состоит в members.
+    // Инициатор воркера получает сигнал до загрузки полного списка участников. Это важно
+    // для его уже открытого drawer и также покрывает root-admin, который видит проект через
+    // admin-bypass, но не состоит в members.
     const sent = new Set<string>();
-    for (const userId of recipientUserIds) {
-      sent.add(userId);
-      this.deps.publisher.publish(userId, {
+    const emit = (userIds: Iterable<string>, workspaceIds?: readonly string[]): void => {
+      const payload: RealtimeEvent = {
         kind: 'live_session_changed',
         projectId,
         taskId,
         sessionId,
         status,
-      });
+        ...(workspaceIds ? { workspaceIds } : {}),
+      };
+      for (const userId of userIds) {
+        if (sent.has(userId)) continue;
+        sent.add(userId);
+        this.deps.publisher.publish(userId, payload);
+      }
+    };
+
+    if (!this.deps.getProjectWorkspaceIds) {
+      emit(recipientUserIds);
+      const { ids } = await this.taskMembers(projectId, taskId);
+      emit(ids);
+      return;
     }
 
-    const { ids } = await this.taskMembers(projectId, taskId);
-    for (const userId of ids) {
-      if (sent.has(userId)) continue;
-      this.deps.publisher.publish(userId, {
-        kind: 'live_session_changed',
-        projectId,
-        taskId,
-        sessionId,
-        status,
-      });
-    }
+    const membersPromise = this.taskMembers(projectId, taskId);
+    const workspaceIds = await this.deps.getProjectWorkspaceIds(projectId);
+    emit(recipientUserIds, workspaceIds);
+    const { ids } = await membersPromise;
+    emit(ids, workspaceIds);
   }
 }

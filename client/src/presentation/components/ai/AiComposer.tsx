@@ -279,7 +279,7 @@ export function AiComposer({
           tabIndex={0}
           aria-multiline="true"
           aria-label={photoMode ? 'Описание фотографии' : 'Сообщение для ИИ'}
-          className="col-start-1 row-start-1 max-h-[40vh] min-h-6 w-full min-w-0 overflow-y-auto whitespace-pre-wrap break-words pbe-0 ps-[14px] pe-3 pbs-3 text-base leading-6 outline-none"
+          className="col-start-1 row-start-1 max-h-[40dvh] min-h-6 w-full min-w-0 overflow-y-auto whitespace-pre-wrap break-words pbe-0 ps-[14px] pe-3 pbs-3 text-base leading-6 outline-none"
           onInput={syncFromEditor}
           onKeyDown={(event) => {
             // IME: во время набора иероглифов Enter подтверждает вариант, а не переносит строку.

@@ -282,10 +282,10 @@ export function LogTailViewer({
               text={log!.lines!}
               filter={debouncedFilter}
               errorsOnly={errorsOnly}
-              className="max-h-[70vh]"
+              className="max-h-[70dvh]"
             />
           ) : (
-            <pre className="max-h-[70vh] overflow-auto rounded-md bg-muted/50 p-3 text-xs">
+            <pre className="max-h-[70dvh] overflow-auto rounded-md bg-muted/50 p-3 text-xs">
               {placeholder}
             </pre>
           )}

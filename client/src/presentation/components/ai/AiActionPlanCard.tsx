@@ -19,7 +19,8 @@ import {
 } from '@/application/ai-action/aiActionBatchPlan';
 import { classifyAiActionPlan } from '@/application/ai-action/classifyAiActionPlan';
 import type { DestructiveTarget } from '@/application/ai-action/ResolveDestructiveTargets';
-import { AiDestructiveReviewCard, pluralizeTasks } from './AiDestructiveReviewCard';
+import { plural } from '@/lib/i18n/runtime';
+import { AiDestructiveReviewCard } from './AiDestructiveReviewCard';
 import { AiActionResultCard, type AiActionOutcome } from './AiActionResultCard';
 
 export type { AiAction, AiActionPlan } from '@/domain/ai-action/AiAction';
@@ -257,7 +258,7 @@ export function AiActionPlanCard({
       setBatch(applied);
       for (const projectId of touched) announceProjectChange(projectId);
       const removed = results.filter((item) => item.status === 'done').length;
-      toast.success(`Удалено ${removed} ${pluralizeTasks(removed)}`);
+      toast.success(`Удалено ${removed} ${plural(removed, 'задачу', 'задачи', 'задач')}`);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Не удалось выполнить удаление');
     } finally {
@@ -339,7 +340,7 @@ function resultSummary(batch: AiActionBatch, outcome: AiActionOutcome): string {
   if (counts.done > 0) parts.push(`Выполнено действий: ${counts.done}`);
   if (counts.failed > 0) parts.push(`не удалось: ${counts.failed}`);
   if (outcome === 'rejected') parts.push('удаление отклонено — ничего не удалено');
-  else if (counts.removed > 0) parts.push(`удалено ${counts.removed} ${pluralizeTasks(counts.removed)}`);
+  else if (counts.removed > 0) parts.push(`удалено ${counts.removed} ${plural(counts.removed, 'задачу', 'задачи', 'задач')}`);
   return parts.length > 0 ? capitalize(parts.join(', ')) : 'Изменений не потребовалось';
 }
 

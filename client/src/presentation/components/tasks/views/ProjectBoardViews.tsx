@@ -12,6 +12,7 @@ import {
   Copy,
   Database,
   FileText,
+  GitBranch,
   LayoutGrid,
   Link as LinkIcon,
   PanelsTopLeft,
@@ -92,6 +93,7 @@ import { ViewIconGlyph } from './board/ViewIconGlyph';
 import { ViewSettingsCard } from './board/ViewSettingsCard';
 import { ViewTab } from './board/ViewTab';
 import { TableView } from './TableView';
+import { IdeaPlanDialog } from '@/presentation/components/ai/IdeaPlanDialog';
 
 export { VIEW_TYPE_ICONS, VIEWS_MORE_METRICS_CLASS } from './board/boardShared';
 export type { ViewIconLike, ViewTabDisplay, ViewCreateRequest } from './board/boardShared';
@@ -189,6 +191,7 @@ export function ProjectBoardViews({
   // Фильтры/сортировка — пер-вью, живут в памяти вкладки (смена вью не сбрасывает).
   const [perView, setPerView] = useState<Record<string, PerViewState>>({});
   const [searchOpen, setSearchOpen] = useState(false);
+  const [ideaPlanOpen, setIdeaPlanOpen] = useState(false);
   const [createReq, setCreateReq] = useState<ViewCreateRequest | null>(null);
 
   // Линия закрепления шапок колонок: под крошками (#pf-project-crumbs) и плашками
@@ -766,6 +769,12 @@ export function ProjectBoardViews({
                   Студия проекта
                 </DropdownMenuItem>
               )}
+              {canEdit && (
+                <DropdownMenuItem className="gap-2" onClick={() => setIdeaPlanOpen(true)}>
+                  <GitBranch className="size-4" />
+                  Идея → план
+                </DropdownMenuItem>
+              )}
               <DropdownMenuItem className="gap-2" onClick={() => openSettings()}>
                 <Settings2 className="size-4" />
                 Настройки отображения
@@ -1021,6 +1030,19 @@ export function ProjectBoardViews({
               className="ms-1 hidden size-7 rounded-md md:inline-flex"
             >
               <PanelsTopLeft className="size-4" />
+            </Button>
+          )}
+          {canEdit && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setIdeaPlanOpen(true)}
+              title="Разложить идею на граф задач с помощью AI"
+              className="ms-1 hidden h-7 gap-1.5 rounded-md px-2.5 text-xs font-medium md:inline-flex"
+            >
+              <GitBranch className="size-3.5" />
+              Идея → план
             </Button>
           )}
           {/* Кнопка New у Notion: 28px высотой, радиус 6px, шрифт 14px (MEASURED.md §3).
@@ -1351,6 +1373,14 @@ export function ProjectBoardViews({
           </div>
         </DialogContent>
       </Dialog>
+      {canEdit && (
+        <IdeaPlanDialog
+          projectId={projectId}
+          projectName={projectName}
+          open={ideaPlanOpen}
+          onOpenChange={setIdeaPlanOpen}
+        />
+      )}
     </div>
   );
 }

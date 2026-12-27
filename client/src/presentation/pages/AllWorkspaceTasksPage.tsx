@@ -12,7 +12,6 @@ import { FocusedInboxProvider } from '@/presentation/hooks/FocusedInboxProvider'
 import { CompletedTodayProvider } from '@/presentation/hooks/CompletedTodayProvider';
 import { UnreadTasksProvider } from '@/presentation/hooks/UnreadTasksProvider';
 import { AwaitingReplyProvider } from '@/presentation/hooks/AwaitingReplyProvider';
-import { AddTaskDialogProvider } from '@/presentation/components/forms/AddTaskDialogProvider';
 import { PageSkeleton } from '@/presentation/components/loading/LoadingLayouts';
 import { InboxPage } from './InboxPage';
 
@@ -133,9 +132,7 @@ export function AllWorkspaceTasksPage(): React.ReactElement {
                     <CompletedTodayProvider>
                       <UnreadTasksProvider>
                         <AwaitingReplyProvider>
-                          <AddTaskDialogProvider>
-                            <InboxPage embedded onHideWorkspace={() => setWorkspaceVisible(workspace.id, false)} />
-                          </AddTaskDialogProvider>
+                          <InboxPage embedded onHideWorkspace={() => setWorkspaceVisible(workspace.id, false)} />
                         </AwaitingReplyProvider>
                       </UnreadTasksProvider>
                     </CompletedTodayProvider>

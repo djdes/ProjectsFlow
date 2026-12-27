@@ -72,7 +72,7 @@ export function ServerRow({
             tone={pctTone(system?.memUsedPct ?? null)}
           />
           <Metric
-            label="Disk"
+            label="Диск"
             text={worstDisk !== null ? `${Math.round(worstDisk)}%` : '—'}
             tone={pctTone(worstDisk)}
           />

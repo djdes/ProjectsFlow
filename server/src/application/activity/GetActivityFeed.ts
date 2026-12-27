@@ -40,9 +40,9 @@ export class GetActivityFeed {
     workspaceId: string,
     query: GetActivityFeedQuery,
   ): Promise<ActivityFeedItem[]> {
-    await this.deps.actionStates?.reconcile(userId, workspaceId);
+    const resolved = await this.deps.actionStates?.reconcile(userId, workspaceId);
     const attach = (list: Notification[]): Promise<Notification[]> =>
-      this.deps.actionStates ? this.deps.actionStates.attach(list) : Promise.resolve(list);
+      this.deps.actionStates ? this.deps.actionStates.attach(list, resolved) : Promise.resolve(list);
     if (query.tab === 'action') {
       const notifs = await this.deps.notifications.listByUser(userId, {
         limit: query.limit,

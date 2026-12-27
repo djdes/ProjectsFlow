@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useDroppable } from '@dnd-kit/core';
 import { SortableContext, type SortingStrategy } from '@dnd-kit/sortable';
 
@@ -10,6 +10,7 @@ import { ListChecks, Plus, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import type { RalphMode, RunMode, Task, TaskPriority, TaskStatus } from '@/domain/task/Task';
 import type { TaskBlockedState } from '@/domain/task/TaskDependency';
+import type { AwaitingReplyTask } from '@/domain/task/AwaitingReplyTask';
 import type { MoveTaskInput } from '@/application/task/TaskRepository';
 import { cn } from '@/lib/utils';
 import { KanbanCard } from './KanbanCard';
@@ -19,7 +20,7 @@ import { InlineNewCard, type InlineTaskSettings } from './InlineNewCard';
 import { STATUS_SUBTITLE } from './statusLabels';
 import type { SelectModifiers } from './selection/selectionReducer';
 
-type PinnedHeader = {
+type PinnedHeaderGeom = {
   left: number;
   top: number;
   width: number;
@@ -28,24 +29,35 @@ type PinnedHeader = {
   clipRight: number;
 };
 
-function samePinnedHeader(left: PinnedHeader | null, right: PinnedHeader | null): boolean {
-  if (left === right) return true;
-  if (!left || !right) return false;
-  return left.left === right.left && left.top === right.top && left.width === right.width &&
-    left.height === right.height && left.clipLeft === right.clipLeft && left.clipRight === right.clipRight;
-}
-
 // Bottom of the whole columns row (the tallest column), in viewport coords. Children of
 // the board scroller are the columns themselves, so the lowest of their bottoms is where
 // the board content really ends — the scroller's own rect would add its bottom padding.
-function columnsRowBottom(scroller: HTMLElement, fallback: number): number {
+// Cached per animation frame (all rAF callbacks in the same frame receive the same timestamp)
+// so N columns don't scan all N siblings' getBoundingClientRect() N times per scroll frame.
+const rowBottomFrameCache = new WeakMap<HTMLElement, { ts: number; bottom: number }>();
+
+function columnsRowBottom(scroller: HTMLElement, fallback: number, frameTs: number): number {
+  if (frameTs > 0) {
+    const cached = rowBottomFrameCache.get(scroller);
+    if (cached && cached.ts === frameTs) return Math.max(cached.bottom, fallback);
+  }
   let bottom = fallback;
   const children = scroller.children;
   for (let i = 0; i < children.length; i += 1) {
     const childBottom = children[i]!.getBoundingClientRect().bottom;
     if (childBottom > bottom) bottom = childBottom;
   }
+  if (frameTs > 0) rowBottomFrameCache.set(scroller, { ts: frameTs, bottom });
   return bottom;
+}
+
+function clearPinnedStyles(slot: HTMLElement, header: HTMLElement): void {
+  slot.style.height = '';
+  header.style.position = '';
+  header.style.left = '';
+  header.style.top = '';
+  header.style.width = '';
+  header.style.clipPath = '';
 }
 
 function scrollParents(element: HTMLElement): Array<HTMLElement | Window> {
@@ -185,13 +197,17 @@ type Props = {
   // «Создать» (и пустое состояние доски) ведут себя как клик по «+» в колонке, без
   // модального окна. Меняющееся положительное число = новый запрос (см. openInlineAtTop).
   openInlineSeq?: number;
+  // Предвычисленные на доске данные для карточек — избавляют 200+ KanbanCard от контекстов.
+  canApproveWork?: boolean;
+  workerEnabled?: boolean;
+  isUnread?: (taskId: string) => boolean;
+  questionFor?: (taskId: string) => AwaitingReplyTask['question'] | null;
+  getOriginLabel?: (task: Task) => string | null;
 };
 
 // Дата-корзина для группировки «Готово»: Сегодня / Вчера / Ранее.
 // updatedAt ≈ момент переноса в done (последнее изменение задачи).
-function doneBucket(d: Date): string {
-  const now = new Date();
-  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+function doneBucket(d: Date, startOfToday: number): string {
   const startOfThat = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
   const diffDays = Math.round((startOfToday - startOfThat) / 86_400_000);
   if (diffDays <= 0) return 'Сегодня';
@@ -247,6 +263,11 @@ export function KanbanColumn({
   onEnterSelection,
   onDragSelectStart,
   openInlineSeq = 0,
+  canApproveWork = false,
+  workerEnabled = true,
+  isUnread,
+  questionFor,
+  getOriginLabel,
 }: Props): React.ReactElement {
   // Droppable нужен чтобы можно было кинуть карточку в ПУСТУЮ колонку —
   // SortableContext один не реагирует на drop в empty list.
@@ -267,7 +288,10 @@ export function KanbanColumn({
   const columnRef = useRef<HTMLDivElement>(null);
   const headerSlotRef = useRef<HTMLDivElement>(null);
   const headerRef = useRef<HTMLDivElement>(null);
-  const [pinnedHeader, setPinnedHeader] = useState<PinnedHeader | null>(null);
+  // Только булевый флаг открепления в React-state: координаты left/clipPath/width обновляются
+  // императивно в rAF на headerRef.current.style, чтобы горизонтальный скролл доски не
+  // ре-рендерил всю колонку и все её карточки на каждом кадре.
+  const [isPinned, setIsPinned] = useState(false);
 
   const closeInline = (): void => {
     setInlineCreating(false);
@@ -338,28 +362,39 @@ export function KanbanColumn({
   // отдельно, чтобы карточка создания оставалась ПОД ними и не ремаунтилась. Остальные —
   // обычным сортируемым списком. Пока сессии нет (sessionIds пуст) — всё как обычно.
   const sessionActive = inlineCreating && sessionIds.length > 0;
-  const sessionSet = sessionActive ? new Set(sessionIds) : null;
-  const sessionTasks = sessionActive
-    ? (sessionIds.map((id) => tasks.find((t) => t.id === id)).filter(Boolean) as Task[])
-    : [];
-
-  // Список без session-задач: только что созданные в этой сессии карточки рендерятся
-  // отдельным блоком сверху, чтобы не прыгать по колонке при пересортировке.
-  const rest = sessionSet ? tasks.filter((t) => !sessionSet.has(t.id)) : tasks;
-  const listTasks = rest;
+  const { sessionTasks, listTasks } = useMemo(() => {
+    if (!sessionActive) return { sessionTasks: [] as Task[], listTasks: tasks };
+    const byId = new Map(tasks.map((t) => [t.id, t]));
+    const set = new Set(sessionIds);
+    const sTasks: Task[] = [];
+    for (const id of sessionIds) {
+      const found = byId.get(id);
+      if (found) sTasks.push(found);
+    }
+    return {
+      sessionTasks: sTasks,
+      listTasks: tasks.filter((t) => !set.has(t.id)),
+    };
+  }, [sessionActive, sessionIds, tasks]);
+  const sortableIds = useMemo(() => listTasks.map((t) => t.id), [listTasks]);
+  const activeIdx = activeId ? listTasks.findIndex((x) => x.id === activeId) : -1;
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
 
   useLayoutEffect(() => {
+    const slot = headerSlotRef.current;
+    const header = headerRef.current;
     if (stickyHeaderTop == null) {
-      setPinnedHeader(null);
+      if (slot && header) clearPinnedStyles(slot, header);
+      setIsPinned(false);
       return;
     }
     const column = columnRef.current;
-    const slot = headerSlotRef.current;
-    const header = headerRef.current;
     const scroller = slot?.closest<HTMLElement>('[data-pf-kanban-scroll]') ?? null;
     if (!column || !slot || !header || !scroller) return;
     let frame = 0;
-    const measure = (): void => {
+    let lastGeom: PinnedHeaderGeom | null = null;
+    const measure = (frameTs = 0): void => {
       const columnRect = column.getBoundingClientRect();
       const slotRect = slot.getBoundingClientRect();
       const headerRect = header.getBoundingClientRect();
@@ -373,10 +408,34 @@ export function KanbanColumn({
       const hasHorizontalIntersection = width - clipLeft - clipRight > 0;
       // Открепляемся по низу ВСЕГО ряда колонок, а не своей колонки: иначе шапка короткой
       // колонки отваливается сразу, как кончились её карточки, хотя доска ещё скроллится.
-      const rowBottom = columnsRowBottom(scroller, columnRect.bottom);
+      const rowBottom = columnsRowBottom(scroller, columnRect.bottom, frameTs);
       const shouldPin = slotRect.top <= stickyHeaderTop && rowBottom > stickyHeaderTop + height && hasHorizontalIntersection;
-      const next = shouldPin ? { left, top, width, height, clipLeft, clipRight } : null;
-      setPinnedHeader((current) => samePinnedHeader(current, next) ? current : next);
+      if (shouldPin) {
+        if (
+          !lastGeom ||
+          lastGeom.left !== left ||
+          lastGeom.top !== top ||
+          lastGeom.width !== width ||
+          lastGeom.height !== height ||
+          lastGeom.clipLeft !== clipLeft ||
+          lastGeom.clipRight !== clipRight
+        ) {
+          slot.style.height = `${height}px`;
+          header.style.position = 'fixed';
+          header.style.left = `${left}px`;
+          header.style.top = `${top}px`;
+          header.style.width = `${width}px`;
+          header.style.clipPath = `inset(0 ${clipRight}px 0 ${clipLeft}px)`;
+          lastGeom = { left, top, width, height, clipLeft, clipRight };
+        }
+        setIsPinned((current) => (current ? current : true));
+      } else {
+        if (lastGeom !== null) {
+          clearPinnedStyles(slot, header);
+          lastGeom = null;
+        }
+        setIsPinned((current) => (current ? false : current));
+      }
     };
     const schedule = (): void => {
       cancelAnimationFrame(frame);
@@ -389,27 +448,20 @@ export function KanbanColumn({
     observer?.observe(column);
     observer?.observe(header);
     observer?.observe(scroller);
-    measure();
+    measure(0);
     return () => {
       cancelAnimationFrame(frame);
       parents.forEach((parent) => parent.removeEventListener('scroll', schedule));
       window.removeEventListener('resize', schedule);
       observer?.disconnect();
+      clearPinnedStyles(slot, header);
     };
   }, [stickyHeaderTop]);
-
-  const pinnedHeaderStyle: CSSProperties | undefined = pinnedHeader ? {
-    position: 'fixed',
-    left: pinnedHeader.left,
-    top: pinnedHeader.top,
-    width: pinnedHeader.width,
-    clipPath: `inset(0 ${pinnedHeader.clipRight}px 0 ${pinnedHeader.clipLeft}px)`,
-  } : undefined;
 
   // Единый рендер карточки (используется и в сессии, и в основном списке).
   // dropLine — синяя полоска-индикатор дропа в зазоре над/под карточкой (absolute).
   const renderCard = (t: Task, dropLine: 'before' | 'after' | null = null): React.ReactElement => (
-      <KanbanCard
+    <KanbanCard
       task={t}
       onEdit={onEdit}
       onDelete={onDelete}
@@ -429,8 +481,13 @@ export function KanbanColumn({
       selectionMode={selectionMode}
       selected={selectedIds?.has(t.id) ?? false}
       onSelectToggle={onSelectToggle}
-        dropLine={dropLine}
-        readOnly={readOnly || t.canEdit === false}
+      dropLine={dropLine}
+      readOnly={readOnly || t.canEdit === false}
+      canApproveWork={canApproveWork}
+      workerEnabled={workerEnabled}
+      unread={isUnread?.(t.id) ?? false}
+      question={questionFor?.(t.id) ?? null}
+      originLabel={getOriginLabel?.(t) ?? null}
     />
   );
 
@@ -475,10 +532,9 @@ export function KanbanColumn({
         colorClasses?.ring,
       )}
     >
-      <div ref={headerSlotRef} className="shrink-0" style={pinnedHeader ? { height: pinnedHeader.height } : undefined}>
+      <div ref={headerSlotRef} className="shrink-0">
         <div
           ref={headerRef}
-          style={pinnedHeaderStyle}
           className={cn(
           // Замеры Notion: шапка колонки ровно 40px. 6+6 паддинга + самый высокий элемент
           // ряда (кнопка «+», на десктопе 28px) = 40. Пилюля 20px встаёт по центру, под ней
@@ -497,7 +553,7 @@ export function KanbanColumn({
           // и подсветку выделения возвращают слои ниже — одним классом их не сложить, twMerge
           // оставил бы от двух bg-* только последний (из-за этого у закреплённой шапки и
           // пропадала подсветка выделения).
-          pinnedHeader != null && 'z-30 rounded-bs-xl bg-background',
+          isPinned && 'z-30 rounded-bs-xl bg-background',
           )}
         >
         {/* Слои открепленной шапки. Она ушла из потока колонки, поэтому тонировку колонки
@@ -505,7 +561,7 @@ export function KanbanColumn({
             закреплённой шапкой видна полоса-стык (фон 9% против колонки ~13%). -z-10 внутри
             её же stacking-контекста (fixed + z-30) кладёт слои ПОВЕРХ bg-background, но ПОД
             содержимое шапки. */}
-        {pinnedHeader != null && (
+        {isPinned && (
           <>
             <span
               aria-hidden
@@ -743,12 +799,11 @@ export function KanbanColumn({
           <Fragment key={t.id}>{renderCard(t)}</Fragment>
         ))}
         {inlineCard}
-        <SortableContext items={listTasks.map((t) => t.id)} strategy={noReflowStrategy}>
+        <SortableContext items={sortableIds} strategy={noReflowStrategy}>
           {listTasks.map((t, idx) => {
             // Синяя полоска дропа — ПОВЕРХ карточки в зазоре (absolute, не двигает
             // соседей). Сторона (before/after) — по позиции курсора (dropTarget.after).
             const isLast = idx === listTasks.length - 1;
-            const activeIdx = activeId ? listTasks.findIndex((x) => x.id === activeId) : -1;
             let dropLine: 'before' | 'after' | null = null;
             if (dropTarget && dropTarget.overId === t.id && t.id !== activeId) {
               const side = dropTarget.after ? 'after' : 'before';
@@ -768,14 +823,15 @@ export function KanbanColumn({
             ) {
               dropLine = 'after';
             }
+            const bucket = status === 'done' ? doneBucket(t.updatedAt, startOfToday) : null;
             return (
               <Fragment key={t.id}>
                 {/* «Готово» группируем по датам завершения: Сегодня / Вчера / Ранее. */}
-                {status === 'done' &&
+                {bucket !== null &&
                   (idx === 0 ||
-                    doneBucket((listTasks[idx - 1] ?? t).updatedAt) !== doneBucket(t.updatedAt)) && (
+                    doneBucket((listTasks[idx - 1] ?? t).updatedAt, startOfToday) !== bucket) && (
                     <p className="px-1 pbe-0.5 pbs-1.5 text-2xs font-medium text-muted-foreground/70 first:pbs-0">
-                      {doneBucket(t.updatedAt)}
+                      {bucket}
                     </p>
                   )}
                 {renderCard(t, dropLine)}

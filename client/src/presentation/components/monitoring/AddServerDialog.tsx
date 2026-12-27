@@ -112,7 +112,7 @@ export function AddServerDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[85vh] max-w-md overflow-y-auto">
+      <DialogContent className="max-h-[85dvh] max-w-md overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{isEdit ? 'Изменить сервер' : 'Добавить сервер'}</DialogTitle>
           <DialogDescription>

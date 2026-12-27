@@ -4,19 +4,21 @@ import type {
   SaveAutomationInput,
 } from '@/application/automation/AutomationRepository';
 import type { AutomationConfig } from '@/domain/automation/AutomationConfig';
-import { httpClient } from './httpClient';
+import { httpClient, type HttpClient } from './httpClient';
 import { HttpError } from '@/lib/HttpError';
 
 // Серверный DTO 1:1 совпадает с AutomationConfig — трансформация не нужна.
 export class HttpAutomationRepository implements AutomationRepository {
+  constructor(private readonly client: HttpClient = httpClient) {}
+
   async get(projectId: string): Promise<AutomationConfig> {
-    return httpClient.get<AutomationConfig>(
+    return this.client.get<AutomationConfig>(
       `/projects/${encodeURIComponent(projectId)}/automation`,
     );
   }
 
   async save(projectId: string, input: SaveAutomationInput): Promise<AutomationConfig> {
-    return httpClient.put<AutomationConfig>(
+    return this.client.put<AutomationConfig>(
       `/projects/${encodeURIComponent(projectId)}/automation`,
       input,
     );
@@ -24,7 +26,7 @@ export class HttpAutomationRepository implements AutomationRepository {
 
   async runCommitSyncNow(projectId: string): Promise<RunCommitSyncResult> {
     try {
-      return await httpClient.post<RunCommitSyncResult>(
+      return await this.client.post<RunCommitSyncResult>(
         `/projects/${encodeURIComponent(projectId)}/commit-sync/run`,
         {},
       );

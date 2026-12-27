@@ -11,8 +11,7 @@ import type {
 } from '@/domain/chat/ChatMessage';
 import type { ChatParticipant } from '@/domain/chat/ChatParticipant';
 import type { ChatRoom } from '@/domain/chat/ChatRoom';
-import { httpClient } from './httpClient';
-import { HttpError, type HttpErrorBody } from '@/lib/HttpError';
+import { httpClient, type HttpClient } from './httpClient';
 
 // Wire-DTO (даты — ISO-строки; у вложений нет url — добавляем на клиенте).
 type AttachmentDto = Omit<ChatAttachment, 'url'>;
@@ -23,6 +22,8 @@ type MessageDto = Omit<ChatMessage, 'createdAt' | 'editedAt' | 'attachments'> & 
 };
 
 export class HttpChatRepository implements ChatRepository {
+  constructor(private readonly client: HttpClient = httpClient) {}
+
   private fromDto(workspaceId: string, dto: MessageDto): ChatMessage {
     return {
       id: dto.id,
@@ -45,12 +46,12 @@ export class HttpChatRepository implements ChatRepository {
   }
 
   async listRooms(): Promise<ChatRoom[]> {
-    const { rooms } = await httpClient.get<{ rooms: ChatRoom[] }>('/workspaces/chat/rooms');
+    const { rooms } = await this.client.get<{ rooms: ChatRoom[] }>('/workspaces/chat/rooms');
     return rooms;
   }
 
   async listRoomParticipants(workspaceId: string): Promise<ChatParticipant[]> {
-    const { participants } = await httpClient.get<{ participants: ChatParticipant[] }>(
+    const { participants } = await this.client.get<{ participants: ChatParticipant[] }>(
       `/workspaces/${workspaceId}/chat/participants`,
     );
     return participants;
@@ -62,35 +63,27 @@ export class HttpChatRepository implements ChatRepository {
     if (query.afterSeq !== undefined) qs.set('afterSeq', String(query.afterSeq));
     if (query.limit !== undefined) qs.set('limit', String(query.limit));
     const suffix = qs.toString() ? `?${qs.toString()}` : '';
-    const { messages } = await httpClient.get<{ messages: MessageDto[] }>(
+    const { messages } = await this.client.get<{ messages: MessageDto[] }>(
       `/workspaces/${workspaceId}/chat/messages${suffix}`,
     );
     return messages.map((m) => this.fromDto(workspaceId, m));
   }
 
-  // Multipart (тело + файлы) — fetch напрямую, httpClient умеет только JSON.
   async sendMessage(workspaceId: string, input: SendChatMessageInput): Promise<ChatMessage> {
     const form = new FormData();
     form.set('body', input.body);
     if (input.replyToId) form.set('replyToId', input.replyToId);
     for (const f of input.files ?? []) form.append('files', f);
 
-    const res = await fetch(`/api/workspaces/${workspaceId}/chat/messages`, {
-      method: 'POST',
-      credentials: 'include',
-      headers: { Accept: 'application/json' },
-      body: form,
-    });
-    const text = await res.text();
-    const data = text ? (JSON.parse(text) as unknown) : null;
-    if (!res.ok) {
-      throw new HttpError(res.status, (data as HttpErrorBody | null) ?? { error: 'unknown_error' });
-    }
-    return this.fromDto(workspaceId, (data as { message: MessageDto }).message);
+    const { message } = await this.client.postFormData<{ message: MessageDto }>(
+      `/workspaces/${workspaceId}/chat/messages`,
+      form,
+    );
+    return this.fromDto(workspaceId, message);
   }
 
   async editMessage(workspaceId: string, messageId: string, body: string): Promise<ChatMessage> {
-    const { message } = await httpClient.patch<{ message: MessageDto }>(
+    const { message } = await this.client.patch<{ message: MessageDto }>(
       `/workspaces/${workspaceId}/chat/messages/${messageId}`,
       { body },
     );
@@ -98,25 +91,25 @@ export class HttpChatRepository implements ChatRepository {
   }
 
   async deleteMessage(workspaceId: string, messageId: string): Promise<void> {
-    await httpClient.delete(`/workspaces/${workspaceId}/chat/messages/${messageId}`);
+    await this.client.delete(`/workspaces/${workspaceId}/chat/messages/${messageId}`);
   }
 
   async addReaction(workspaceId: string, messageId: string, emoji: string): Promise<void> {
-    await httpClient.post(`/workspaces/${workspaceId}/chat/messages/${messageId}/reactions`, { emoji });
+    await this.client.post(`/workspaces/${workspaceId}/chat/messages/${messageId}/reactions`, { emoji });
   }
 
   async removeReaction(workspaceId: string, messageId: string, emoji: string): Promise<void> {
-    await httpClient.delete(
+    await this.client.delete(
       `/workspaces/${workspaceId}/chat/messages/${messageId}/reactions/${encodeURIComponent(emoji)}`,
     );
   }
 
   async markRead(workspaceId: string, lastReadSeq: number): Promise<void> {
-    await httpClient.post(`/workspaces/${workspaceId}/chat/read`, { lastReadSeq });
+    await this.client.post(`/workspaces/${workspaceId}/chat/read`, { lastReadSeq });
   }
 
   async getUnreadCount(workspaceId: string): Promise<number> {
-    const { count } = await httpClient.get<{ count: number }>(
+    const { count } = await this.client.get<{ count: number }>(
       `/workspaces/${workspaceId}/chat/unread`,
     );
     return count;

@@ -1,0 +1,180 @@
+name: Auto-translate i18n delta
+
+# Автоперевод новых/изменённых строк интерфейса (дельта) в существующих словарях client/i18n/catalogs/*.json.
+# На PR работает только для новых ключей; при отсутствии изменений завершается за секунды.
+# Если PR из форка или не задан CODEX_GATEWAY_TOKEN — публикует сводку без падения.
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'client/src/**'
+      - 'server/src/**'
+  workflow_dispatch:
+    inputs:
+      locales:
+        description: 'Локали: existing (существующие словари), all (все) или список через запятую (напр. en,de)'
+        required: false
+        default: 'existing'
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: i18n-delta-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  translate:
+    name: Auto-translate i18n delta
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Защита от циклов: не запускаем на пушах самого бота.
+    if: github.event_name == 'workflow_dispatch' || github.actor != 'github-actions[bot]'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          # На PR из этого же репозитория чекаутим ветку PR, чтобы можно было пушить коммит.
+          # На PR из форка используем дефолтный merge ref (read-only), чтобы собрать сводку.
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref || '' }}
+
+      - name: Check loop prevention
+        id: loop
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            HEAD_AUTHOR="$(git log -1 --pretty=%an)"
+            HEAD_SUBJECT="$(git log -1 --pretty=%s)"
+            if [ "$HEAD_AUTHOR" = "github-actions[bot]" ] || [[ "$HEAD_SUBJECT" == "chore(i18n): auto-translate"* ]]; then
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+              echo "Skipping auto-translation commit to prevent loop ($HEAD_AUTHOR: $HEAD_SUBJECT)."
+              exit 0
+            fi
+          fi
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+
+      - name: Setup Node & dependencies
+        if: steps.loop.outputs.skip != 'true'
+        uses: ./.github/actions/setup
+
+      - name: Check missing i18n delta
+        id: status
+        if: steps.loop.outputs.skip != 'true'
+        shell: bash
+        env:
+          INPUT_LOCALES: ${{ github.event_name == 'workflow_dispatch' && inputs.locales || 'existing' }}
+        run: |
+          ARGS=()
+          if [ "$INPUT_LOCALES" = "existing" ] || [ -z "$INPUT_LOCALES" ]; then
+            ARGS=(--existing)
+          elif [ "$INPUT_LOCALES" = "all" ]; then
+            ARGS=(--all)
+          else
+            ARGS=(--locales "$INPUT_LOCALES")
+          fi
+
+          node --import tsx client/i18n/translate.ts --status-json "${ARGS[@]}" > /tmp/i18n-status.json
+          cat /tmp/i18n-status.json
+
+          TOTAL_MISSING="$(node -e "const s = JSON.parse(require('fs').readFileSync('/tmp/i18n-status.json','utf8')); console.log(s.totalMissing);")"
+          echo "total_missing=$TOTAL_MISSING" >> "$GITHUB_OUTPUT"
+
+          if [ "$TOTAL_MISSING" = "0" ]; then
+            echo "All target catalogs are up to date (0 missing keys)."
+          fi
+
+      - name: Check translation eligibility
+        id: gate
+        if: steps.loop.outputs.skip != 'true' && steps.status.outputs.total_missing != '0'
+        shell: bash
+        env:
+          CODEX_GATEWAY_TOKEN: ${{ secrets.CODEX_GATEWAY_TOKEN }}
+          IS_SAME_REPO: ${{ github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository }}
+        run: |
+          if [ "$IS_SAME_REPO" != "true" ]; then
+            echo "can_translate=false" >> "$GITHUB_OUTPUT"
+            echo "reason=fork" >> "$GITHUB_OUTPUT"
+          elif [ -z "${CODEX_GATEWAY_TOKEN:-}" ]; then
+            echo "can_translate=false" >> "$GITHUB_OUTPUT"
+            echo "reason=missing_token" >> "$GITHUB_OUTPUT"
+          else
+            echo "can_translate=true" >> "$GITHUB_OUTPUT"
+            echo "reason=ok" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Translate missing delta keys
+        if: steps.gate.outputs.can_translate == 'true'
+        shell: bash
+        env:
+          CODEX_GATEWAY_TOKEN: ${{ secrets.CODEX_GATEWAY_TOKEN }}
+          CODEX_GATEWAY_URL: ${{ vars.CODEX_GATEWAY_URL || 'https://projectsflow.ru/api' }}
+          INPUT_LOCALES: ${{ github.event_name == 'workflow_dispatch' && inputs.locales || 'existing' }}
+        run: |
+          ARGS=()
+          if [ "$INPUT_LOCALES" = "existing" ] || [ -z "$INPUT_LOCALES" ]; then
+            ARGS=(--existing)
+          elif [ "$INPUT_LOCALES" = "all" ]; then
+            ARGS=(--all)
+          else
+            ARGS=(--locales "$INPUT_LOCALES")
+          fi
+
+          node --import tsx client/i18n/translate.ts "${ARGS[@]}"
+
+      - name: Validate catalogs
+        if: steps.gate.outputs.can_translate == 'true'
+        run: npm run i18n -w @projectsflow/client -- check
+
+      - name: Commit and push updated catalogs
+        if: steps.gate.outputs.can_translate == 'true'
+        shell: bash
+        run: |
+          if [ -z "$(git status --porcelain -- client/i18n/catalogs)" ]; then
+            echo "No catalog changes to commit."
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add client/i18n/catalogs/*.json
+          # Без [skip ci]: checks.yml должен провалидировать новый коммит; цикл отсекается проверкой actor/commit message.
+          git commit -m "chore(i18n): auto-translate delta strings"
+          git push origin HEAD
+
+          {
+            echo "### i18n delta auto-translated"
+            echo ""
+            echo "Updated catalogs were validated with \`npm run i18n -w @projectsflow/client -- check\` and pushed to the branch."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish missing keys summary (skipped auto-translation)
+        if: steps.loop.outputs.skip != 'true' && steps.status.outputs.total_missing != '0' && steps.gate.outputs.can_translate != 'true'
+        shell: bash
+        env:
+          SKIP_REASON: ${{ steps.gate.outputs.reason }}
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const s = JSON.parse(fs.readFileSync("/tmp/i18n-status.json", "utf8"));
+            const reason = process.env.SKIP_REASON === "fork"
+              ? "PR открыт из форка — автопуш переводов отключён из соображений безопасности."
+              : "Секрет `CODEX_GATEWAY_TOKEN` не настроен в репозитории — автоперевод пропущен.";
+            const lines = [
+              "### i18n delta: есть непереведённые строки",
+              "",
+              reason,
+              "",
+              `Всего сообщений в коде: **${s.totalMessages}**, не переведено суммарно: **${s.totalMissing}**.`,
+              "",
+              "| Язык | Переведено | Не хватает |",
+              "| --- | ---: | ---: |",
+              ...s.locales.map((l) => `| \`${l.locale}\` | ${l.translated} | ${l.missing} |`),
+              "",
+              "Локальный перевод:",
+              "```bash",
+              "CODEX_GATEWAY_TOKEN=... node --import tsx client/i18n/translate.ts --existing",
+              "```",
+            ];
+            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join("\n") + "\n");
+          '

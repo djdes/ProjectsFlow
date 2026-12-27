@@ -25,7 +25,7 @@ export function DbHealthCard({ db }: { db: DbHealth }): React.ReactElement {
           </div>
         </div>
         <div>
-          <div className="text-muted-foreground">Slow queries</div>
+          <div className="text-muted-foreground">Медленные запросы</div>
           <div className="font-medium tabular-nums">{db.slowQueries ?? '—'}</div>
         </div>
       </div>
