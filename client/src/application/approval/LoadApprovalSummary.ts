@@ -16,8 +16,8 @@ const MAX_ENTRIES = 300;
 type Entry = { readonly value: ApprovalSummary; readonly at: number };
 
 // Общий кэш сводок полки «На утверждении» на всю вкладку (синглтон контейнера): карточка,
-// её повторные рендеры и окно «Принять все» читают одну и ту же запись, а одновременные
-// запросы одной задачи сливаются в один GET.
+// её повторные рендеры, экран проверки и окно «Принять все» читают одну и ту же запись,
+// а одновременные запросы одной задачи сливаются в один GET.
 export class LoadApprovalSummary {
   private readonly cache = new Map<string, Entry>();
   private readonly inFlight = new Map<string, Promise<ApprovalSummary>>();
@@ -55,6 +55,14 @@ export class LoadApprovalSummary {
       .finally(() => this.inFlight.delete(id));
     this.inFlight.set(id, request);
     return request;
+  }
+
+  /** Сбросить кэш конкретной задачи (например, после слияния PR или обновления статуса). */
+  invalidate(projectId: string, taskId: string): void {
+    const prefix = `${projectId}/${taskId}@`;
+    for (const key of this.cache.keys()) {
+      if (key.startsWith(prefix)) this.cache.delete(key);
+    }
   }
 
   private remember(id: string, value: ApprovalSummary): void {

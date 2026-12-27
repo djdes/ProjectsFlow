@@ -125,6 +125,7 @@ import { HttpDeploymentRepository } from '@/infrastructure/http/HttpDeploymentRe
 import type { DeploymentRepository } from '@/application/deployment/DeploymentRepository';
 import { HttpApprovalSummaryRepository } from '@/infrastructure/http/HttpApprovalSummaryRepository';
 import { LoadApprovalSummary } from '@/application/approval/LoadApprovalSummary';
+import { AcceptAndMergeTaskPr } from '@/application/approval/AcceptAndMergeTaskPr';
 import type { TranslationRepository } from '@/application/translation/TranslationRepository';
 import { HttpTranslationRepository } from '@/infrastructure/http/HttpTranslationRepository';
 import { HttpPushSubscriptionRepository } from '@/infrastructure/http/HttpPushSubscriptionRepository';
@@ -206,9 +207,10 @@ type Container = {
   openSiteEditorSession: OpenSiteEditorSession;
   applySiteEditorPatch: ApplySiteEditorPatch;
   startSiteEditorAiJob: StartSiteEditorAiJob;
-  // ИИ-сводка «что сделано» на карточках полки «На утверждении» (общий кэш на вкладку).
+  // ИИ-сводка, чек-лист, скриншоты и 1-клик «Принять и смержить PR» (db/186, db/201).
   loadApprovalSummary: LoadApprovalSummary;
-  // 1-клик автоперевод описаний задач и комментариев (db/199).
+  acceptAndMergeTaskPr: AcceptAndMergeTaskPr;
+  // 1-клик автоперевод описаний задач и комментариев (db/201).
   translationRepository: TranslationRepository;
   // "Notifications on this device" (Web Push): profile card, sync on start, sign-out.
   devicePushNotifications: DevicePushNotifications;
@@ -255,6 +257,8 @@ function buildContainer(client: HttpClient = httpClient): Container {
   const taskTemplateRepo = new HttpTaskTemplateRepository(client);
   const taskPropertyRepo = new HttpTaskPropertyRepository(client);
   const siteEditorRepo = new HttpSiteEditorRepository(client);
+  const approvalSummaryRepo = new HttpApprovalSummaryRepository(client);
+  const loadApprovalSummary = new LoadApprovalSummary(approvalSummaryRepo);
   return {
     listProjects: new ListProjects(projectRepo),
     getProject: new GetProject(projectRepo),
@@ -328,7 +332,8 @@ function buildContainer(client: HttpClient = httpClient): Container {
     openSiteEditorSession: new OpenSiteEditorSession(siteEditorRepo),
     applySiteEditorPatch: new ApplySiteEditorPatch(siteEditorRepo),
     startSiteEditorAiJob: new StartSiteEditorAiJob(siteEditorRepo),
-    loadApprovalSummary: new LoadApprovalSummary(new HttpApprovalSummaryRepository(client)),
+    loadApprovalSummary,
+    acceptAndMergeTaskPr: new AcceptAndMergeTaskPr(approvalSummaryRepo, loadApprovalSummary),
     translationRepository: new HttpTranslationRepository(client),
     devicePushNotifications: new DevicePushNotifications(new BrowserDevicePush(), new HttpPushSubscriptionRepository(client)),
   };

@@ -79,6 +79,11 @@ import {
   KbRepoConflictError,
 } from '../../domain/kb/errors.js';
 import {
+  ApprovalPrAlreadyClosedError,
+  ApprovalPrMergeConflictError,
+  ApprovalPrNotFoundError,
+} from '../../domain/approval-summary/errors.js';
+import {
   TaskAttachmentNotFoundError,
   TaskAttachmentTooLargeError,
   TaskAttachmentTypeNotAllowedError,
@@ -590,6 +595,18 @@ export function errorHandler(
   }
   if (err instanceof TaskNotPendingApprovalError) {
     res.status(409).json({ error: 'task_not_pending_approval', message: err.message });
+    return;
+  }
+  if (err instanceof ApprovalPrNotFoundError) {
+    res.status(409).json({ error: 'approval_pr_not_found', message: err.message });
+    return;
+  }
+  if (err instanceof ApprovalPrAlreadyClosedError) {
+    res.status(409).json({ error: 'approval_pr_closed', message: err.message });
+    return;
+  }
+  if (err instanceof ApprovalPrMergeConflictError) {
+    res.status(409).json({ error: 'approval_pr_merge_conflict', message: err.message });
     return;
   }
   if (err instanceof ApprovalCommentRequiredError) {
