@@ -34,6 +34,8 @@ const related = [
   }));
 
 const canonical = `https://projectsflow.ru/blog/${post.id}/`;
+// Своя обложка статьи (pages/og/[slug].png.ts): превью ссылки в мессенджерах и картинка в разметке.
+const coverPath = `/og/${post.id}.png`;
 const jsonLd = {
   '@context': 'https://schema.org',
   '@type': 'BlogPosting',
@@ -49,12 +51,18 @@ const jsonLd = {
     logo: { '@type': 'ImageObject', url: 'https://projectsflow.ru/og.png' },
   },
   mainEntityOfPage: { '@type': 'WebPage', '@id': canonical },
-  image: 'https://projectsflow.ru/og.png',
+  image: `https://projectsflow.ru${coverPath}`,
   inLanguage: 'ru-RU',
 };
 ---
 
-<BaseLayout title={`${post.data.title} — Журнал ProjectsFlow`} description={post.data.description}>
+<BaseLayout
+  title={`${post.data.title} — Журнал ProjectsFlow`}
+  description={post.data.description}
+  ogImagePath={coverPath}
+  ogImageAlt={post.data.title}
+  ogType="article"
+>
   <div class="read-progress" aria-hidden="true"><span data-read-bar></span></div>
   <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} is:inline />
 

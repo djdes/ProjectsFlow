@@ -876,6 +876,37 @@ async function anchors({ page, check, baseUrl }) {
 }
 
 // Every link to a section of the main page (/#id from the journal, #id on the page) must hit a real id.
+// Обложки статей журнала: у каждой статьи своя картинка превью (og:image) — PNG 1200×630 в сборке.
+function checkBlogCovers({ check }) {
+  const blogDir = join(DIST, 'blog');
+  const slugs = existsSync(blogDir) ? readdirSync(blogDir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name) : [];
+  check('в сборке есть статьи журнала', slugs.length > 0, String(slugs.length));
+  const bad = [];
+  const seen = new Set();
+  for (const slug of slugs) {
+    const html = readFileSync(join(blogDir, slug, 'index.html'), 'utf8');
+    const og = html.match(/<meta property="og:image" content="([^"]+)"/)?.[1] ?? '';
+    const expected = `https://projectsflow.ru/og/${slug}.png`;
+    if (og !== expected) { bad.push(`${slug}: og:image = ${og || 'нет'}`); continue; }
+    if (!html.includes(`<meta name="twitter:image" content="${expected}"`)) bad.push(`${slug}: twitter:image другая`);
+    if (!html.includes(`"image":"${expected}"`)) bad.push(`${slug}: в разметке BlogPosting другая картинка`);
+    if (!html.includes('<meta property="og:type" content="article"')) bad.push(`${slug}: og:type не article`);
+    const file = join(DIST, 'og', `${slug}.png`);
+    if (!existsSync(file)) { bad.push(`${slug}: файла /og/${slug}.png нет`); continue; }
+    const png = readFileSync(file);
+    const isPng = png.subarray(0, 8).toString('hex') === '89504e470d0a1a0a';
+    const size = isPng ? `${png.readUInt32BE(16)}×${png.readUInt32BE(20)}` : 'не PNG';
+    if (size !== '1200×630') bad.push(`${slug}: ${size}`);
+    if (png.length < 15_000) bad.push(`${slug}: ${png.length} байт — похоже, текст не отрисовался`);
+    const hash = png.toString('base64');
+    if (seen.has(hash)) bad.push(`${slug}: обложка совпала с другой статьёй`);
+    seen.add(hash);
+  }
+  check('у каждой статьи своя обложка: PNG 1200×630, она же в og:image, twitter:image и BlogPosting', bad.length === 0, bad.join('; '));
+  const index = readFileSync(join(DIST, 'index.html'), 'utf8');
+  check('главная: общая картинка превью /og.png', index.includes('<meta property="og:image" content="https://projectsflow.ru/og.png"'));
+}
+
 function checkAnchorTargets({ check }) {
   const index = readFileSync(join(DIST, 'index.html'), 'utf8');
   const ids = new Set([...index.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]));
@@ -1156,6 +1187,7 @@ const CASES = [
   { id: 'anchors-desktop', title: 'ПК 1440: якоря /#pricing, /#faq', viewport: DESKTOP, run: anchors },
   { id: 'anchors-phone', title: 'телефон 390: якоря /#pricing, /#faq', viewport: PHONE, run: anchors },
   { id: 'anchors-narrow', title: 'телефон 320: якоря /#pricing, /#faq', viewport: NARROW, run: anchors },
+  { id: 'blog-covers', title: 'журнал: своя обложка превью у каждой статьи', fsOnly: true, run: checkBlogCovers },
   { id: 'anchor-targets', title: 'ссылки на разделы главной', fsOnly: true, run: checkAnchorTargets },
   { id: 'fresh-faq', title: 'ПК: открыть /#faq с медленными шрифтами', viewport: DESKTOP, path: '/#faq', delayFonts: 800, run: freshAnchor },
   { id: 'fresh-start', title: 'ПК: открыть /#start с медленными шрифтами', viewport: DESKTOP, path: '/#start', delayFonts: 800, run: freshAnchor },
