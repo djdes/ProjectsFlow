@@ -2992,3 +2992,30 @@ export const projectMilestones = mysqlTable(
 
 export type ProjectMilestoneRow = typeof projectMilestones.$inferSelect;
 export type NewProjectMilestoneRow = typeof projectMilestones.$inferInsert;
+
+// Учёт времени по задачам (db/207): живой таймер (ended_at IS NULL) + ручные записи
+// и идемпотентная выгрузка в расходы проекта (synced_finance_entry_id).
+export const taskTimeEntries = mysqlTable(
+  'task_time_entries',
+  {
+    id: id(),
+    projectId: char('project_id', { length: 36 }).notNull(),
+    taskId: char('task_id', { length: 36 }).notNull(),
+    userId: fkUserId('user_id'),
+    startedAt: timestamp('started_at').notNull().default(sql`CURRENT_TIMESTAMP`),
+    endedAt: timestamp('ended_at'),
+    durationSec: int('duration_sec', { unsigned: true }).notNull().default(0),
+    note: varchar('note', { length: 300 }),
+    hourlyRateKopecks: int('hourly_rate_kopecks', { unsigned: true }),
+    syncedFinanceEntryId: char('synced_finance_entry_id', { length: 36 }),
+    createdAt: createdAtCol(),
+  },
+  (t) => [
+    index('idx_time_entries_task_started').on(t.taskId, t.startedAt),
+    index('idx_time_entries_project_started').on(t.projectId, t.startedAt),
+    index('idx_time_entries_user_ended').on(t.userId, t.endedAt),
+  ],
+);
+
+export type TaskTimeEntryRow = typeof taskTimeEntries.$inferSelect;
+export type NewTaskTimeEntryRow = typeof taskTimeEntries.$inferInsert;

@@ -92,6 +92,10 @@ const WRITE_SCOPES: ReadonlyArray<readonly [RegExp, (match: RegExpMatchArray) =>
   // The order of the project list and the favourites.
   [/^\/projects\/(reorder|reorder-favorites)$/, () => exactly('/projects')],
   [/^\/projects\/([^/]+)\/favorite$/, (m) => (path) => path === '/projects' || path === `/projects/${m[1]}`],
+  // Учёт времени не меняет списки задач и счётчики проектов.
+  [/^\/(time-tracking|time-entries)(\/|$)/, () => null],
+  [/^\/projects\/[^/]+\/tasks\/[^/]+\/time-entries(\/|$)/, () => null],
+  [/^\/projects\/[^/]+\/time-summary(\/|$)/, () => null],
   // A task and everything in it (comments, checklist, attachments, approval, commits): every
   // task list — a task may move to another project — and the counts shown with projects.
   [/^\/projects\/[^/]+\/tasks(\/|$)/, () => (path) => taskLists(null)(path) || /^\/projects\/[^/]+\/milestones$/.test(path)],

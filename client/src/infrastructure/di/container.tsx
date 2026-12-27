@@ -31,6 +31,7 @@ import { HttpLlmAdminRepository } from "@/infrastructure/http/HttpLlmAdminReposi
 import { HttpMailingRepository } from "@/infrastructure/http/HttpMailingRepository";
 import { HttpEmployeeRepository } from "@/infrastructure/http/HttpEmployeeRepository";
 import { HttpProjectFinanceRepository } from "@/infrastructure/http/HttpProjectFinanceRepository";
+import { HttpTimeTrackingRepository } from "@/infrastructure/http/HttpTimeTrackingRepository";
 import { HttpTelegramRepository } from "@/infrastructure/http/HttpTelegramRepository";
 import { HttpMonitoringRepository } from "@/infrastructure/http/HttpMonitoringRepository";
 import { HttpIncidentPolicyRepository } from "@/infrastructure/http/HttpIncidentPolicyRepository";
@@ -97,6 +98,7 @@ import type {
   EmployeeRepository,
   ProjectFinanceRepository,
 } from "@/application/finance/FinanceRepository";
+import type { TimeTrackingRepository } from "@/application/time-tracking/TimeTrackingRepository";
 import type { TelegramRepository } from "@/application/telegram/TelegramRepository";
 import type { MonitoringRepository } from "@/application/monitoring/MonitoringRepository";
 import type { IncidentPolicyRepository } from "@/application/incidents/IncidentPolicyRepository";
@@ -175,6 +177,7 @@ type Container = {
   mailingRepository: MailingRepository;
   employeeRepository: EmployeeRepository;
   projectFinanceRepository: ProjectFinanceRepository;
+  timeTrackingRepository: TimeTrackingRepository;
   telegramRepository: TelegramRepository;
   monitoringRepository: MonitoringRepository;
   incidentPolicyRepository: IncidentPolicyRepository;
@@ -252,6 +255,7 @@ function buildContainer(client: HttpClient = httpClient): Container {
   const adminRepo = new HttpAdminRepository(client);
   const employeeRepo = new HttpEmployeeRepository(client);
   const projectFinanceRepo = new HttpProjectFinanceRepository(client);
+  const timeTrackingRepo = new HttpTimeTrackingRepository(client);
   const telegramRepo = new HttpTelegramRepository(client);
   const monitoringRepo = new HttpMonitoringRepository(client);
   const incidentPolicyRepo = new HttpIncidentPolicyRepository(client);
@@ -306,6 +310,7 @@ function buildContainer(client: HttpClient = httpClient): Container {
     mailingRepository: new HttpMailingRepository(client),
     employeeRepository: employeeRepo,
     projectFinanceRepository: projectFinanceRepo,
+    timeTrackingRepository: timeTrackingRepo,
     telegramRepository: telegramRepo,
     monitoringRepository: monitoringRepo,
     incidentPolicyRepository: incidentPolicyRepo,

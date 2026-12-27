@@ -33,6 +33,7 @@ import { ListUserProjectsWithDispatcher } from '../../application/admin/ListUser
 import { ListUserProjectsWithFavorites } from '../../application/admin/ListUserProjectsWithFavorites.js';
 import { ManageEmployees } from '../../application/finance/ManageEmployees.js';
 import { ManageProjectFinance } from '../../application/finance/ManageProjectFinance.js';
+import { ManageTimeTracking } from '../../application/time-tracking/ManageTimeTracking.js';
 import { PutSecret } from '../../application/secrets/PutSecret.js';
 import { SearchTasks } from '../../application/task/SearchTasks.js';
 import { SendPasswordResetAsAdmin } from '../../application/admin/SendPasswordResetAsAdmin.js';
@@ -45,7 +46,7 @@ import { WriteKbDocument } from '../../application/kb/WriteKbDocument.js';
 import { idGenerator } from '../../infrastructure/id/idGenerator.js';
 import { now, projectMemberRepo, projectRepo, resolveActiveWorkspace, sessionRepo, userRepo } from '../core.js';
 import { manageWebhooks, manageWorkflows } from '../notifications.js';
-import { adminAuditLog, adminRepo, attachmentStorage, connectTelegramAccount, emailSender, employeeRepo, getTelegramStatus, gitTokenDelegationRepo, githubTokenRepo, kbRepo, kbStore, llmConnectionService, llmGateway, llmSettingsService, llmTextGenerator, pairTelegramAccount, platformStatsRepo, projectFinanceRepo, secretsRepo, taskSearchRepo, telegramWebhookSecret, visibleTaskIds } from '../taskServices.js';
+import { adminAuditLog, adminRepo, attachmentStorage, connectTelegramAccount, emailSender, employeeRepo, getTelegramStatus, gitTokenDelegationRepo, githubTokenRepo, kbRepo, kbStore, llmConnectionService, llmGateway, llmSettingsService, llmTextGenerator, pairTelegramAccount, platformStatsRepo, projectFinanceRepo, secretsRepo, taskRepo, taskSearchRepo, telegramWebhookSecret, timeEntryRepo, visibleTaskIds } from '../taskServices.js';
 import { supportTicketRepo } from '../messaging.js';
 import { handleTelegramWebhook } from '../telegramComposer.js';
 import { siteEditorService } from '../sitesAndApps.js';
@@ -147,6 +148,23 @@ export const financeHttpDeps: AppDeps['finance'] = {
     employees: employeeRepo,
     finance: projectFinanceRepo,
     now,
+  }),
+};
+
+const envUsdToRub = Number(process.env['TIME_TRACKING_USD_TO_RUB_RATE'] ?? '');
+export const timeTrackingHttpDeps: AppDeps['timeTracking'] = {
+  manage: new ManageTimeTracking({
+    projects: projectRepo,
+    members: projectMemberRepo,
+    tasks: taskRepo,
+    users: userRepo,
+    employees: employeeRepo,
+    finance: projectFinanceRepo,
+    timeEntries: timeEntryRepo,
+    aiCosts: timeEntryRepo,
+    idGen: idGenerator,
+    now,
+    usdToRubRate: Number.isFinite(envUsdToRub) && envUsdToRub > 0 ? envUsdToRub : undefined,
   }),
 };
 

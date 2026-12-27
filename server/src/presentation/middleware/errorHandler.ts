@@ -150,6 +150,12 @@ import {
   FinanceValidationError,
 } from '../../domain/finance/errors.js';
 import {
+  TimeEntryAlreadyStoppedError,
+  TimeEntryForbiddenError,
+  TimeEntryNotFoundError,
+  TimeEntryValidationError,
+} from '../../domain/time-tracking/errors.js';
+import {
   LogPathNotAllowedError,
   LocalServerAdminOnlyError,
   NotLocalServerError,
@@ -882,6 +888,23 @@ export function errorHandler(
   }
   if (err instanceof FinanceValidationError) {
     res.status(400).json({ error: 'finance_validation', message: err.message });
+    return;
+  }
+
+  if (err instanceof TimeEntryNotFoundError) {
+    res.status(404).json({ error: 'time_entry_not_found', message: err.message });
+    return;
+  }
+  if (err instanceof TimeEntryValidationError) {
+    res.status(400).json({ error: 'time_entry_validation', message: err.message });
+    return;
+  }
+  if (err instanceof TimeEntryForbiddenError) {
+    res.status(403).json({ error: 'time_entry_forbidden', message: err.message });
+    return;
+  }
+  if (err instanceof TimeEntryAlreadyStoppedError) {
+    res.status(409).json({ error: 'time_entry_already_stopped', message: err.message });
     return;
   }
 
