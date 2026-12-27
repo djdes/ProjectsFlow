@@ -1,5 +1,36 @@
-import { keyboardLayoutQueryVariants } from '../../application/task/keyboardLayoutSearch.js';
 import type { SemanticTokenVector } from './SemanticDocument.js';
+
+const ENGLISH_LAYOUT = '`qwertyuiop[]asdfghjkl;\'zxcvbnm,./';
+const RUSSIAN_LAYOUT = 'ёйцукенгшщзхъфывапролджэячсмитьбю.';
+
+function translateKeyboardLayout(value: string, source: string, target: string): string {
+  return [...value]
+    .map((character) => {
+      const lower = character.toLocaleLowerCase('ru');
+      const index = source.indexOf(lower);
+      if (index < 0) return character;
+      const translated = target[index] ?? character;
+      return character === lower ? translated : translated.toLocaleUpperCase('ru');
+    })
+    .join('');
+}
+
+function keyboardLayoutQueryVariants(rawQuery: string): string[] {
+  const query = rawQuery.trim();
+  if (!query) return [];
+  const candidates = [
+    query,
+    translateKeyboardLayout(query, ENGLISH_LAYOUT, RUSSIAN_LAYOUT),
+    translateKeyboardLayout(query, RUSSIAN_LAYOUT, ENGLISH_LAYOUT),
+  ];
+  const seen = new Set<string>();
+  return candidates.filter((candidate) => {
+    const key = candidate.toLocaleLowerCase('ru');
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
 
 const TRIGRAM_PREFIX = '~';
 const STEM_WEIGHT = 1.0;

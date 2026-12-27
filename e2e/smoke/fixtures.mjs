@@ -906,6 +906,9 @@ function mutate(state, method, path, body) {
   if (mailing) return mailing;
   const adminUsers = mutateAdminUsers(state, method, path, body);
   if (adminUsers) return adminUsers;
+  if (method === 'POST' && /^\/projects\/[^/]+\/tasks\/check-duplicates$/.test(path)) {
+    return json({ duplicates: [] });
+  }
   const taskMatch = path.match(/^\/projects\/([^/]+)\/tasks\/([^/]+)(\/.*)?$/);
   if (taskMatch) {
     const [, , taskId, rest = ''] = taskMatch;
