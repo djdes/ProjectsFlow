@@ -277,6 +277,11 @@ import { secretsRouter } from './secrets/routes.js';
 import { kbRouter } from './kb/routes.js';
 import { tasksRouter } from './tasks/routes.js';
 import { searchRouter } from './search/routes.js';
+import type { SemanticSearchAndAsk } from '../application/semantic-search/SemanticSearchAndAsk.js';
+import {
+  semanticSearchRouter,
+  taskDuplicatesRouter,
+} from './semantic-search/routes.js';
 import type { EmailSender } from '../application/notifications/EmailSender.js';
 import { adminRouter } from './admin/routes.js';
 import { adminMailingRouter, mailingUnsubscribeRouter } from './mailing/routes.js';
@@ -613,6 +618,7 @@ export type AppDeps = {
   readonly search: {
     readonly searchTasks: SearchTasks;
   };
+  readonly semanticSearch?: SemanticSearchAndAsk;
   readonly telegram: {
     readonly connect: ConnectTelegramAccount;
     readonly pairing: PairTelegramAccount;
@@ -1125,6 +1131,10 @@ export function createApp(deps: AppDeps): CreatedApp {
     '/api/projects/:projectId/kb',
     kbRouter({ ...deps.kb, notifier: deps.notifications.projectNotifier }),
   );
+  // Проверка дубликатов задачи до tasksRouter (POST /:projectId/tasks/check-duplicates).
+  if (deps.semanticSearch) {
+    app.use('/api/projects', taskDuplicatesRouter({ service: deps.semanticSearch }));
+  }
   app.use(
     '/api/projects/:projectId/tasks',
     tasksRouter({
@@ -1161,6 +1171,9 @@ export function createApp(deps: AppDeps): CreatedApp {
   }
   if (deps.push) app.use('/api/push', pushRouter(deps.push));
   app.use('/api/search', searchRouter(deps.search));
+  if (deps.semanticSearch) {
+    app.use('/api/semantic', semanticSearchRouter({ service: deps.semanticSearch }));
+  }
   app.use('/api/admin/llm', llmAdminRouter(deps.llm));
   app.use('/api/admin/mailings', adminMailingRouter(deps.mailing));
   app.use('/api/admin', adminRouter(deps.admin));

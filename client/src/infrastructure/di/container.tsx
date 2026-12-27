@@ -15,6 +15,8 @@ import { HttpTaskAssigneeRepository } from "@/infrastructure/http/HttpTaskAssign
 import { HttpStatsRepository } from "@/infrastructure/http/HttpStatsRepository";
 import { HttpDigestSettingsRepository } from "@/infrastructure/http/HttpDigestSettingsRepository";
 import { HttpTaskSearchRepository } from "@/infrastructure/http/HttpTaskSearchRepository";
+import { HttpSemanticSearchRepository } from "@/infrastructure/http/HttpSemanticSearchRepository";
+import type { SemanticSearchRepository } from "@/application/semantic-search/SemanticSearchRepository";
 import { HttpInviteRepository } from "@/infrastructure/http/HttpInviteRepository";
 import { HttpNotificationRepository } from "@/infrastructure/http/HttpNotificationRepository";
 import { HttpAgentTokenRepository } from "@/infrastructure/http/HttpAgentTokenRepository";
@@ -136,6 +138,7 @@ type Container = {
   updateProfile: UpdateProfile;
   uploadAvatar: UploadAvatar;
   searchTasks: SearchTasks;
+  semanticSearchRepository: SemanticSearchRepository;
   resolveDestructiveTargets: ResolveDestructiveTargets;
   projectRepository: ProjectRepository;
   projectCodeRepository: ProjectCodeRepository;
@@ -215,6 +218,7 @@ function buildContainer(): Container {
   const statsRepo = new HttpStatsRepository();
   const digestSettingsRepo = new HttpDigestSettingsRepository();
   const taskSearchRepo = new HttpTaskSearchRepository();
+  const semanticSearchRepo = new HttpSemanticSearchRepository();
   const inviteRepo = new HttpInviteRepository();
   const notificationRepo = new HttpNotificationRepository();
   const agentTokenRepo = new HttpAgentTokenRepository();
@@ -253,6 +257,7 @@ function buildContainer(): Container {
     updateProfile: new UpdateProfile(userRepo),
     uploadAvatar: new UploadAvatar(userRepo),
     searchTasks: new SearchTasks(taskSearchRepo),
+    semanticSearchRepository: semanticSearchRepo,
     resolveDestructiveTargets: new ResolveDestructiveTargets(taskRepo),
     projectRepository: projectRepo,
     projectCodeRepository: projectCodeRepo,
@@ -345,8 +350,9 @@ export function WorkspaceContainerProvider({ workspaceId, children }: { workspac
     const projectRepository = new HttpProjectRepository(client);
     const taskRepository = new HttpTaskRepository(client);
     const taskAssigneeRepository = new HttpTaskAssigneeRepository(client);
+    const semanticSearchRepository = new HttpSemanticSearchRepository(client);
     return {
-      ...parent, projectRepository, taskRepository, taskAssigneeRepository,
+      ...parent, projectRepository, taskRepository, taskAssigneeRepository, semanticSearchRepository,
       statsRepository: new HttpStatsRepository(client),
       recordTaskView: new RecordTaskView(new HttpRecentTaskViewRepository(client)),
       listProjects: new ListProjects(projectRepository),

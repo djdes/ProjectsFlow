@@ -2835,3 +2835,32 @@ export const approvalSummaries = mysqlTable('approval_summaries', {
   summary: text('summary').notNull(),
   generatedAt: timestamp('generated_at').notNull().defaultNow(),
 });
+
+// ============================================================================
+// semantic_documents — миграция db/207. Индекс для гибридного поиска (BM25 + TF-IDF cosine),
+// RAG Q&A и детекции дубликатов задач по проектам (tasks, comments, kb, commits).
+// ============================================================================
+export const semanticDocuments = mysqlTable(
+  'semantic_documents',
+  {
+    id: char('id', { length: 36 }).notNull().primaryKey(),
+    projectId: char('project_id', { length: 36 }).notNull(),
+    entityKind: varchar('entity_kind', { length: 24 }).notNull(),
+    entityId: varchar('entity_id', { length: 128 }).notNull(),
+    title: varchar('title', { length: 300 }).notNull(),
+    bodyText: mediumtext('body_text').notNull(),
+    tokensJson: mediumtext('tokens_json').notNull(),
+    contentHash: char('content_hash', { length: 64 }).notNull(),
+    updatedAt: timestamp('updated_at')
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`)
+      .$onUpdate(() => new Date()),
+  },
+  (t) => [
+    uniqueIndex('uq_semantic_doc_entity').on(t.projectId, t.entityKind, t.entityId),
+    index('idx_semantic_doc_project_kind').on(t.projectId, t.entityKind),
+  ],
+);
+
+export type SemanticDocumentRow = typeof semanticDocuments.$inferSelect;
+export type NewSemanticDocumentRow = typeof semanticDocuments.$inferInsert;
