@@ -12,7 +12,8 @@ export function securityHeaders(baseDomain = 'projectsflow.ru') {
       && hostname !== `www.${baseDomain}`
       && hostname !== `api.${baseDomain}`
       && hostname !== `app.${baseDomain}`;
-    const isPublicIntakeEmbed = req.path === '/f' || req.path.startsWith('/f/');
+    const reqPath = typeof req.path === 'string' ? req.path : '';
+    const isPublicIntakeEmbed = reqPath === '/f' || reqPath.startsWith('/f/');
     if (isResultSubdomain) {
       // Результат проекта можно встроить ТОЛЬКО в основной интерфейс ProjectsFlow. XFO
       // не умеет allowlist разных origin, поэтому на result-subdomain полагаемся на CSP.
@@ -55,7 +56,7 @@ export function csrfOriginGuard(sessionCookieName: string) {
     }
     // Публичная отправка форм обращений не использует сессионную куку (и может вызываться
     // из iframe-виджета на стороннем сайте, даже если у человека есть сессия PF).
-    if (req.path.startsWith('/public/intake/')) {
+    if (typeof req.path === 'string' && req.path.startsWith('/public/intake/')) {
       next();
       return;
     }
