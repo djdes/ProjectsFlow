@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { MessagesSquare, Trash2, X } from 'lucide-react';
 import { useChat } from '@/presentation/hooks/useChat';
 import { useChatRooms, resolveActiveChatRoom } from '@/presentation/hooks/useChatRooms';
@@ -54,6 +54,25 @@ export function WorkspaceChatPanel(): React.ReactElement {
     await chat.edit(editing.id, body);
     setEditing(null);
   };
+
+  const { remove: removeMessage, toggleReaction } = chat;
+  const handleReply = useCallback((m: ChatMessage): void => {
+    setEditing(null);
+    setReplyTo(m);
+  }, []);
+  const handleEdit = useCallback((m: ChatMessage): void => {
+    setReplyTo(null);
+    setEditing(m);
+  }, []);
+  const handleDelete = useCallback((m: ChatMessage): void => {
+    void removeMessage(m.id);
+  }, [removeMessage]);
+  const handleToggleReaction = useCallback(
+    (id: string, emoji: string, mine: boolean): void => {
+      void toggleReaction(id, emoji, mine);
+    },
+    [toggleReaction],
+  );
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -113,16 +132,10 @@ export function WorkspaceChatPanel(): React.ReactElement {
           hasMoreOlder={chat.hasMoreOlder}
           loadingOlder={chat.loadingOlder}
           loadOlder={chat.loadOlder}
-          onReply={(m) => {
-            setEditing(null);
-            setReplyTo(m);
-          }}
-          onEdit={(m) => {
-            setReplyTo(null);
-            setEditing(m);
-          }}
-          onDelete={(m) => void chat.remove(m.id)}
-          onToggleReaction={(id, emoji, mine) => void chat.toggleReaction(id, emoji, mine)}
+          onReply={handleReply}
+          onEdit={handleEdit}
+          onDelete={handleDelete}
+          onToggleReaction={handleToggleReaction}
           onReachedBottom={chat.markReadToNewest}
           selectedIds={selectedIds}
           onSelectionChange={setSelectedIds}

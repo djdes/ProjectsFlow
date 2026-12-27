@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { plural } from '@/lib/i18n/runtime';
 import { Bot, Github, Loader2 } from 'lucide-react';
 import {
   Dialog,
@@ -78,7 +79,7 @@ export function AdminUserDispatchersDialog({ user, onClose }: Props): React.Reac
         )}
 
         {projects !== null && projects.length > 0 && (
-          <ul className="max-h-[60vh] divide-y overflow-y-auto rounded-md border bg-card">
+          <ul className="max-h-[60dvh] divide-y overflow-y-auto rounded-md border bg-card">
             {projects.map((p) => (
               <li key={p.projectId} className="space-y-2 px-4 py-3">
                 <div className="flex items-start justify-between gap-3">
@@ -223,7 +224,7 @@ function DispatcherPicker({
             {c.isAdmin ? ' (admin)' : ''}
             {!c.isMember ? ' [не member]' : ''}
             {' · '}
-            {c.activeTokenCount} {c.activeTokenCount === 1 ? 'токен' : 'токенов'}
+            {c.activeTokenCount} {plural(c.activeTokenCount, 'токен', 'токена', 'токенов')}
           </option>
         ))}
       </select>

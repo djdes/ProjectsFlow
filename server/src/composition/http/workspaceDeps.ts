@@ -137,7 +137,7 @@ export const workspacesHttpDeps: AppDeps['workspaces'] = {
     access: workspaceProjectAccessRepo,
     changed: async (workspaceId, projectId) => {
       for (const member of await workspaceRepo.listMembers(workspaceId)) {
-        realtimeHub.publish(member.userId, { kind: 'project_changed', projectId });
+        realtimeHub.publish(member.userId, { kind: 'project_changed', projectId, workspaceId });
       }
     },
   }),

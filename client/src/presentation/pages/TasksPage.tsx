@@ -50,7 +50,13 @@ function readDescriptionHidden(projectId: string | undefined): boolean {
 export function TasksPage(): React.ReactElement {
   const { projectId } = useParams<{ projectId: string }>();
   const { data, loading, notFound, error } = useProject(projectId ?? '');
-  const { projectFinanceRepository, monitoringRepository, projectRepository } = useContainer();
+  const {
+    projectFinanceRepository,
+    monitoringRepository,
+    projectRepository,
+    taskRepository,
+    boardViewRepository,
+  } = useContainer();
   // Глобальный тумблер «Скрыть плашки» («⋯» в правом верхнем углу страницы).
   const bannersHidden = useProjectBannersHidden();
   // Гейт видимости кнопки «Финансы»: дёргаем summary только чтобы проверить доступ.
@@ -152,6 +158,15 @@ export function TasksPage(): React.ReactElement {
       cancelled = true;
     };
   }, [projectId, data, projectRepository]);
+
+  // Прогрев чтений доски, пока грузится сам проект: запросы идут параллельно с GET /projects/:id,
+  // а ReadCache дедуплицирует и отдаст готовый ответ, когда смонтируется ProjectBoardViews / KanbanBoard.
+  useEffect(() => {
+    if (!projectId) return;
+    void taskRepository.listForScreen(projectId, { latest: false }).catch(() => undefined);
+    void boardViewRepository.list(projectId).catch(() => undefined);
+    void projectRepository.getKanbanSettings(projectId).catch(() => undefined);
+  }, [projectId, taskRepository, boardViewRepository, projectRepository]);
 
   // Трекинг просмотра проекта: fire-and-forget при открытии (сервер троттлит запись ~30 мин).
   useEffect(() => {
@@ -332,7 +347,7 @@ export function TasksPage(): React.ReactElement {
             className={cn(
               // При активности блок полностью выпадает из layout; при окне задачи сохраняем
               // прежнее плавное скрытие, потому что его шапка живёт отдельным overlay.
-              'flex shrink-0 items-center gap-0.5 transition-opacity duration-500',
+              'flex shrink-0 items-center gap-0.5 transition-opacity duration-200',
               activityOpen && 'hidden',
               !activityOpen && taskDrawerOpen && 'pointer-events-none opacity-0',
             )}

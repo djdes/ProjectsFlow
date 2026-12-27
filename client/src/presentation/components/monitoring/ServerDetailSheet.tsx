@@ -114,7 +114,7 @@ export function ServerDetailSheet({
           side={isDesktop ? 'right' : 'bottom'}
           className={cn(
             'flex flex-col gap-0 p-0',
-            isDesktop ? 'w-full sm:max-w-2xl lg:max-w-3xl' : 'h-[88vh]',
+            isDesktop ? 'w-full sm:max-w-2xl lg:max-w-3xl' : 'h-[88dvh]',
           )}
         >
           <SheetHeader className="space-y-2 border-be p-4 text-start">

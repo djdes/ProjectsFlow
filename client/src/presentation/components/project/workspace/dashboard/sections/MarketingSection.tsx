@@ -236,7 +236,7 @@ export function MarketingSection({
             />
           </label>
           <label className="block space-y-1.5">
-            <span className="text-sm font-medium">Canonical URL</span>
+            <span className="text-sm font-medium">Канонический URL</span>
             <input
               value={canonicalUrl}
               onChange={(event) => setCanonicalUrl(event.target.value)}

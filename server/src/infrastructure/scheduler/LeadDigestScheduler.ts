@@ -16,6 +16,7 @@ const DIGEST_HOUR = 9;
 export class LeadDigestScheduler {
   private timer: ReturnType<typeof setInterval> | null = null;
   private running = false;
+  private doneDate: string | null = null;
 
   constructor(
     private readonly deps: {
@@ -31,6 +32,7 @@ export class LeadDigestScheduler {
     this.timer = setInterval(() => {
       void this.tick().catch((error) => console.warn('[lead-digest] tick failed', error));
     }, 60_000);
+    this.timer.unref();
     void this.tick().catch((error) => console.warn('[lead-digest] tick failed', error));
   }
 
@@ -47,7 +49,9 @@ export class LeadDigestScheduler {
     try {
       const now = mskNow(at);
       if (now.hour < DIGEST_HOUR) return;
+      if (this.doneDate === now.date) return;
       const workspaces = await this.deps.state.listWorkspacesWithLeads();
+      let allMarked = true;
       for (const ws of workspaces) {
         if (ws.lastSentOn === now.date) continue;
         try {
@@ -56,9 +60,13 @@ export class LeadDigestScheduler {
           console.warn('[lead-digest] send failed', ws.workspaceId, error);
         } finally {
           // Отметку ставим и после ошибки: повтор каждую минуту хуже пропуска одного дня.
-          await this.deps.state.markSent(ws.workspaceId, now.date).catch(() => undefined);
+          const marked = await this.deps.state
+            .markSent(ws.workspaceId, now.date)
+            .then(() => true, () => false);
+          if (!marked) allMarked = false;
         }
       }
+      if (allMarked) this.doneDate = now.date;
     } finally {
       this.running = false;
     }

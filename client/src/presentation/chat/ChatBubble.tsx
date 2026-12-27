@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { memo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { Download, Paperclip, SmilePlus, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -26,7 +26,7 @@ type Props = {
   readonly canModerate: boolean;
 };
 
-export function ChatBubble({
+function ChatBubbleImpl({
   message,
   isOwn,
   showAuthor,
@@ -67,7 +67,6 @@ export function ChatBubble({
         initial: { opacity: 0, y: 8, scale: 0.98 },
         animate: { opacity: 1, y: 0, scale: 1 },
         transition: { type: 'spring' as const, stiffness: 500, damping: 34, mass: 0.7 },
-        layout: true,
       }
     : {};
 
@@ -229,42 +228,42 @@ export function ChatBubble({
         </button>
       </div>
 
-      {/* Лайтбокс картинки — открываем прямо на сайте (модалка), а не отдельной вкладкой. */}
-      <Dialog open={preview !== null} onOpenChange={(o) => !o && setPreview(null)}>
-        {/* hideClose: свой крестик в шапке — встроенный лёг бы поверх кнопки «Скачать». */}
-        <DialogContent hideClose className="grid max-h-[90dvh] max-w-3xl gap-0 overflow-hidden p-0">
-          <div className="flex items-center justify-between border-be px-4 py-2.5">
-            <p className="truncate text-sm font-medium">{preview?.filename ?? ''}</p>
-            <div className="flex items-center gap-1">
-              <a
-                href={preview?.url}
-                download={preview?.filename}
-                className="grid size-7 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-hover hover:text-foreground"
-                aria-label="Скачать"
-              >
-                <Download className="size-4" />
-              </a>
-              <button
-                type="button"
-                onClick={() => setPreview(null)}
-                aria-label="Закрыть"
-                className="grid size-7 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-hover hover:text-foreground"
-              >
-                <X className="size-4" />
-              </button>
+      {/* Лайтбокс картинки — монтируем только когда открыт превью, не по одному Dialog на сообщение. */}
+      {preview !== null && (
+        <Dialog open onOpenChange={(o) => !o && setPreview(null)}>
+          {/* hideClose: свой крестик в шапке — встроенный лёг бы поверх кнопки «Скачать». */}
+          <DialogContent hideClose className="grid max-h-[90dvh] max-w-3xl gap-0 overflow-hidden p-0">
+            <div className="flex items-center justify-between border-be px-4 py-2.5">
+              <p className="truncate text-sm font-medium">{preview.filename}</p>
+              <div className="flex items-center gap-1">
+                <a
+                  href={preview.url}
+                  download={preview.filename}
+                  className="grid size-7 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-hover hover:text-foreground"
+                  aria-label="Скачать"
+                >
+                  <Download className="size-4" />
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setPreview(null)}
+                  aria-label="Закрыть"
+                  className="grid size-7 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-hover hover:text-foreground"
+                >
+                  <X className="size-4" />
+                </button>
+              </div>
             </div>
-          </div>
-          <div className="grid place-items-center overflow-auto bg-muted/30 p-2 sm:p-4">
-            {preview && (
+            <div className="grid place-items-center overflow-auto bg-muted/30 p-2 sm:p-4">
               <img
                 src={preview.url}
                 alt={preview.filename}
                 className="max-h-[75dvh] max-w-full object-contain"
               />
-            )}
-          </div>
-        </DialogContent>
-      </Dialog>
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
 
       {menu && (
         <ChatMessageMenu
@@ -279,3 +278,5 @@ export function ChatBubble({
     </Wrapper>
   );
 }
+
+export const ChatBubble = memo(ChatBubbleImpl);

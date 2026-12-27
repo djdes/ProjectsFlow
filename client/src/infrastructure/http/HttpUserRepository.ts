@@ -6,7 +6,7 @@ import type {
   UpdateProfileInput,
   UserRepository,
 } from '@/application/user/UserRepository';
-import { HttpError, httpClient } from './httpClient';
+import { HttpError, httpClient, type HttpClient } from './httpClient';
 
 type UserDto = {
   id: string;
@@ -43,57 +43,49 @@ function uiPrefsFromDto({ prefs }: { prefs?: unknown }): UiPrefs {
 }
 
 export class HttpUserRepository implements UserRepository {
+  constructor(private readonly client: HttpClient = httpClient) {}
+
   async getCurrent(): Promise<User> {
-    const { user } = await httpClient.get<{ user: UserDto }>('/auth/me');
+    const { user } = await this.client.get<{ user: UserDto }>('/auth/me');
     return fromDto(user);
   }
 
   async updateProfile(input: UpdateProfileInput): Promise<User> {
-    const { user } = await httpClient.patch<{ user: UserDto }>('/auth/me', input);
+    const { user } = await this.client.patch<{ user: UserDto }>('/auth/me', input);
     return fromDto(user);
   }
 
   async setLocale(locale: string): Promise<void> {
-    await httpClient.put<{ locale: string }>('/me/locale', { locale });
+    await this.client.put<{ locale: string }>('/me/locale', { locale });
   }
 
-  // multipart/form-data: httpClient под JSON, поэтому fetch вручную (как в attachments).
   async uploadAvatar(file: File): Promise<User> {
     const form = new FormData();
     form.append('file', file);
-    const res = await fetch('/api/auth/me/avatar', {
-      method: 'POST',
-      credentials: 'include',
-      body: form,
-    });
-    const text = await res.text();
-    const data = text
-      ? (JSON.parse(text) as { user?: UserDto; error?: string; message?: string })
-      : null;
-    if (!res.ok || !data?.user) {
-      const msg = data?.message ?? data?.error ?? `HTTP ${res.status}`;
-      throw new Error(msg);
+    const data = await this.client.postFormData<{ user?: UserDto }>('/auth/me/avatar', form);
+    if (!data?.user) {
+      throw new Error('Не удалось загрузить аватар');
     }
     return fromDto(data.user);
   }
 
   async getDefaultNotificationPrefs(): Promise<NotificationPrefs> {
-    const { prefs } = await httpClient.get<{ prefs: NotificationPrefs }>('/me/notification-prefs');
+    const { prefs } = await this.client.get<{ prefs: NotificationPrefs }>('/me/notification-prefs');
     return prefs;
   }
 
   async setDefaultNotificationPrefs(prefs: NotificationPrefs): Promise<NotificationPrefs> {
-    const { prefs: saved } = await httpClient.put<{ prefs: NotificationPrefs }>('/me/notification-prefs', { prefs });
+    const { prefs: saved } = await this.client.put<{ prefs: NotificationPrefs }>('/me/notification-prefs', { prefs });
     return saved;
   }
 
   async applyDefaultNotificationPrefsToAll(): Promise<number> {
-    const { applied } = await httpClient.post<{ applied: number }>('/me/notification-prefs/apply-all', {});
+    const { applied } = await this.client.post<{ applied: number }>('/me/notification-prefs/apply-all', {});
     return applied;
   }
 
   async getDefaultKanbanColors(): Promise<KanbanDefaultColors> {
-    const { colors } = await httpClient.get<{ colors?: unknown }>('/me/kanban-colors');
+    const { colors } = await this.client.get<{ colors?: unknown }>('/me/kanban-colors');
     // Защита от строкового значения JSON-колонки (старый сервер): нормализуем в объект.
     let val: unknown = colors;
     if (typeof val === 'string') {
@@ -107,7 +99,7 @@ export class HttpUserRepository implements UserRepository {
   }
 
   async setDefaultKanbanColors(colors: KanbanDefaultColors): Promise<KanbanDefaultColors> {
-    const { colors: saved } = await httpClient.put<{ colors?: KanbanDefaultColors }>(
+    const { colors: saved } = await this.client.put<{ colors?: KanbanDefaultColors }>(
       '/me/kanban-colors',
       { colors },
     );
@@ -117,17 +109,17 @@ export class HttpUserRepository implements UserRepository {
   async getUiPrefs(): Promise<UiPrefs> {
     // Own edits drop the cached prefs at once; a kept copy (another device changed them) is
     // replaced as soon as the fresh one arrives.
-    const dto = await httpClient.get<{ prefs?: unknown }>('/me/ui-prefs', { swr: true });
+    const dto = await this.client.get<{ prefs?: unknown }>('/me/ui-prefs', { swr: true });
     return uiPrefsFromDto(dto);
   }
 
   peekUiPrefs(): UiPrefs | null {
-    const dto = httpClient.peek<{ prefs?: unknown }>('/me/ui-prefs');
+    const dto = this.client.peek<{ prefs?: unknown }>('/me/ui-prefs');
     return dto ? uiPrefsFromDto(dto) : null;
   }
 
   async setUiPrefs(prefs: UiPrefs): Promise<UiPrefs> {
-    const { prefs: saved } = await httpClient.put<{ prefs?: UiPrefs }>('/me/ui-prefs', { prefs });
+    const { prefs: saved } = await this.client.put<{ prefs?: UiPrefs }>('/me/ui-prefs', { prefs });
     return saved ?? {};
   }
 }

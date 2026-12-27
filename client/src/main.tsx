@@ -2,14 +2,12 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { RouterProvider } from 'react-router-dom';
 
-import '@fontsource-variable/source-serif-4/index.css';
+import '@/styles/fonts.css';
 import '@/styles/globals.css';
 import '@/styles/motion.css';
 import '@/styles/mobile-sheets.css';
-import '@/styles/experience.css';
-import '@/styles/deployment.css';
 
-import { ContainerProvider } from '@/infrastructure/di/container';
+import { ContainerProvider, warmSavedWorkspace } from '@/infrastructure/di/container';
 import { ThemeProvider } from '@/presentation/components/theme/ThemeProvider';
 import { MotionProvider } from '@/presentation/components/motion/MotionProvider';
 import { AuthProvider } from '@/presentation/auth/AuthProvider';
@@ -27,6 +25,9 @@ import { HumanCheckDialog } from '@/presentation/components/security/HumanCheckD
 // Маркер версии в консоль: `ProjectsFlow build <sha>` — быстрый способ проверить,
 // какую сборку реально выполняет вкладка (диагностика «у меня старое поведение»).
 console.info(`ProjectsFlow build ${__PF_BUILD__}`);
+
+// Hydrate cached device reads before React mounts WorkspaceShell, eliminating the cold-start peek() race.
+warmSavedWorkspace();
 
 // Указатель/клавиатура — от этого зависит, показывать ли фокус-кольцо (см. globals.css).
 trackInputModality();

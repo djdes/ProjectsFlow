@@ -6,19 +6,7 @@ import type {
   BoardViewRepository,
   CreateBoardViewInput,
 } from '../../application/project/BoardViewRepository.js';
-
-// MariaDB отдаёт JSON-колонку строкой (LONGTEXT-алиас) — drizzle её не парсит.
-function parseJsonCol<T>(v: unknown, fallback: T): T {
-  if (v === null || v === undefined) return fallback;
-  if (typeof v === 'string') {
-    try {
-      return JSON.parse(v) as T;
-    } catch {
-      return fallback;
-    }
-  }
-  return v as T;
-}
+import { parseJsonCol } from './jsonCol.js';
 
 function toDomain(row: BoardViewRow): BoardView {
   return {

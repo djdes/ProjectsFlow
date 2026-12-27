@@ -283,7 +283,7 @@ export function SettingsSection({
                 )}
               </label>
               <label className="block space-y-1.5">
-                <span className="text-sm font-medium">Social image</span>
+                <span className="text-sm font-medium">Изображение для соцсетей</span>
                 <input
                   value={socialImageUrl}
                   onChange={(event) => setSocialImageUrl(event.target.value)}
