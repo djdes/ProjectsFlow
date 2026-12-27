@@ -326,6 +326,7 @@ import type { FileSyncService } from '../application/file-sync/FileSyncService.j
 import { liveAgentRouter } from './live/agentRoutes.js';
 import { liveUserRouter } from './live/routes.js';
 import { approvalSummaryRouter, type ApprovalSummaryRouterDeps } from './approval-summary/routes.js';
+import { aiPlannerRouter, type AiPlannerRouterDeps } from './ai-planner/routes.js';
 import { siteAgentRouter } from './site/agentRoutes.js';
 import type { PublishSiteArtifact } from '../application/site/PublishSiteArtifact.js';
 import type { GetProjectSite } from '../application/site/GetProjectSite.js';
@@ -552,6 +553,8 @@ export type AppDeps = {
   readonly desktopNotes?: DesktopNotesService;
   // ИИ-сводка «что сделано» на карточках полки «На утверждении» (db/186).
   readonly approvalSummary?: ApprovalSummaryRouterDeps;
+  // ИИ-планировщик «Идея → план с графом задач» (DAG-декомпозиция + пакетное создание).
+  readonly aiPlanner?: AiPlannerRouterDeps;
   // "Notifications on this device", Web Push (db/184). Optional: tests do not need it.
   readonly push?: {
     readonly manage: ManagePushSubscriptions;
@@ -1171,6 +1174,8 @@ export function createApp(deps: AppDeps): CreatedApp {
   );
   // ИИ-сводка «что сделано» для полки «На утверждении»: /:projectId/tasks/:taskId/approval-summary.
   if (deps.approvalSummary) app.use('/api/projects', approvalSummaryRouter(deps.approvalSummary));
+  // ИИ-планировщик «Идея → план с графом задач»: /:projectId/ai/plan-idea(+/apply).
+  if (deps.aiPlanner) app.use('/api/projects', aiPlannerRouter(deps.aiPlanner));
   // Настройки дайджеста проекта: Telegram-группа + ежедневная сводка.
   app.use('/api/projects', digestRouter(deps.digest));
   // «Доступ пространств» проекта (db/182).
