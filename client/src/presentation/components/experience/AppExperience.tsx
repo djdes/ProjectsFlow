@@ -1,3 +1,4 @@
+import '@/styles/experience.css';
 import {
   useCallback,
   useEffect,

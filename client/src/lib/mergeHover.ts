@@ -13,6 +13,8 @@ export type MergeHoverTracker = {
   update(hit: CardHit | null, pointerY: number, now: number): string | null;
   // Пересчитать по последнему положению: dnd-kit не шлёт onDragMove, пока указатель стоит.
   tick(now: number): string | null;
+  // Текущий кандидат в центральной зоне и сколько мс осталось до раскрытия (null — нет ожидания).
+  pendingHold(now: number): { readonly taskId: string; readonly remainingMs: number } | null;
   reset(): void;
 };
 
@@ -23,6 +25,11 @@ export function createMergeHoverTracker(opts: { holdMs?: number } = {}): MergeHo
   return {
     tick(now) {
       return candidate !== null && now - since >= holdMs ? candidate : null;
+    },
+    pendingHold(now) {
+      if (candidate === null) return null;
+      const remainingMs = holdMs - (now - since);
+      return remainingMs > 0 ? { taskId: candidate, remainingMs } : null;
     },
     update(hit, pointerY, now) {
       const inCenter =

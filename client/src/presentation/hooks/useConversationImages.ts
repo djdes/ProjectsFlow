@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ImageGeneration } from '@/domain/image-generation/ImageGeneration';
 import { useContainer } from '@/infrastructure/di/container';
+import { onTabReturn } from '@/lib/tabReturn';
 
 type State = { conversationId: string; jobs: ImageGeneration[]; sending: boolean; error: string | null };
 const REFRESH_ERROR = 'Не удалось обновить фотографии. Повторим через несколько секунд.';
@@ -32,9 +33,15 @@ export function useConversationImages(conversationId: string) {
       }).finally(() => { refreshing = false; });
     };
     refresh();
-    const timer = window.setInterval(refresh, 3_000);
-    window.addEventListener('focus', refresh);
-    return () => { alive = false; window.clearInterval(timer); window.removeEventListener('focus', refresh); };
+    const timer = window.setInterval(() => {
+      if (!document.hidden) refresh();
+    }, 3_000);
+    const stopTabReturn = onTabReturn(refresh);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+      stopTabReturn();
+    };
   }, [conversationId, imageGenerationRepository]);
 
   const generate = useCallback(async (prompt: string): Promise<void> => {

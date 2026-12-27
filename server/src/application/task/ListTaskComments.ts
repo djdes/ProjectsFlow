@@ -1,4 +1,3 @@
-import { TaskNotFoundError } from '../../domain/task/errors.js';
 import type { TaskComment } from '../../domain/task/TaskComment.js';
 import type { TaskAttachment } from '../../domain/task/TaskAttachment.js';
 import type { ProjectMemberRepository } from '../project/ProjectMemberRepository.js';
@@ -33,12 +32,25 @@ export class ListTaskComments {
     ownerUserId: string,
     taskId: string,
   ): Promise<TaskCommentWithAttachments[]> {
+    // requireTaskReadAccess already validates that the task exists and belongs to projectId.
     await requireTaskReadAccess(this.deps, projectId, taskId, ownerUserId);
-    const task = await this.deps.tasks.getById(taskId);
-    if (!task || task.projectId !== projectId) throw new TaskNotFoundError(taskId);
     const comments = await this.deps.comments.listByTask(taskId);
-    const byComment = await this.deps.attachments.listByCommentIds(comments.map((c) => c.id));
-    const accepted = await this.deps.acknowledgements?.listByComments(comments.map(c => c.id)) ?? [];
-    return comments.map((c) => ({ ...c, attachments: byComment.get(c.id) ?? [], acknowledgements: accepted.filter(a => a.commentId === c.id) }));
+    if (comments.length === 0) return [];
+    const commentIds = comments.map((c) => c.id);
+    const [byComment, accepted] = await Promise.all([
+      this.deps.attachments.listByCommentIds(commentIds),
+      this.deps.acknowledgements ? this.deps.acknowledgements.listByComments(commentIds) : Promise.resolve([]),
+    ]);
+    const acceptedByComment = new Map<string, CommentAcknowledgement[]>();
+    for (const a of accepted) {
+      const list = acceptedByComment.get(a.commentId);
+      if (list) list.push(a);
+      else acceptedByComment.set(a.commentId, [a]);
+    }
+    return comments.map((c) => ({
+      ...c,
+      attachments: byComment.get(c.id) ?? [],
+      acknowledgements: acceptedByComment.get(c.id) ?? [],
+    }));
   }
 }

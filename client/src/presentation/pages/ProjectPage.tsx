@@ -14,6 +14,7 @@ import { KbSection } from '@/presentation/components/kb/KbSection';
 import { EditableProjectTitle } from '@/presentation/components/project/EditableProjectTitle';
 import { TeamSection } from '@/presentation/components/project/TeamSection';
 import { DispatcherSection } from '@/presentation/components/project/DispatcherSection';
+import { WorkerBudgetAndAnalyticsPanel } from '@/presentation/components/project/WorkerBudgetAndAnalyticsPanel';
 import { DeleteProjectDialog } from '@/presentation/components/project/DeleteProjectDialog';
 import { ProjectStatusSelect } from '@/presentation/components/project/ProjectStatusSelect';
 import { NotificationPrefsCard } from '@/presentation/components/project/NotificationPrefsCard';
@@ -99,6 +100,11 @@ export function ProjectPage(): React.ReactElement {
           {/* Портал обращений клиентов — владельцам и руководителям, не для inbox/гостя. */}
           {hasOwnerRights(data.role) && !data.isInbox && !data.guest && (
             <IntakeFormsSettingsCard projectId={data.id} />
+          )}
+
+          {/* Лимиты бюджета воркера, маршрутизация моделей и аналитика эффективности. */}
+          {!data.isInbox && !data.guest && (
+            <WorkerBudgetAndAnalyticsPanel project={data} />
           )}
 
           {/* Личная настройка юзера — отдельным блоком, не внутри «Команды». */}

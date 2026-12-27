@@ -6,7 +6,7 @@ import { boardSlugFromHost } from '@/lib/publicBoardUrl';
 import { ProtectedRoute } from '@/presentation/auth/ProtectedRoute';
 import { useCurrentUser } from '@/presentation/hooks/useCurrentUser';
 import { AppShellSkeleton, RouteSkeleton } from '@/presentation/components/loading/LoadingLayouts';
-import { sharedTaskSearch } from '@/presentation/components/forms/AddTaskDialogProvider';
+import { sharedTaskSearch } from '@/lib/sharedTaskText';
 
 // Code-splitting (A4): каждая страница уезжает в свой chunk и грузится по требованию.
 // Раньше весь SPA (dnd-kit, motion, admin, monitoring, finance, tiptap) шёл одним
@@ -179,6 +179,10 @@ export const router = createBrowserRouter(
       { path: 'share', element: <ShareTargetRedirect /> },
       { path: 'desktop-notes', element: el(<DesktopNotesPage />) },
       { path: 'workspaces/:workspaceId/settings', element: el(<WorkspaceSettingsPage />) },
+      {
+        path: 'admin/seo',
+        element: <AdminOnly><Navigate to="/admin?tab=seo" replace /></AdminOnly>,
+      },
       {
         path: 'admin',
         element: (

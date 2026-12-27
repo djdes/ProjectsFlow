@@ -31,6 +31,15 @@ export type AddMemberInput = {
   readonly role: ProjectRole;
 };
 
+export type AccessibleProjectSummary = {
+  readonly id: string;
+  readonly workspaceId: string;
+  readonly ownerId: string;
+  readonly name: string;
+  readonly isInbox: boolean;
+  readonly role: ProjectRole;
+};
+
 export interface ProjectMemberRepository {
   /** Explicit workspace restriction, including when platform admin bypass is configured. */
   isProjectHidden?(projectId: string, userId: string): Promise<boolean>;
@@ -56,6 +65,14 @@ export interface ProjectMemberRepository {
   // Как listProjectsForUser, но только проекты заданного пространства. Используется
   // в ListProjects (сайдбар / GET /api/projects) для изоляции по активному пространству.
   listProjectsForUserInWorkspace(userId: string, workspaceId: string): Promise<ProjectWithRole[]>;
+
+  // Lightweight access lookups without correlated member/task/favorite subqueries or sharingOf().
+  listAccessibleProjectIds?(userId: string): Promise<string[]>;
+  listAccessibleProjectIdsInWorkspace?(userId: string, workspaceId: string): Promise<string[]>;
+  listAccessibleProjectsSummaryInWorkspace?(
+    userId: string,
+    workspaceId: string,
+  ): Promise<AccessibleProjectSummary[]>;
 
   // Есть ли у userId общий (не-inbox) проект с ownerUserId. Считается через общие пространства.
   isMemberOfAnyProjectOwnedBy(userId: string, ownerUserId: string): Promise<boolean>;

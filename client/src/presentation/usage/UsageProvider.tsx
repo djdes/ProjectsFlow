@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -83,13 +84,18 @@ export function UsageProvider({ children }: { children: ReactNode }): React.Reac
     };
   }, [refresh]);
 
-  const value: UsageContextValue = {
-    usage,
-    loading: usage === null && error === null,
-    error,
-    refresh,
-    applyUsage: (u) => setUsage(u),
-  };
+  const applyUsage = useCallback((u: UsageSummary): void => setUsage(u), []);
+
+  const value = useMemo<UsageContextValue>(
+    () => ({
+      usage,
+      loading: usage === null && error === null,
+      error,
+      refresh,
+      applyUsage,
+    }),
+    [usage, error, refresh, applyUsage],
+  );
 
   return <UsageCtx.Provider value={value}>{children}</UsageCtx.Provider>;
 }

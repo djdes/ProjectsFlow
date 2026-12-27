@@ -1,4 +1,14 @@
 // Зависимости HTTP-слоя для createApp (см. index.ts): integrations, automation, siteEditor, search, telegram, llm, admin, finance, secrets, monitoring, kb.
+import { fileURLToPath } from 'node:url';
+import { pool } from '../../infrastructure/db/index.js';
+import { IndexNowGateway } from '../../infrastructure/seo/IndexNowGateway.js';
+import { IndexNotice } from '../../application/seo/IndexNotice.js';
+import { SiteCheck } from '../../application/seo/SiteCheck.js';
+import { PublicPageProbe } from '../../infrastructure/seo/PublicPageProbe.js';
+import { SeoService } from '../../application/seo/SeoService.js';
+import { LocalSeoFiles } from '../../infrastructure/seo/LocalSeoFiles.js';
+import { SearchReports } from '../../infrastructure/seo/SearchReports.js';
+import { MysqlSeoRepository } from '../../infrastructure/seo/MysqlSeoRepository.js';
 import type { AppDeps } from '../../presentation/http.js';
 import { BulkCreateCredential } from '../../application/kb/BulkCreateCredential.js';
 import { BulkSetPlanAsAdmin } from '../../application/admin/BulkSetPlanAsAdmin.js';
@@ -23,6 +33,7 @@ import { ListUserProjectsWithDispatcher } from '../../application/admin/ListUser
 import { ListUserProjectsWithFavorites } from '../../application/admin/ListUserProjectsWithFavorites.js';
 import { ManageEmployees } from '../../application/finance/ManageEmployees.js';
 import { ManageProjectFinance } from '../../application/finance/ManageProjectFinance.js';
+import { ManageTimeTracking } from '../../application/time-tracking/ManageTimeTracking.js';
 import { PutSecret } from '../../application/secrets/PutSecret.js';
 import { SearchTasks } from '../../application/task/SearchTasks.js';
 import { SendPasswordResetAsAdmin } from '../../application/admin/SendPasswordResetAsAdmin.js';
@@ -35,11 +46,11 @@ import { WriteKbDocument } from '../../application/kb/WriteKbDocument.js';
 import { idGenerator } from '../../infrastructure/id/idGenerator.js';
 import { now, projectMemberRepo, projectRepo, resolveActiveWorkspace, sessionRepo, userRepo } from '../core.js';
 import { manageWebhooks, manageWorkflows } from '../notifications.js';
-import { adminAuditLog, adminRepo, attachmentStorage, connectTelegramAccount, emailSender, employeeRepo, getTelegramStatus, gitTokenDelegationRepo, githubTokenRepo, kbRepo, kbStore, llmConnectionService, llmGateway, llmSettingsService, llmTextGenerator, pairTelegramAccount, platformStatsRepo, projectFinanceRepo, secretsRepo, taskSearchRepo, telegramWebhookSecret, visibleTaskIds } from '../taskServices.js';
+import { adminAuditLog, adminRepo, attachmentStorage, connectTelegramAccount, emailSender, employeeRepo, getTelegramStatus, gitTokenDelegationRepo, githubTokenRepo, kbRepo, kbStore, llmConnectionService, llmGateway, llmSettingsService, llmTextGenerator, pairTelegramAccount, platformStatsRepo, projectFinanceRepo, secretsRepo, taskRepo, taskSearchRepo, telegramWebhookSecret, timeEntryRepo, visibleTaskIds } from '../taskServices.js';
 import { supportTicketRepo } from '../messaging.js';
 import { handleTelegramWebhook } from '../telegramComposer.js';
 import { siteEditorService } from '../sitesAndApps.js';
-import { enqueueMonitoringAnalysisJob, listServerAnalysisHistory, listServersUseCase, manageAlertRules, manageServers, monitoringAlertCenter, monitoringOverview, monitoringQueries, waitForMonitoringAnalysisJob } from '../monitoring.js';
+import { enqueueMonitoringAnalysisJob, listServerAnalysisHistory, listServersUseCase, manageAlertRules, manageIncidentPolicy, manageServers, monitoringAlertCenter, monitoringOverview, monitoringQueries, waitForMonitoringAnalysisJob } from '../monitoring.js';
 import { requestPasswordReset } from '../automationJobs.js';
 
 export const integrationsHttpDeps: AppDeps['integrations'] = {
@@ -76,7 +87,18 @@ export const llmHttpDeps: AppDeps['llm'] = {
   text: llmTextGenerator,
 };
 
+const seoCache = fileURLToPath(new URL('../../../../.cache/seo/', import.meta.url));
+const production = process.env.NODE_ENV === 'production';
+const proof = process.env.SEO_INDEXNOW_KEY;
+export const seoService = new SeoService(new MysqlSeoRepository(pool),
+  new LocalSeoFiles(fileURLToPath(new URL('../../../../landing/dist/', import.meta.url)), seoCache),
+  new SearchReports(process.env), Date.now,
+  production ? new SiteCheck(new PublicPageProbe()) : undefined,
+  production && proof && /^[a-zA-Z0-9-]{8,128}$/.test(proof) && proof.toLowerCase() !== 'llms-full'
+    ? new IndexNotice(new IndexNowGateway(proof, seoCache)) : undefined);
+
 export const adminHttpDeps: AppDeps['admin'] = {
+  seo: seoService,
   getPlatformStats: new GetPlatformStats({ repo: platformStatsRepo, now }),
   listAllProjects: new ListAllProjects(adminRepo),
   listAllUsers: new ListAllUsers(adminRepo, now),
@@ -129,6 +151,23 @@ export const financeHttpDeps: AppDeps['finance'] = {
   }),
 };
 
+const envUsdToRub = Number(process.env['TIME_TRACKING_USD_TO_RUB_RATE'] ?? '');
+export const timeTrackingHttpDeps: AppDeps['timeTracking'] = {
+  manage: new ManageTimeTracking({
+    projects: projectRepo,
+    members: projectMemberRepo,
+    tasks: taskRepo,
+    users: userRepo,
+    employees: employeeRepo,
+    finance: projectFinanceRepo,
+    timeEntries: timeEntryRepo,
+    aiCosts: timeEntryRepo,
+    idGen: idGenerator,
+    now,
+    usdToRubRate: Number.isFinite(envUsdToRub) && envUsdToRub > 0 ? envUsdToRub : undefined,
+  }),
+};
+
 export const secretsHttpDeps: AppDeps['secrets'] = {
   putSecret: new PutSecret({ projects: projectRepo, members: projectMemberRepo, repo: secretsRepo }),
   getSecret: new GetSecret({ projects: projectRepo, members: projectMemberRepo, repo: secretsRepo }),
@@ -146,6 +185,10 @@ export const monitoringHttpDeps: AppDeps['monitoring'] = {
   analysisEnqueue: enqueueMonitoringAnalysisJob,
   analysisWaitFor: waitForMonitoringAnalysisJob,
   analysisHistory: listServerAnalysisHistory,
+};
+
+export const incidentsHttpDeps: NonNullable<AppDeps['incidents']> = {
+  manage: manageIncidentPolicy,
 };
 
 export const kbHttpDeps: AppDeps['kb'] = {

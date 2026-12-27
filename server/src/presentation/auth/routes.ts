@@ -10,7 +10,7 @@ import type { ResetPassword } from '../../application/auth/ResetPassword.js';
 import type { UpdateProfile } from '../../application/user/UpdateProfile.js';
 import type { UploadUserAvatar } from '../../application/user/UploadUserAvatar.js';
 import type { User } from '../../domain/user/User.js';
-import type { InMemoryRateLimiter } from '../../infrastructure/ratelimit/InMemoryRateLimiter.js';
+import type { RateLimiter } from '../../application/ports/RateLimiter.js';
 import { z } from 'zod';
 import { requireAuth } from '../middleware/requireAuth.js';
 import { clearSessionCookie, setSessionCookie } from '../sessionCookie.js';
@@ -46,7 +46,7 @@ type Deps = {
   readonly buyPlan: BuyPlan;
   // Опционально: rate-limiter для anti-brute-force на /login и /register.
   // Если не передан — лимита нет (для тестов).
-  readonly rateLimiter?: InMemoryRateLimiter;
+  readonly rateLimiter?: RateLimiter;
 };
 
 // The client address as reported by the local proxy (see trustLocalProxy).

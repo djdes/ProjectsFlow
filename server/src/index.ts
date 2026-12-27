@@ -10,14 +10,15 @@ import { UrgentTaskReminderScheduler } from './infrastructure/scheduler/UrgentTa
 import { WorkspaceAssigneeDigestScheduler } from './infrastructure/scheduler/WorkspaceAssigneeDigestScheduler.js';
 import { config } from './presentation/config.js';
 import { createApp } from './presentation/http.js';
+import { sseConnections } from './presentation/sseConnections.js';
 import { db, pool } from './infrastructure/db/index.js';
 import { scheduledBroadcastsPaused } from './infrastructure/scheduler/broadcastPause.js';
 // composition root: модули ниже выполняются в порядке импорта — это порядок инициализации.
 import { projectMemberRepo, projectRepo, userRepo, workspaceRepo } from './composition/core.js';
 import './composition/notifications.js';
-import { aiSpend, appBaseUrl, automationRepo, digestSettingsRepo, emailSender, groqVoiceTranscriber, manageProjectRepositoryCode, sendAgentTelegramNotification, taskRepo, telegramBotToken, telegramClient, telegramMessageTaskRepo, telegramWebhookSecret, telegramWebhookUrl, workspaceAssigneeDigestRepo } from './composition/taskServices.js';
+import { aiSpend, appBaseUrl, automationRepo, digestSettingsRepo, emailSender, groqVoiceTranscriber, manageProjectRepositoryCode, sendAgentTelegramNotification, stopLlmQueueRunner, taskRepo, telegramBotToken, telegramClient, telegramMessageTaskRepo, telegramWebhookSecret, telegramWebhookUrl, workspaceAssigneeDigestRepo } from './composition/taskServices.js';
 import './composition/messaging.js';
-import { telegramPoller } from './composition/telegramComposer.js';
+import { telegramDraftAutoCreateTimer, telegramPoller, telegramWorkerResultTimer } from './composition/telegramComposer.js';
 import './composition/sitesAndApps.js';
 import './composition/liveAndChat.js';
 import './composition/monitoring.js';
@@ -26,14 +27,15 @@ import { sendDailyDigest, sendWorkspaceAssigneeDigest, sendWorkspacePersonalDige
 import './composition/aiActions.js';
 import './composition/overview.js';
 import { antiCloneHttpDeps } from './composition/antiClone.js';
-import { deploymentHttpDeps, appErrorsHttpDeps, imageGenerationHttpDeps, workspaceScopeHttpDeps, requestMemoScopeHttpDeps, emailActionsHttpDeps, mailingHttpDeps, telegramDigestActionsHttpDeps, authHttpDeps, userHttpDeps, fileSyncHttpDeps, liveHttpDeps, chatHttpDeps, aiConversationsHttpDeps, aiActionBatchesHttpDeps } from './composition/http/coreDeps.js';
+import { deploymentHttpDeps, appErrorsHttpDeps, imageGenerationHttpDeps, workspaceScopeHttpDeps, requestMemoScopeHttpDeps, requestTabScopeHttpDeps, emailActionsHttpDeps, mailingHttpDeps, telegramDigestActionsHttpDeps, authHttpDeps, userHttpDeps, fileSyncHttpDeps, liveHttpDeps, chatHttpDeps, aiConversationsHttpDeps, aiActionBatchesHttpDeps } from './composition/http/coreDeps.js';
 import { projectsHttpDeps } from './composition/http/projectsDeps.js';
-import { approvalSummaryHttpDeps, workspaceTaskTemplatesHttpDeps, pushHttpDeps, desktopNotesHttpDeps, projectSharingHttpDeps, workspacesHttpDeps, activityHttpDeps, notificationsHttpDeps, recentTaskViewsHttpDeps, projectAnalyticsHttpDeps, helpHttpDeps, invitesHttpDeps, publicHttpDeps, intakeHttpDeps, siteHttpDeps, appBackendHttpDeps, appTrafficHttpDeps } from './composition/http/workspaceDeps.js';
-import { integrationsHttpDeps, automationHttpDeps, siteEditorHttpDeps, searchHttpDeps, telegramHttpDeps, llmHttpDeps, adminHttpDeps, financeHttpDeps, secretsHttpDeps, monitoringHttpDeps, kbHttpDeps } from './composition/http/integrationsDeps.js';
-import { tasksHttpDeps } from './composition/http/tasksDeps.js';
+import { aiPlannerHttpDeps, approvalSummaryHttpDeps, translationHttpDeps, workerBudgetHttpDeps, workspaceTaskTemplatesHttpDeps, pushHttpDeps, desktopNotesHttpDeps, projectSharingHttpDeps, workspacesHttpDeps, activityHttpDeps, notificationsHttpDeps, recentTaskViewsHttpDeps, projectAnalyticsHttpDeps, helpHttpDeps, invitesHttpDeps, milestonesHttpDeps, publicHttpDeps, intakeHttpDeps, siteHttpDeps, appBackendHttpDeps, appTrafficHttpDeps } from './composition/http/workspaceDeps.js';
+import { seoService, integrationsHttpDeps, automationHttpDeps, siteEditorHttpDeps, searchHttpDeps, telegramHttpDeps, llmHttpDeps, adminHttpDeps, financeHttpDeps, timeTrackingHttpDeps, secretsHttpDeps, monitoringHttpDeps, incidentsHttpDeps, kbHttpDeps } from './composition/http/integrationsDeps.js';
+import { taskDependenciesHttpDeps, tasksHttpDeps } from './composition/http/tasksDeps.js';
 import { digestHttpDeps, telemetryHttpDeps, meStatsHttpDeps, assigneesHttpDeps } from './composition/http/assigneesDeps.js';
 import { agentHttpDeps, githubHttpDeps } from './composition/http/agentDeps.js';
 
+await seoService.initialize().catch(() => console.warn('[seo] Editorial snapshot unavailable, serving static pages'));
 const { app, devProxyUpgrade } = createApp({
   deployment: deploymentHttpDeps,
   appErrors: appErrorsHttpDeps,
@@ -43,6 +45,7 @@ const { app, devProxyUpgrade } = createApp({
   voiceTranscriber: groqVoiceTranscriber,
   workspaceScope: workspaceScopeHttpDeps,
   requestMemoScope: requestMemoScopeHttpDeps,
+  requestTabScope: requestTabScopeHttpDeps,
   emailActions: emailActionsHttpDeps,
   mailing: mailingHttpDeps,
   telegramDigestActions: telegramDigestActionsHttpDeps,
@@ -55,6 +58,9 @@ const { app, devProxyUpgrade } = createApp({
   aiActionBatches: aiActionBatchesHttpDeps,
   projects: projectsHttpDeps,
   approvalSummary: approvalSummaryHttpDeps,
+  workerBudget: workerBudgetHttpDeps,
+  translation: translationHttpDeps,
+  aiPlanner: aiPlannerHttpDeps,
   workspaceTaskTemplates: workspaceTaskTemplatesHttpDeps,
   push: pushHttpDeps,
   desktopNotes: desktopNotesHttpDeps,
@@ -66,6 +72,7 @@ const { app, devProxyUpgrade } = createApp({
   projectAnalytics: projectAnalyticsHttpDeps,
   help: helpHttpDeps,
   invites: invitesHttpDeps,
+  milestones: milestonesHttpDeps,
   public: publicHttpDeps,
   intake: intakeHttpDeps,
   site: siteHttpDeps,
@@ -80,10 +87,13 @@ const { app, devProxyUpgrade } = createApp({
   llm: llmHttpDeps,
   admin: adminHttpDeps,
   finance: financeHttpDeps,
+  timeTracking: timeTrackingHttpDeps,
   secrets: secretsHttpDeps,
   monitoring: monitoringHttpDeps,
+  incidents: incidentsHttpDeps,
   kb: kbHttpDeps,
   tasks: tasksHttpDeps,
+  taskDependencies: taskDependenciesHttpDeps,
   digest: digestHttpDeps,
   telemetry: telemetryHttpDeps,
   meStats: meStatsHttpDeps,
@@ -228,17 +238,49 @@ if (devProxyUpgrade) {
   console.log('[projectsflow] dev gateway: proxying SPA + HMR to Vite');
 }
 
-// Грациозный shutdown — закрываем pool, иначе процесс висит. Также останавливаем
-// TG-поллер (он сам завершит long-poll по timeout от Telegram).
+// Грациозный shutdown — останавливаем планировщики/таймеры, закрываем активные SSE-потоки,
+// ждём TG-поллер, закрываем HTTP-сервер (с fallback на closeAllConnections) и pool.
+let shuttingDown = false;
 const shutdown = (signal: string): void => {
+  if (shuttingDown) return;
+  shuttingDown = true;
   console.log(`[projectsflow] received ${signal}, shutting down`);
-  void telegramPoller.stop();
-  server.close(() => {
-    pool.end().then(() => {
+
+  dailyDigestScheduler.stop();
+  workspaceAssigneeDigestScheduler.stop();
+  urgentTaskReminderScheduler.stop();
+  leadDigestScheduler.stop();
+  commitSyncScheduler.stop();
+  stopLlmQueueRunner();
+  clearInterval(telegramWorkerResultTimer);
+  clearInterval(telegramDraftAutoCreateTimer);
+  sseConnections.closeAll();
+
+  const closeHttp = new Promise<void>((resolve) => {
+    const forceCloseTimer = setTimeout(() => {
+      server.closeAllConnections();
+    }, 5_000);
+    forceCloseTimer.unref();
+    server.close(() => {
+      clearTimeout(forceCloseTimer);
+      resolve();
+    });
+    server.closeIdleConnections();
+  });
+
+  void Promise.allSettled([
+    closeHttp,
+    telegramPoller.stop(),
+  ])
+    .then(() => pool.end())
+    .then(() => {
       console.log('[projectsflow] pool closed, bye');
       process.exit(0);
+    })
+    .catch((err) => {
+      console.error('[projectsflow] shutdown error:', err);
+      process.exit(1);
     });
-  });
 };
 
 process.on('SIGINT', () => shutdown('SIGINT'));

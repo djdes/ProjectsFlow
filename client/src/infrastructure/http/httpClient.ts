@@ -16,7 +16,9 @@ import {
   isOfflineCacheable,
   offlineKey,
   offlinePathOf,
+  readLastWorkspace,
   readOfflineOwner,
+  writeLastWorkspace,
   writeOfflineOwner,
 } from './offlineReads';
 
@@ -69,6 +71,7 @@ if (typeof window !== 'undefined') cache.listen(window);
 function forgetOfflineReads(): void {
   offlineOwner = null;
   writeOfflineOwner(null);
+  writeLastWorkspace(null);
   cache.clear();
   if (offlineStore) enqueueOffline(() => offlineStore.clear());
 }
@@ -84,7 +87,10 @@ function rememberOfflineOwner(data: unknown): void {
 export function setRequestWorkspace(workspaceId: string | null): void {
   if (requestWorkspace !== workspaceId) reads.invalidate();
   requestWorkspace = workspaceId;
-  if (workspaceId) warmFromSaved(workspaceId);
+  if (workspaceId) {
+    writeLastWorkspace(workspaceId);
+    warmFromSaved(workspaceId);
+  }
 }
 
 // Re-export для удобства infrastructure-слоя; presentation должен импортировать из '@/lib/HttpError'.
@@ -137,8 +143,12 @@ async function requestRaw(path: string, opts: Options = {}): Promise<Raw> {
   };
 
   if (opts.body !== undefined) {
-    init.headers = { ...init.headers, 'Content-Type': 'application/json' };
-    init.body = JSON.stringify(opts.body);
+    if (typeof FormData !== 'undefined' && opts.body instanceof FormData) {
+      init.body = opts.body;
+    } else {
+      init.headers = { ...init.headers, 'Content-Type': 'application/json' };
+      init.body = JSON.stringify(opts.body);
+    }
   }
 
   const isRead = init.method === 'GET' && isOfflineCacheable(path);
@@ -264,6 +274,7 @@ function refreshTopicOf(path: string): ReadRefreshTopic {
   if (bare === '/projects') return 'projects';
   if (/^\/projects\/[^/]+\/tasks$/.test(bare)) return 'tasks';
   if (bare === '/me/shared-members') return 'members';
+  if (bare === '/workspaces') return 'workspaces';
   return 'other';
 }
 
@@ -273,6 +284,7 @@ async function loadAndStore(
   options: ReadOptions | undefined,
   cacheKey: string,
   policy: ReadPolicy,
+  owned = false,
 ): Promise<{ readonly raw: Raw; readonly stored: boolean }> {
   const parts = Object.entries(options?.parts ?? {}).map(([property, partPath]) => ({
     property, path: partPath, key: keyOf(partPath, options?.workspaceId),
@@ -285,12 +297,12 @@ async function loadAndStore(
   try {
     const raw = await fetchRaw(path, options);
     if (raw.offline) return { raw, stored: false };
-    const stored = cache.store(cacheKey, path, raw.data, policy, raw.text, raw.sentAt, raw.readSeq ?? undefined);
+    const stored = cache.store(cacheKey, path, raw.data, policy, raw.text, raw.sentAt, raw.readSeq ?? undefined, owned ? { owned: true } : undefined);
     for (const part of parts) {
       const partPolicy = readCachePolicy(part.path);
       const value = (raw.data as Record<string, unknown> | null)?.[part.property];
       if (partPolicy && value !== undefined) {
-        cache.store(part.key, part.path, value, partPolicy, JSON.stringify(value), raw.sentAt, raw.readSeq ?? undefined);
+        cache.store(part.key, part.path, value, partPolicy, JSON.stringify(value), raw.sentAt, raw.readSeq ?? undefined, owned ? { owned: true } : undefined);
       }
     }
     return { raw, stored };
@@ -300,8 +312,8 @@ async function loadAndStore(
     // does a pending account check: re-reading would only be refused again until it passes.
     if (error instanceof HttpError && (error.status === 403 || error.status === 404)
       && error.body.error !== 'human_check_required') {
-      cache.drop((entryPath) => entryPath === path || parts.some((part) => part.path === entryPath));
-      announceReadRefreshed(refreshTopicOf(path));
+      const removed = cache.drop((entryPath) => entryPath === path || parts.some((part) => part.path === entryPath));
+      if (removed) announceReadRefreshed(refreshTopicOf(path));
     }
     throw error;
   } finally {
@@ -313,7 +325,7 @@ async function loadAndStore(
 /** Fresh copy of a kept answer in the background; readers are told only if stored and changed. */
 function revalidate(path: string, options: ReadOptions | undefined, cacheKey: string, policy: ReadPolicy, shown: string | null): void {
   if (revalidating.has(cacheKey)) return;
-  const run = loadAndStore(path, options, cacheKey, policy)
+  const run = loadAndStore(path, options, cacheKey, policy, true)
     .then(({ raw, stored }) => {
       if (!raw.offline && stored && raw.text !== shown) announceReadRefreshed(refreshTopicOf(path));
     })
@@ -330,13 +342,14 @@ function revalidate(path: string, options: ReadOptions | undefined, cacheKey: st
  * The copy of `path` saved on this device, if it is recent enough for `policy` and no own write
  * since it was saved may have changed it.
  */
-async function readSaved(path: string, workspaceId: string | undefined, policy: ReadPolicy): Promise<{ raw: Raw; savedAt: number } | null> {
+async function readSaved(path: string, workspaceId: string | null | undefined, policy: ReadPolicy): Promise<{ raw: Raw; savedAt: number } | null> {
   if (!offlineOwner || !offlineStore) return null;
   try {
     // Wait for any pending invalidation delete so a copy being dropped is never read back.
     await offlineQueue;
     if (!offlineOwner) return null;
-    const saved = await offlineStore.read(offlineKey(offlineOwner, workspaceId ?? requestWorkspace, path));
+    const scope = workspaceId === undefined ? requestWorkspace : workspaceId;
+    const saved = await offlineStore.read(offlineKey(offlineOwner, scope, path));
     if (!saved || saved.savedAt === null || Date.now() - saved.savedAt > policy.keep) return null;
     if (cache.changedSince(path, saved.savedAt) === 'dropped') return null;
     const raw: Raw = { data: JSON.parse(saved.text) as unknown, text: saved.text, offline: false, sentAt: saved.savedAt, readSeq: null };
@@ -417,10 +430,11 @@ function prefetch(path: string, options?: ReadOptions): void {
   });
 }
 
-async function readAnswer<T>(path: string, options?: ReadOptions): Promise<Answer<T>> {
+async function readAnswer<T>(path: string, options?: ReadOptions, readOnly = false): Promise<Answer<T>> {
   const answer = (raw: Raw): Answer<T> => ({ data: raw.data as T, text: raw.text });
   const policy = readCachePolicy(path);
   const cacheKey = keyOf(path, options?.workspaceId);
+  const lookupOpts = readOnly ? { clone: false } : undefined;
   if (!policy) {
     const ahead = takePrefetched(cacheKey);
     if (!ahead) return answer(await fetchRaw(path, options));
@@ -428,14 +442,14 @@ async function readAnswer<T>(path: string, options?: ReadOptions): Promise<Answe
     reads.adopt(readKeyOf(path, options), ahead);
     return answer(await ahead);
   }
-  let hit = cache.lookup(cacheKey);
+  let hit = cache.lookup(cacheKey, lookupOpts);
   if (hit && !hit.stale) return { data: hit.value as T, text: hit.text };
   const combined = pendingParts.get(cacheKey);
   if (combined) {
     if (options?.swr && hit) return { data: hit.value as T, text: hit.text };
     // A combined read that carries this answer is on its way: take it from there.
     await combined;
-    hit = cache.lookup(cacheKey);
+    hit = cache.lookup(cacheKey, lookupOpts);
     if (hit && !hit.stale) return { data: hit.value as T, text: hit.text };
   }
   if (options?.swr) {
@@ -445,13 +459,13 @@ async function readAnswer<T>(path: string, options?: ReadOptions): Promise<Answe
     }
     return answer(await raceSaved(path, options, cacheKey, policy));
   }
-  return answer((await loadAndStore(path, options, cacheKey, policy)).raw);
+  return answer((await loadAndStore(path, options, cacheKey, policy, readOnly)).raw);
 }
 
 /** What is already known about `path` — fresh or kept — without a request: for a first render. */
-function peekAnswer<T>(path: string, options?: Pick<Options, 'workspaceId'>): Answer<T> | undefined {
+function peekAnswer<T>(path: string, options?: Pick<Options, 'workspaceId'>, readOnly = false): Answer<T> | undefined {
   if (!readCachePolicy(path)) return undefined;
-  const hit = cache.lookup(keyOf(path, options?.workspaceId));
+  const hit = cache.lookup(keyOf(path, options?.workspaceId), readOnly ? { clone: false } : undefined);
   return hit ? { data: hit.value as T, text: hit.text } : undefined;
 }
 
@@ -460,15 +474,15 @@ function peekAnswer<T>(path: string, options?: Pick<Options, 'workspaceId'>): An
 // Stored as stale so a reload still revalidates against the server in the background.
 const WARM_PATHS = ['/inbox', '/assignees/overview?excludeDone=1', '/assignees/overview', '/me/ui-prefs', '/projects', '/me/shared-members'];
 
-function warmPath(path: string, workspaceId: string): void {
+function warmPath(path: string, workspaceId: string | null): void {
   const policy = readCachePolicy(path);
-  const cacheKey = keyOf(path, workspaceId);
-  if (!policy || cache.lookup(cacheKey)) return;
+  const cacheKey = `${workspaceId ?? 'account'}:${path}`;
+  if (!policy || cache.has(cacheKey)) return;
   void readSaved(path, workspaceId, policy).then((copy) => {
     if (!copy) return;
     // A network answer that arrived meanwhile is newer and stays (ReadCache.store).
-    cache.store(cacheKey, path, copy.raw.data, policy, copy.raw.text, copy.savedAt, undefined, { stale: true });
-    if (path === '/inbox') {
+    cache.store(cacheKey, path, copy.raw.data, policy, copy.raw.text, copy.savedAt, undefined, { stale: true, owned: true });
+    if (path === '/inbox' && workspaceId) {
       const inboxId = (copy.raw.data as { project?: { id?: unknown } } | null)?.project?.id;
       if (typeof inboxId === 'string' && inboxId) warmPath(`/projects/${inboxId}/tasks`, workspaceId);
     }
@@ -480,15 +494,28 @@ function warmFromSaved(workspaceId: string): void {
   for (const path of WARM_PATHS) warmPath(path, workspaceId);
 }
 
+/**
+ * Start hydrating saved device copies early during app boot (main.tsx), before auth/workspaces
+ * resolve, so Cache Storage finishes before WorkspaceShell synchronously calls peek().
+ */
+export function warmSavedWorkspace(): void {
+  if (!offlineOwner || !offlineStore) return;
+  warmPath('/workspaces', null);
+  const lastWorkspace = readLastWorkspace();
+  if (lastWorkspace) warmFromSaved(lastWorkspace);
+}
+
 export const httpClient = {
-  get: <T>(path: string, options?: ReadOptions) => readAnswer<T>(path, options).then((answer) => answer.data),
-  // The same read with the body it came from (see Answer).
-  read: <T>(path: string, options?: ReadOptions) => readAnswer<T>(path, options),
-  peek: <T>(path: string, options?: Pick<Options, 'workspaceId'>) => peekAnswer<T>(path, options)?.data,
-  peekAnswer: <T>(path: string, options?: Pick<Options, 'workspaceId'>) => peekAnswer<T>(path, options),
+  get: <T>(path: string, options?: ReadOptions) => readAnswer<T>(path, options, false).then((answer) => answer.data),
+  // The same read with the body it came from (see Answer). Read-only: callers map DTOs without mutating.
+  read: <T>(path: string, options?: ReadOptions) => readAnswer<T>(path, options, true),
+  peek: <T>(path: string, options?: Pick<Options, 'workspaceId'>) => peekAnswer<T>(path, options, false)?.data,
+  peekAnswer: <T>(path: string, options?: Pick<Options, 'workspaceId'>) => peekAnswer<T>(path, options, true),
   // Starts a read a screen is about to make (see `prefetched`); its result goes to that read.
   prefetch: (path: string, options?: ReadOptions) => prefetch(path, options),
   post: <T>(path: string, body?: unknown) => mutate<T>(path, { method: 'POST', body }),
+  postFormData: <T>(path: string, body: FormData, opts?: Pick<Options, 'timeoutMs' | 'workspaceId'>) =>
+    mutate<T>(path, { ...opts, method: 'POST', body }),
   patch: <T>(path: string, body?: unknown) => mutate<T>(path, { method: 'PATCH', body }),
   put: <T>(path: string, body?: unknown) => mutate<T>(path, { method: 'PUT', body }),
   delete: <T>(path: string, body?: unknown) => mutate<T>(path, { method: 'DELETE', body }),
@@ -505,6 +532,8 @@ export function workspaceHttpClient(workspaceId: string): HttpClient {
     peekAnswer: <T>(path: string) => httpClient.peekAnswer<T>(path, { workspaceId }),
     prefetch: (path: string, options?: ReadOptions) => httpClient.prefetch(path, { ...options, workspaceId }),
     post: <T>(path: string, body?: unknown) => mutate<T>(path, { method: 'POST', body, workspaceId }),
+    postFormData: <T>(path: string, body: FormData, opts?: Pick<Options, 'timeoutMs' | 'workspaceId'>) =>
+      mutate<T>(path, { ...opts, method: 'POST', body, workspaceId }),
     patch: <T>(path: string, body?: unknown) => mutate<T>(path, { method: 'PATCH', body, workspaceId }),
     put: <T>(path: string, body?: unknown) => mutate<T>(path, { method: 'PUT', body, workspaceId }),
     delete: <T>(path: string, body?: unknown) => mutate<T>(path, { method: 'DELETE', body, workspaceId }),

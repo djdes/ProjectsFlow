@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import type { Database } from '../db/index.js';
 import { projectJoinRequests, type ProjectJoinRequestRow } from '../db/schema.js';
 import type {
@@ -52,6 +52,15 @@ export class DrizzleProjectJoinRequestRepository implements ProjectJoinRequestRe
       .where(eq(projectJoinRequests.id, id))
       .limit(1);
     return rows[0] ? toJoinRequest(rows[0]) : null;
+  }
+
+  async getByIds(ids: readonly string[]): Promise<Map<string, ProjectJoinRequest>> {
+    if (ids.length === 0) return new Map();
+    const rows = await this.db
+      .select()
+      .from(projectJoinRequests)
+      .where(inArray(projectJoinRequests.id, [...new Set(ids)]));
+    return new Map(rows.map((r) => [r.id, toJoinRequest(r)] as const));
   }
 
   async findPending(

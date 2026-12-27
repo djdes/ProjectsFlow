@@ -11,6 +11,7 @@ import { useContainer } from '@/infrastructure/di/container';
 import { useCurrentUser } from '@/presentation/hooks/useCurrentUser';
 import { useWorkspacesContext } from '@/presentation/hooks/WorkspacesProvider';
 import { PROJECT_CHANGED_EVENT } from '@/presentation/hooks/useNotificationStream';
+import { onTabReturn } from '@/lib/tabReturn';
 import { avatarColor, getInitials } from '@/presentation/layout/projectIcons';
 import { ProjectAccessChecklist } from './ProjectAccessChecklist';
 import type { WorkspaceInvite } from '@/domain/workspace/WorkspaceInvite';
@@ -52,13 +53,13 @@ export function WorkspaceMembersPanel({ workspace, projectId, manageRoles = true
     const storage = (event: StorageEvent): void => { if (event.key === 'pf:workspace-invites-changed') changed(); };
     window.addEventListener(PROJECT_CHANGED_EVENT, changed);
     window.addEventListener('pf:workspace-invites-changed', changed);
-    window.addEventListener('focus', changed);
+    const stopTabReturn = onTabReturn(changed);
     window.addEventListener('storage', storage);
     return () => {
       mounted.current = false;
       window.removeEventListener(PROJECT_CHANGED_EVENT, changed);
       window.removeEventListener('pf:workspace-invites-changed', changed);
-      window.removeEventListener('focus', changed);
+      stopTabReturn();
       window.removeEventListener('storage', storage);
     };
   }, [reload]);

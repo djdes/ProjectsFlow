@@ -1,4 +1,4 @@
-import { cloneElement, isValidElement, useCallback, useEffect, useState } from 'react';
+import { Suspense, cloneElement, isValidElement, lazy, useCallback, useEffect, useMemo, useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { motion } from 'motion/react';
 import { ChevronsLeft, ChevronsRight, Plus, Shield, SquarePen } from 'lucide-react';
@@ -28,7 +28,6 @@ import {
   AnimatedGlobe,
   AnimatedSearch,
 } from '@/presentation/components/nav/AnimatedNavIcons';
-import { CommunicationPanel } from '@/presentation/chat/CommunicationPanel';
 import { NotificationsBell } from '@/presentation/notifications/NotificationsBell';
 import { OPEN_CHAT_EVENT } from '@/presentation/chat/openChatEvent';
 import type { Project } from '@/domain/project/Project';
@@ -36,6 +35,12 @@ import { SidebarProjectList } from './SidebarProjectList';
 import { WorkspaceSwitcher } from './WorkspaceSwitcher';
 import { getInitials } from './projectIcons';
 import { projectToneClass } from '@/lib/tone';
+
+const LazyCommunicationPanel = lazy(() =>
+  import('@/presentation/chat/CommunicationPanel').then((m) => ({
+    default: m.CommunicationPanel,
+  })),
+);
 
 // Home opens the selected workspace and shows its projects; Chat opens its communication panel.
 // The globe opens all workspace tasks without changing the selected workspace.
@@ -50,6 +55,58 @@ function readRail(): RailKey {
   } catch {
     return 'home';
   }
+}
+
+// Leaf badge components keep unread count subscriptions isolated from Sidebar itself.
+function ChatRailBadge({ compact = false }: { compact?: boolean }): React.ReactElement | null {
+  const count = useActiveChatUnread();
+  if (count <= 0) return null;
+  return (
+    <span
+      data-pf-rail-badge
+      className={cn(
+        'absolute inline-flex tabular-nums min-w-3.5 items-center justify-center rounded-full bg-primary px-0.5 font-medium text-primary-foreground',
+        compact
+          ? '-end-0.5 -inset-bs-0.5 h-3.5 text-[8px]'
+          : '-end-1.5 -inset-bs-1 text-[9px] leading-[14px]',
+      )}
+    >
+      {count > 99 ? '99+' : count}
+    </span>
+  );
+}
+
+function UnreadTasksRailBadge({ compact = false }: { compact?: boolean }): React.ReactElement | null {
+  const { count } = useUnreadTasks();
+  if (count <= 0) return null;
+  return (
+    <span
+      data-pf-rail-badge
+      className={cn(
+        'absolute inline-flex tabular-nums min-w-3.5 items-center justify-center rounded-full bg-primary px-0.5 font-medium text-primary-foreground',
+        compact
+          ? '-end-0.5 -inset-bs-0.5 h-3.5 text-[8px]'
+          : '-end-1.5 -inset-bs-1 text-[9px] leading-[14px]',
+      )}
+    >
+      {count > 99 ? '99+' : count}
+    </span>
+  );
+}
+
+function CollapsedFavoriteProjects(): React.ReactElement {
+  const { data: projects } = useProjects();
+  const favorites = useMemo(
+    () => (projects ?? []).filter((p) => !p.isInbox && p.isFavorite),
+    [projects],
+  );
+  return (
+    <div className="flex min-h-0 flex-1 flex-col items-center gap-1 overflow-y-auto py-0.5">
+      {favorites.map((p) => (
+        <RailProjectLink key={p.id} project={p} />
+      ))}
+    </div>
+  );
 }
 
 type SidebarProps = {
@@ -80,13 +137,6 @@ export function Sidebar({
   const { open: openAddTask } = useAddTaskDialog();
   const { user } = useCurrentUser();
   const { workspace } = useCurrentWorkspace();
-  const { data: projects } = useProjects();
-  // Непрочитанное в ВИДИМОМ чате (активное пространство, с фолбэком на хаб владельца для
-  // приглашённого) — совпадает с тем, что откроется по клику, и гасится при прочтении.
-  const chatUnread = useActiveChatUnread();
-  // Новые задачи для меня — счётчик на иконке «Входящие» (тот же источник, что подсветка
-  // непрочитанных карточек, поэтому цифра и подсветка всегда сходятся).
-  const { count: unreadTaskCount } = useUnreadTasks();
   const { animations } = useMotion();
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -149,67 +199,81 @@ export function Sidebar({
   }, [pathname, setRailPersist]);
   // Нижняя область = чат только когда активен Чат; для Главная/Входящие/Поиск — проекты.
   const showChat = activeRail === 'chat';
+  const isAllTasksRoute = pathname === '/all-tasks';
+  const workspaceLabel = workspace?.name || 'Пространство';
 
   // Rail: слева вкладки-переключатели (Главная/Чат — активная разворачивается с подписью),
   // справа icon-кнопки действий (Задача/Входящие/Поиск — без активного состояния,
   // клик = действие). Порядок в массиве задаёт и порядок внутри своей группы.
-  const railItems: RailItem[] = [
-    {
-      key: 'home',
-      active: !showChat && pathname !== '/all-tasks',
-      label: workspace?.name || 'Пространство',
-      shortLabel: true,
-      icon: <AnimatedHome className="size-5" />,
-      variant: 'tab',
-    },
-    { key: 'chat', label: 'Чат', icon: <AnimatedChat className="size-5" />, badge: chatUnread, variant: 'tab' },
-    {
-      // «Задача» (открывает AddTaskDialog) — первая в правой группе. Раньше была залитым
-      // акцентным кружком посреди ряда; в Notion все кнопки рейла одинаково серые,
-      // выделяется только активная вкладка.
-      key: 'add',
-      label: 'Задача',
-      icon: <Plus className="size-5" />,
-      animatedIcon: false,
-      variant: 'action',
-      // Мобильный drawer закрываем: иначе окно задачи открывалось поверх меню, а меню
-      // оставалось висеть под ним (onNavigate на десктопе не передан — там ничего не меняется).
-      onAction: () => {
-        openAddTask();
-        onNavigate?.();
+  const railItems = useMemo<RailItem[]>(
+    () => [
+      {
+        key: 'home',
+        active: !showChat && !isAllTasksRoute,
+        label: workspaceLabel,
+        shortLabel: true,
+        icon: <AnimatedHome className="size-5" />,
+        variant: 'tab',
       },
-    },
-    {
-      key: 'inbox',
-      active: pathname === '/all-tasks',
-      label: 'Все задачи',
-      icon: <AnimatedGlobe className="size-5" />,
-      // Счётчик = задачи, назначенные на меня и ни разу мной не открытые (окно 14 дней,
-      // см. ListUnreadTasks). Гаснет по одной, когда задачу открывают.
-      badge: unreadTaskCount,
-      variant: 'action',
-      onAction: () => { setRailPersist('home'); navigate('/all-tasks'); onNavigate?.(); },
-    },
-    {
-      key: 'search',
-      label: 'Поиск',
-      icon: <AnimatedSearch className="size-5" />,
-      variant: 'action',
-      onAction: () => {
-        openSearch();
-        onNavigate?.();
+      {
+        key: 'chat',
+        label: 'Чат',
+        icon: <AnimatedChat className="size-5" />,
+        badge: <ChatRailBadge />,
+        variant: 'tab',
       },
-    },
-  ];
+      {
+        key: 'add',
+        label: 'Задача',
+        icon: <Plus className="size-5" />,
+        animatedIcon: false,
+        variant: 'action',
+        onAction: () => {
+          openAddTask();
+          onNavigate?.();
+        },
+      },
+      {
+        key: 'inbox',
+        active: isAllTasksRoute,
+        label: 'Все задачи',
+        icon: <AnimatedGlobe className="size-5" />,
+        badge: <UnreadTasksRailBadge />,
+        variant: 'action',
+        onAction: () => {
+          setRailPersist('home');
+          navigate('/all-tasks');
+          onNavigate?.();
+        },
+      },
+      {
+        key: 'search',
+        label: 'Поиск',
+        icon: <AnimatedSearch className="size-5" />,
+        variant: 'action',
+        onAction: () => {
+          openSearch();
+          onNavigate?.();
+        },
+      },
+    ],
+    [showChat, isAllTasksRoute, workspaceLabel, openAddTask, onNavigate, setRailPersist, navigate, openSearch],
+  );
+
   // Home returns to the selected workspace; the globe reads all workspaces independently.
-  const onRailSelect = (i: number): void => {
-    const key = RAIL_ORDER[i] ?? 'home';
-    setRailPersist(key);
-    if (key === 'home') { navigate('/'); onNavigate?.(); }
-  };
+  const onRailSelect = useCallback(
+    (i: number): void => {
+      const key = RAIL_ORDER[i] ?? 'home';
+      setRailPersist(key);
+      if (key === 'home') {
+        navigate('/');
+        onNavigate?.();
+      }
+    },
+    [setRailPersist, navigate, onNavigate],
+  );
 
   if (collapsed) {
-    const favorites = (projects ?? []).filter((p) => !p.isInbox && p.isFavorite);
     return (
       <aside className="flex h-full min-h-0 flex-col items-center gap-1 overflow-hidden bg-sidebar p-2">
         <TooltipProvider delayDuration={550} skipDelayDuration={120}>
@@ -231,7 +295,7 @@ export function Sidebar({
           <RailNavLink to="/" end label="Задачи выбранного пространства" animated>
             <AnimatedHome className="size-4" />
           </RailNavLink>
-          <RailNavLink to="/all-tasks" end label="Все задачи" badge={unreadTaskCount} animated>
+          <RailNavLink to="/all-tasks" end label="Все задачи" badge={<UnreadTasksRailBadge compact />} animated>
             <AnimatedGlobe className="size-4" />
           </RailNavLink>
           <RailButton
@@ -240,7 +304,7 @@ export function Sidebar({
               onToggleCollapse?.();
             }}
             label="Чат"
-            badge={chatUnread}
+            badge={<ChatRailBadge compact />}
             animated
           >
             <AnimatedChat className="size-4" />
@@ -248,11 +312,7 @@ export function Sidebar({
           <NotificationsBell variant="rail" />
           <div className="my-0.5 h-px w-6 bg-border" />
 
-          <div className="flex min-h-0 flex-1 flex-col items-center gap-1 overflow-y-auto py-0.5">
-            {favorites.map((p) => (
-              <RailProjectLink key={p.id} project={p} />
-            ))}
-          </div>
+          <CollapsedFavoriteProjects />
 
           {user?.isAdmin && (
             <RailNavLink to="/admin" label="Администрирование">
@@ -264,15 +324,21 @@ export function Sidebar({
     );
   }
 
+  const lowerPanel = showChat ? (
+    <Suspense fallback={<div className="h-full" />}>
+      <LazyCommunicationPanel />
+    </Suspense>
+  ) : (
+    <nav className="h-full min-h-0 min-w-0">
+      <SidebarProjectList />
+    </nav>
+  );
+
   return (
     // Низ панели — над home-indicator iPhone: в мобильном drawer'е (PWA, viewport-fit=cover)
     // «Администрирование» иначе уходило под полоску. На десктопе инсет 0 → прежние 12px.
     <aside className="group/sidebar grid h-full min-h-0 grid-cols-[minmax(0,1fr)] grid-rows-[auto_auto_1fr_auto] gap-2 overflow-hidden bg-sidebar px-2.5 pbe-[max(0.75rem,env(safe-area-inset-bottom,0px))]">
-      {/* Шапка: переключатель пространства + тоггл панели. Высота строки = min-h-11 (44px)
-          с вертикальным центрированием — ровно как верхняя строка крошек на страницах
-          (Notion-style: свитчер пространства и топбар на одной горизонтали). Справа —
-          колокольчик уведомлений, всегда на месте. На мобиле (drawer) правый отступ,
-          чтобы контролы не лезли под крестик SheetContent. */}
+      {/* Шапка: переключатель пространства + тоггл панели. Высота строки = min-h-11 (44px). */}
       <div className="flex h-11 items-center gap-1 max-md:pe-8">
         <WorkspaceSwitcher />
 
@@ -286,8 +352,6 @@ export function Sidebar({
                   aria-label={peek ? 'Закрепить панель' : 'Свернуть панель'}
                   className={cn(
                     'grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground transition-opacity hover:bg-hover hover:text-foreground focus-visible:opacity-100 group-hover/sidebar:opacity-100',
-                    // Кнопка сворачивания появляется только при наведении на панель (Notion).
-                    // В подсмотре она — основной способ закрепить панель, поэтому видна сразу.
                     peek ? 'opacity-100' : 'opacity-0',
                   )}
                 >
@@ -305,8 +369,7 @@ export function Sidebar({
         <NotificationsBell />
       </div>
 
-      {/* Навигационный rail: Главная/Чат/Задача/Входящие/Поиск. Узкая панель → без подписей
-          (только иконки), остальная панель не меняется. */}
+      {/* Навигационный rail: Главная/Чат/Задача/Входящие/Поиск. */}
       <SidebarNavRail
         items={railItems}
         activeIndex={RAIL_ORDER.indexOf(activeRail)}
@@ -321,28 +384,12 @@ export function Sidebar({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ duration: 0.18 }}
-          // НЕ overflow-hidden: список проектов намеренно «вытекает» на -mx-1 (фокус-ринги),
-          // а чат скроллит свой внутренний контейнер. overflow-hidden тут срезал ринги/4px.
           className="min-h-0 min-w-0"
         >
-          {showChat ? (
-            <CommunicationPanel />
-          ) : (
-            <nav className="h-full min-h-0 min-w-0">
-              <SidebarProjectList />
-            </nav>
-          )}
+          {lowerPanel}
         </motion.div>
       ) : (
-        <div className="min-h-0 min-w-0">
-          {showChat ? (
-            <CommunicationPanel />
-          ) : (
-            <nav className="h-full min-h-0 min-w-0">
-              <SidebarProjectList />
-            </nav>
-          )}
-        </div>
+        <div className="min-h-0 min-w-0">{lowerPanel}</div>
       )}
 
       {/* Project creation and administration stay outside the scrollable content. */}
@@ -395,7 +442,7 @@ function RailButton({
 }: {
   onClick: () => void;
   label: string;
-  badge?: number;
+  badge?: React.ReactNode;
   // Если иконка «живая» (AnimatedXxx) — оживляем её при наведении на узкий рейл.
   animated?: boolean;
   children: React.ReactNode;
@@ -419,11 +466,7 @@ function RailButton({
           className="relative grid size-9 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-hover hover:text-foreground"
         >
           {icon}
-          {badge !== undefined && badge > 0 && (
-            <span className="absolute -end-0.5 -inset-bs-0.5 inline-flex tabular-nums h-3.5 min-w-3.5 items-center justify-center rounded-full bg-primary px-0.5 text-[8px] font-medium text-primary-foreground">
-              {badge > 99 ? '99+' : badge}
-            </span>
-          )}
+          {badge}
         </button>
       </TooltipTrigger>
       <TooltipContent side="right">{label}</TooltipContent>
@@ -442,13 +485,11 @@ function RailNavLink({
   to: string;
   end?: boolean;
   label: string;
-  badge?: number;
+  badge?: React.ReactNode;
   animated?: boolean;
   children: React.ReactNode;
 }): React.ReactElement {
   const [hover, setHover] = useState(false);
-  // Сохраняем уже заданный active (напр. колокольчик звенит при непрочитанных) и добавляем
-  // оживление на hover/активном маршруте.
   const childActive = isValidElement(children)
     ? Boolean((children.props as { active?: boolean }).active)
     : false;
@@ -477,11 +518,7 @@ function RailNavLink({
                     active: hover || isActive || childActive,
                   })
                 : children}
-              {badge !== undefined && badge > 0 && (
-                <span className="absolute -end-0.5 -inset-bs-0.5 inline-flex tabular-nums h-3.5 min-w-3.5 items-center justify-center rounded-full bg-primary px-0.5 text-[8px] font-medium text-primary-foreground">
-                  {badge > 99 ? '99+' : badge}
-                </span>
-              )}
+              {badge}
             </>
           )}
         </NavLink>

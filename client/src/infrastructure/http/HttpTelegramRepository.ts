@@ -1,4 +1,4 @@
-import { httpClient } from './httpClient';
+import { httpClient, type HttpClient } from './httpClient';
 import type {
   TelegramLoginPayload,
   TelegramPrefs,
@@ -8,15 +8,17 @@ import type {
 } from '@/application/telegram/TelegramRepository';
 
 export class HttpTelegramRepository implements TelegramRepository {
+  constructor(private readonly client: HttpClient = httpClient) {}
+
   async startConnection(): Promise<TelegramPairing> {
-    return httpClient.post<TelegramPairing>('/me/telegram/connect/start', {});
+    return this.client.post<TelegramPairing>('/me/telegram/connect/start', {});
   }
   async getStatus(): Promise<TelegramStatus> {
-    return httpClient.get<TelegramStatus>('/me/telegram');
+    return this.client.get<TelegramStatus>('/me/telegram');
   }
 
   async connect(payload: TelegramLoginPayload): Promise<TelegramStatus> {
-    const res = await httpClient.post<TelegramStatus & { ok: boolean }>(
+    const res = await this.client.post<TelegramStatus & { ok: boolean }>(
       '/me/telegram/connect',
       payload,
     );
@@ -24,10 +26,10 @@ export class HttpTelegramRepository implements TelegramRepository {
   }
 
   async disconnect(): Promise<void> {
-    await httpClient.delete<void>('/me/telegram');
+    await this.client.delete<void>('/me/telegram');
   }
 
   async updatePrefs(prefs: Partial<TelegramPrefs>): Promise<TelegramStatus> {
-    return httpClient.patch<TelegramStatus>('/me/telegram/prefs', prefs);
+    return this.client.patch<TelegramStatus>('/me/telegram/prefs', prefs);
   }
 }

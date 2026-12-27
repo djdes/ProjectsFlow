@@ -1,13 +1,15 @@
 ---
-import { getCollection, render } from 'astro:content';
+import { render } from 'astro:content';
+import { publishedPosts } from '@/lib/posts';
 import BaseLayout from '@/layouts/BaseLayout.astro';
 import { readingMinutes, formatDate } from '@/lib/blog';
+import { breadcrumbs } from '@/lib/seo';
 import { nbspDash } from '@/lib/typo';
 
 const appBase = (import.meta.env.PUBLIC_APP_URL ?? '').replace(/\/+$/, '');
 
 export async function getStaticPaths() {
-  const posts = await getCollection('blog', ({ data }) => !data.draft);
+  const posts = await publishedPosts();
   return posts.map((post) => ({ params: { slug: post.id }, props: { post } }));
 }
 
@@ -17,9 +19,8 @@ const { Content, headings } = await render(post);
 const minutes = readingMinutes(post.body ?? '');
 const toc = headings.filter((h) => h.depth === 2 || h.depth === 3);
 
-const all = (await getCollection('blog', ({ data }) => !data.draft))
-  .filter((p) => p.id !== post.id)
-  .sort((a, b) => b.data.date.valueOf() - a.data.date.valueOf());
+const all = (await publishedPosts())
+  .filter((p) => p.id !== post.id);
 
 const related = [
   ...all.filter((p) => p.data.topic === post.data.topic),
@@ -49,14 +50,14 @@ const jsonLd = {
     logo: { '@type': 'ImageObject', url: 'https://projectsflow.ru/og.png' },
   },
   mainEntityOfPage: { '@type': 'WebPage', '@id': canonical },
-  image: 'https://projectsflow.ru/og.png',
+  image: `https://projectsflow.ru/og/blog/${post.id}.png`,
   inLanguage: 'ru-RU',
 };
 ---
 
-<BaseLayout title={`${post.data.title} — Журнал ProjectsFlow`} description={post.data.description}>
+<BaseLayout title={`${post.data.title} · ProjectsFlow`} description={post.data.description}
+  jsonLd={[jsonLd, breadcrumbs([['Журнал', '/blog/'], [post.data.title, canonical]])]}>
   <div class="read-progress" aria-hidden="true"><span data-read-bar></span></div>
-  <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} is:inline />
 
   <div
     class="min-h-screen w-full text-white relative overflow-x-clip bg-[#0b0414]"
@@ -117,11 +118,11 @@ const jsonLd = {
             <span>1 час Прайма бесплатно</span>
           </a>
           <a
-            href={`${appBase}/projects`}
+            href={`${appBase}/`}
             data-auth-authed=""
             class="inline-flex items-center gap-1.5 px-4 sm:px-5 py-2.5 rounded-xl bg-white text-[#12061c] font-extrabold text-xs hover:bg-rose-50 transition-all shadow-md"
           >
-            <span>В проекты</span>
+            <span>Открыть приложение</span>
           </a>
         </div>
       </div>

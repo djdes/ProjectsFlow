@@ -45,6 +45,7 @@ const KNOWN: readonly RegExp[] = [
   '/desktop-notes',
   `/workspaces/${SEG}/settings`,
   '/admin',
+  '/admin/seo',
 ].map((p) => new RegExp(`^${p}/?$`));
 
 /** True when the path is a route the SPA renders (not its catch-all NotFoundPage). */
@@ -66,4 +67,10 @@ export function isBoardHost(host: string | undefined): boolean {
 /** Should the SPA fallback answer this request with 404 (same body, noindex)? */
 export function isSpaNotFound(path: string, host: string | undefined): boolean {
   return !isBoardHost(host) && !isKnownSpaPath(path);
+}
+
+/** The indexability of a published board is controlled by its owner. */
+export function shouldNoindexSpa(path: string, host: string | undefined): boolean {
+  return !isBoardHost(host) && isKnownSpaPath(path)
+    && !/^\/(?:p\/|(?:privacy|terms)\/?$|$)/.test(path);
 }

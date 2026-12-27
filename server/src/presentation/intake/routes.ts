@@ -15,7 +15,7 @@ import type {
   SubmitIntakeForm,
 } from '../../application/intake/SubmitIntakeForm.js';
 import type { TrackIntakeSubmission } from '../../application/intake/TrackIntakeSubmission.js';
-import type { InMemoryRateLimiter } from '../../infrastructure/ratelimit/InMemoryRateLimiter.js';
+import type { RateLimiter } from '../../application/ports/RateLimiter.js';
 import { requireAuth } from '../middleware/requireAuth.js';
 
 const fieldSchema = z.object({
@@ -166,7 +166,7 @@ type PublicIntakeRouterDeps = {
   readonly manage: ManageIntakeForms;
   readonly submit: SubmitIntakeForm;
   readonly track: TrackIntakeSubmission;
-  readonly rateLimiter: InMemoryRateLimiter;
+  readonly rateLimiter: RateLimiter;
   readonly appUrl: string;
 };
 

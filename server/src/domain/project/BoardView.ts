@@ -7,6 +7,7 @@ export const BOARD_VIEW_TYPES = [
   'table',
   'list',
   'calendar',
+  'timeline',
 ] as const;
 
 export type BoardViewType = (typeof BOARD_VIEW_TYPES)[number];

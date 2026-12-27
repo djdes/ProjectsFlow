@@ -48,6 +48,7 @@ export type TaskDto = Omit<
   | 'deadline'
   | 'startDate'
   | 'parentTaskId'
+  | 'milestoneId'
   | 'priority'
   | 'taskType'
   | 'recurrence'
@@ -80,11 +81,15 @@ export type TaskDto = Omit<
   startDate?: string | null;
   // Optional — старый backend без db/107 не присылает.
   parentTaskId?: string | null;
+  // Optional — старый backend без db/204 не присылает.
+  milestoneId?: string | null;
   priority?: import('@/domain/task/Task').TaskPriority | null;
   // Optional — старый backend без db/153 не присылает.
   taskType?: import('@/domain/task/Task').TaskType | null;
   // Optional — старый backend без db/185 не присылает.
   recurrence?: import('@/domain/task/TaskRecurrence').TaskRecurrence | null;
+  // Optional — старый backend без db/200 не присылает.
+  autoStartOnUnblock?: boolean;
 };
 
 type CommitDto = Omit<TaskCommit, 'committedAt' | 'linkedAt'> & {
@@ -97,7 +102,7 @@ type AttachmentDto = Omit<TaskAttachment, 'uploadedAt'> & {
 };
 
 type AcknowledgementDto = Omit<CommentAcknowledgement, 'acknowledgedAt'> & { acknowledgedAt: string };
-type CommentDto = Omit<TaskComment, 'createdAt' | 'updatedAt' | 'attachments' | 'acknowledgements'> & {
+export type CommentDto = Omit<TaskComment, 'createdAt' | 'updatedAt' | 'attachments' | 'acknowledgements'> & {
   createdAt: string;
   updatedAt: string;
   attachments?: AttachmentDto[];
@@ -136,10 +141,12 @@ export function fromDto(dto: TaskDto): Task {
     deadline: dto.deadline ?? null,
     startDate: dto.startDate ?? null,
     parentTaskId: dto.parentTaskId ?? null,
+    milestoneId: dto.milestoneId ?? null,
     priority: dto.priority ?? null,
     taskType: dto.taskType ?? null,
     recurrence: dto.recurrence ?? null,
     groupOrigin: dto.groupOrigin ?? null,
+    autoStartOnUnblock: Boolean(dto.autoStartOnUnblock),
   };
 }
 
@@ -204,7 +211,7 @@ function uploadFile(
   });
 }
 
-function commentFromDto(dto: CommentDto): TaskComment {
+export function commentFromDto(dto: CommentDto): TaskComment {
   return {
     ...dto,
     createdAt: new Date(dto.createdAt),
