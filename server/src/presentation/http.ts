@@ -89,6 +89,7 @@ import type { SetProjectGroupHints } from '../application/project/SetProjectGrou
 import type { ListDispatcherCandidates } from '../application/project/ListDispatcherCandidates.js';
 import type { GetProjectWorkerOverview } from '../application/agent/GetProjectWorkerOverview.js';
 import type { ListMyDispatchedProjects } from '../application/agent/ListMyDispatchedProjects.js';
+import type { GetDispatchedProjectsSignature } from '../application/agent/GetDispatchedProjectsSignature.js';
 import type { SetGitTokenDelegation } from '../application/project/SetGitTokenDelegation.js';
 import type { ListGitTokenAccessLog } from '../application/project/ListGitTokenAccessLog.js';
 import type { GetDelegatedGitToken } from '../application/project/GetDelegatedGitToken.js';
@@ -863,6 +864,7 @@ export type AppDeps = {
     readonly getMyAccount: GetMyAccount;
     readonly deleteProject: DeleteProject;
     readonly listMyDispatchedProjects: ListMyDispatchedProjects;
+    readonly getDispatchedProjectsSignature: GetDispatchedProjectsSignature;
     // Автоматизация проектов (см. план virtual-exploring-pascal.md).
     readonly getAutomationConfig: GetAutomationConfig;
     readonly saveAutomationConfig: SaveAutomationConfig;
@@ -1339,6 +1341,7 @@ export function createApp(deps: AppDeps): CreatedApp {
       getMyAccount: deps.agent.getMyAccount,
       deleteProject: deps.agent.deleteProject,
       listMyDispatchedProjects: deps.agent.listMyDispatchedProjects,
+      getDispatchedProjectsSignature: deps.agent.getDispatchedProjectsSignature,
       getAutomationForDispatcher: deps.agent.getAutomationForDispatcher,
       recordAutomationTask: deps.agent.recordAutomationTask,
       ingestAgentSnapshot: deps.agent.ingestAgentSnapshot,
