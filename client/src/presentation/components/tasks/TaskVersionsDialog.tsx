@@ -387,7 +387,7 @@ export function TaskVersionsDialog({
                     : `Фильтр: ${visibleFields.size}`}
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="max-h-[70vh] w-60 overflow-y-auto">
+              <DropdownMenuContent align="end" className="max-h-[70dvh] w-60 overflow-y-auto">
                 <DropdownMenuLabel>Показывать изменения</DropdownMenuLabel>
                 <DropdownMenuCheckboxItem
                   checked={visibleFields.size === ALL_VERSION_FIELDS.length}

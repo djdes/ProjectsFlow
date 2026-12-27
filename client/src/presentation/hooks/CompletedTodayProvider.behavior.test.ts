@@ -52,7 +52,14 @@ test('worker completion updates the pill; retries and out-of-order snapshots can
   function Probe() { state = module.exports.useCompletedToday(); return React.createElement('span', null, String(state.count)); }
   const host = document.createElement('div'); document.body.append(host);
   const root = createRoot(host);
-  const event = async (name: string) => { await act(async () => { window.dispatchEvent(new Event(name)); }); };
+  const event = async (name: string) => {
+    await act(async () => {
+      window.dispatchEvent(new Event(name));
+      if (name === 'pf:live-changed' || name === 'pf:task-changed') {
+        await new Promise((resolve) => setTimeout(resolve, 280));
+      }
+    });
+  };
   try {
     await act(async () => { root.render(React.createElement(module.exports.CompletedTodayProvider, null, React.createElement(Probe))); });
     assert.equal(state.count, 1);
@@ -65,7 +72,10 @@ test('worker completion updates the pill; retries and out-of-order snapshots can
     await act(async () => { state.celebrate('already-counted'); });
     assert.equal(state.celebrationKey, 1);
     deferred = [];
-    await event('pf:live-changed'); await event('pf:task-changed');
+    await act(async () => {
+      window.dispatchEvent(new Event('pf:realtime-connected'));
+      window.dispatchEvent(new Event('pf:realtime-connected'));
+    });
     const pending = deferred; deferred = null;
     await act(async () => { pending![1](7); });
     await act(async () => { pending![0](2); });

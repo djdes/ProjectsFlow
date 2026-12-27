@@ -3,30 +3,7 @@ import type { EnqueueCommitSyncJob } from '../../application/commit-sync/Enqueue
 import type { CommitSyncBatchProgress } from '../../application/commit-sync/CommitSyncBatchProgress.js';
 import type { ProjectRepository } from '../../application/project/ProjectRepository.js';
 import type { WorkspaceAssigneeDigestRepository } from '../../application/digest/WorkspaceAssigneeDigestRepository.js';
-
-// «Сейчас» в Europe/Moscow → { hour 0..23, minute 0..59, date 'YYYY-MM-DD', dayOfWeek 0..6 }.
-// Зеркало WorkspaceAssigneeDigestScheduler.mskNow (dayOfWeek: 0=вс, как getUTCDay).
-function mskNow(): { hour: number; minute: number; date: string; dayOfWeek: number } {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Europe/Moscow',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).formatToParts(new Date());
-  const get = (t: string): string => parts.find((p) => p.type === t)?.value ?? '';
-  const date = `${get('year')}-${get('month')}-${get('day')}`;
-  const [year, month, day] = date.split('-').map(Number);
-  const dayOfWeek = new Date(Date.UTC(year!, (month ?? 1) - 1, day!)).getUTCDay();
-  return {
-    hour: Number(get('hour')) % 24,
-    minute: Number(get('minute')),
-    date,
-    dayOfWeek,
-  };
-}
+import { mskNow } from './mskClock.js';
 
 // Серверный планировщик ежедневной commit-sync. Тик раз в минуту: для каждого проекта с
 // включённым commit-sync — если МSK-время уже наступило и сегодня ещё не запускались,
@@ -57,6 +34,7 @@ export class CommitSyncScheduler {
     this.timer = setInterval(() => {
       void this.tick().catch((e) => console.warn('[commit-sync] tick error', e));
     }, 60_000);
+    this.timer.unref();
     void this.tick().catch((e) => console.warn('[commit-sync] tick error', e));
   }
 

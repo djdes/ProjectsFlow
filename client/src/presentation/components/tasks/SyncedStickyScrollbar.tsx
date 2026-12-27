@@ -59,7 +59,7 @@ export function SyncedStickyScrollbar({
     };
     observeSizes();
     const mo = new MutationObserver(observeSizes);
-    mo.observe(target, { childList: true, subtree: true });
+    mo.observe(target, { childList: true });
 
     const onWheel = (event: WheelEvent): void => {
       if (!ctrlWheel || !event.ctrlKey || event.defaultPrevented

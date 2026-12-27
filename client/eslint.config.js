@@ -107,8 +107,8 @@ export default defineConfig([
             // DI-контейнер — единственный «мост»: собирает моки/http-адаптеры и отдаёт
             // use-case'ы наружу. Ему можно всё, что реализует порты + shared.
             layer('di', ['domain', 'application', 'infrastructure', 'di', 'shared']),
-            // presentation видит application/domain + shared/ui-kit + di-мост. НЕ infrastructure/* напрямую.
-            layer('presentation', ['domain', 'application', 'presentation', 'shared', 'ui-kit', 'di']),
+            // presentation видит application/domain + shared/ui-kit + di-мост + styles. НЕ infrastructure/* напрямую.
+            layer('presentation', ['domain', 'application', 'presentation', 'shared', 'ui-kit', 'di', 'styles']),
             // ui-kit (shadcn) использует shared/lib (cn helper) и React/Radix. Плюс несколько
             // примитивов потребляют app-провайдеры (Toaster→useTheme, SegmentedControl→useMotion,
             // auto-grow-textarea→useAutoGrowTextarea) — сознательный shadcn-компромисс, поэтому

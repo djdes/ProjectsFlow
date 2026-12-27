@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, isNull } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNull } from 'drizzle-orm';
 import type { Database } from '../db/index.js';
 import { projectInvites, type ProjectInviteRow } from '../db/schema.js';
 import type {
@@ -51,6 +51,15 @@ export class DrizzleProjectInviteRepository implements ProjectInviteRepository {
       .where(eq(projectInvites.id, inviteId))
       .limit(1);
     return rows[0] ? toInvite(rows[0]) : null;
+  }
+
+  async getByIds(ids: readonly string[]): Promise<Map<string, ProjectInvite>> {
+    if (ids.length === 0) return new Map();
+    const rows = await this.db
+      .select()
+      .from(projectInvites)
+      .where(inArray(projectInvites.id, [...new Set(ids)]));
+    return new Map(rows.map((r) => [r.id, toInvite(r)] as const));
   }
 
   async findByToken(token: string): Promise<ProjectInvite | null> {

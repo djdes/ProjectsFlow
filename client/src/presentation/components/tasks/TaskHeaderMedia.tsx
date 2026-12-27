@@ -289,7 +289,7 @@ export function TaskHeaderMedia({
               // Видны вместе с верхними кнопками (общая hover-зона, prop hovered).
               'flex items-center gap-1 py-2 transition-opacity duration-150',
               'opacity-100 focus-within:opacity-100',
-              hovered ? 'sm:opacity-100' : 'sm:opacity-0',
+              hovered ? 'sm:opacity-100' : 'sm:opacity-0 [[data-pf-top-hover]_&]:sm:opacity-100',
               !revealOnPhone && 'max-sm:hidden',
             )}
           >

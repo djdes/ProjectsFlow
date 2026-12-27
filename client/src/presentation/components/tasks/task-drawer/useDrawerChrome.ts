@@ -1,21 +1,27 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { TASK_PAGE_WIDE_KEY, TASK_PEEK_MODE_KEY, readPeekMode, type PeekMode } from './drawerStorage';
 
 export function useDrawerChrome() {
   // Единый hover-зоны сверху: верхние кнопки (peek/пред-след) И кнопки «Добавить иконку/обложку»
-  // проявляются ВМЕСТЕ при наведении на любую из них. Небольшая задержка ухода — чтобы переход
-  // между зонами (через плашку) не гасил их. См. renderTopHoverControls + TaskHeaderMedia.
-  const [topZoneHover, setTopZoneHover] = useState(false);
+  // проявляются ВМЕСТЕ при наведении на любую из них. Переключаем data-pf-top-hover на
+  // контейнере императивно без React-state, чтобы наведение на шапку не перерисовывало
+  // весь TaskDrawer целиком. Небольшая задержка ухода — чтобы переход между зонами не гасил их.
+  const topZoneContainerRef = useRef<HTMLDivElement | null>(null);
   // Окно «История версий» этой задачи (открывается из меню ⋯). Только edit-mode.
   const [versionsOpen, setVersionsOpen] = useState(false);
   const topZoneTimer = useRef<number | undefined>(undefined);
   const enterTopZone = useCallback((): void => {
     if (topZoneTimer.current) window.clearTimeout(topZoneTimer.current);
-    setTopZoneHover(true);
+    topZoneContainerRef.current?.setAttribute('data-pf-top-hover', 'true');
   }, []);
   const leaveTopZone = useCallback((): void => {
     if (topZoneTimer.current) window.clearTimeout(topZoneTimer.current);
-    topZoneTimer.current = window.setTimeout(() => setTopZoneHover(false), 150);
+    topZoneTimer.current = window.setTimeout(() => {
+      topZoneContainerRef.current?.removeAttribute('data-pf-top-hover');
+    }, 150);
+  }, []);
+  useEffect(() => () => {
+    if (topZoneTimer.current) window.clearTimeout(topZoneTimer.current);
   }, []);
   // Ширина колонки на отдельной странице задачи (asPage): по центру (читаемая колонка)
   // или во всю ширину. Запоминаем в localStorage — следующая открытая страница задачи
@@ -49,6 +55,6 @@ export function useDrawerChrome() {
       /* localStorage недоступен — режим действует только на эту сессию */
     }
   }, []);
-  return { topZoneHover, versionsOpen, setVersionsOpen, enterTopZone, leaveTopZone, asPageWide, toggleAsPageWide, peekMode, setPeekMode };
+  return { topZoneContainerRef, versionsOpen, setVersionsOpen, enterTopZone, leaveTopZone, asPageWide, toggleAsPageWide, peekMode, setPeekMode };
 }
 

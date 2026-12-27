@@ -3,7 +3,7 @@ import type {
   CreateWorkspaceTaskTemplateInput,
   WorkspaceTaskTemplateRepository,
 } from '@/application/task/WorkspaceTaskTemplateRepository';
-import { httpClient } from './httpClient';
+import { httpClient, type HttpClient } from './httpClient';
 
 type TemplateDto = Omit<WorkspaceTaskTemplate, 'createdAt'> & { createdAt: string };
 
@@ -19,8 +19,10 @@ function fromDto(dto: TemplateDto): WorkspaceTaskTemplate {
 }
 
 export class HttpWorkspaceTaskTemplateRepository implements WorkspaceTaskTemplateRepository {
+  constructor(private readonly client: HttpClient = httpClient) {}
+
   async list(workspaceId: string): Promise<WorkspaceTaskTemplate[]> {
-    const res = await httpClient.get<{ templates: TemplateDto[] }>(
+    const res = await this.client.get<{ templates: TemplateDto[] }>(
       `/workspaces/${workspaceId}/task-templates`,
     );
     return res.templates.map(fromDto);
@@ -30,7 +32,7 @@ export class HttpWorkspaceTaskTemplateRepository implements WorkspaceTaskTemplat
     workspaceId: string,
     input: CreateWorkspaceTaskTemplateInput,
   ): Promise<WorkspaceTaskTemplate> {
-    const res = await httpClient.post<{ template: TemplateDto }>(
+    const res = await this.client.post<{ template: TemplateDto }>(
       `/workspaces/${workspaceId}/task-templates`,
       input,
     );
@@ -38,6 +40,6 @@ export class HttpWorkspaceTaskTemplateRepository implements WorkspaceTaskTemplat
   }
 
   async remove(workspaceId: string, templateId: string): Promise<void> {
-    await httpClient.delete<void>(`/workspaces/${workspaceId}/task-templates/${templateId}`);
+    await this.client.delete<void>(`/workspaces/${workspaceId}/task-templates/${templateId}`);
   }
 }

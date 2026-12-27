@@ -11,15 +11,7 @@ import { EMOJI_KEYWORDS } from './emojiKeywords';
 import { LUCIDE_ICONS, LUCIDE_COLORS, LUCIDE_COLOR_MAP } from './lucideIconList';
 import { ProjectIconView } from './projectIconView';
 
-// Курируемая палитра (Notion-style) — используется формой «Новый проект» (EmojiGrid).
-// Полный набор для пикера иконки проекта живёт в emojiData.ts (EMOJI_CATEGORIES).
-export const EMOJI = [
-  '🚀', '🎯', '⭐', '🔥', '💡', '📦', '🛠️', '⚙️',
-  '💻', '🖥️', '📱', '🌐', '🤖', '🧠', '🔬', '🧪',
-  '📈', '📊', '💰', '🏦', '🛒', '🏷️', '📝', '📚',
-  '🎵', '🎧', '🎬', '🎨', '📷', '🎮', '🏠', '🏗️',
-  '✈️', '🚗', '🌱', '🌍', '☀️', '🌙', '❤️', '✅',
-] as const;
+export { EMOJI } from './curatedEmoji';
 
 const RECENT_KEY = 'pf:recent-emojis';
 const RECENT_MAX = 27;
@@ -274,7 +266,7 @@ export function EmojiPane({
   }, [q, query]);
 
   return (
-    <div className="pf-scroll-visible max-h-[46vh] min-h-[12rem] p-2">
+    <div className="pf-scroll-visible max-h-[46dvh] min-h-[12rem] p-2">
       {filtered ? (
         filtered.length > 0 ? (
           <EmojiGridInner emojis={filtered} current={current} onPick={onPick} />
@@ -317,7 +309,7 @@ export function IconsPane({
   const compose = (name: string): string => `lucide:${name}${color !== 'default' ? `:${color}` : ''}`;
 
   return (
-    <div className="pf-scroll-visible max-h-[46vh] min-h-[12rem]">
+    <div className="pf-scroll-visible max-h-[46dvh] min-h-[12rem]">
       {/* Палитра цветов (Notion-style) — закреплена сверху. */}
       <div className="sticky inset-bs-0 z-10 flex flex-wrap items-center gap-1.5 border-be bg-popover px-2 py-2">
         {LUCIDE_COLORS.map((c) => (

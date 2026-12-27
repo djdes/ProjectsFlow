@@ -4,7 +4,10 @@
 // пространствах и переживает перезагрузку. localStorage используется как быстрый кэш,
 // чтобы применить ширину МГНОВЕННО на первом рендере (без мигания дефолта), пока едет
 // серверный prefs-запрос. На отпускании ручки пишем и туда, и туда.
-import { useCallback, useEffect, useRef, useState } from 'react';
+// Во время тяги обновляем CSS-переменную `--pf-sidebar-width` через DOM/rAF без React
+// ре-рендера на каждый пиксель; в состояние React коммитим на отпускании (и при
+// пересечении порога компактного рейла).
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { useContainer } from '@/infrastructure/di/container';
 
 export const SIDEBAR_WIDTH_KEY = 'pf_sidebar_width';
@@ -43,7 +46,9 @@ function writeStored(w: number): void {
 
 export type SidebarWidth = {
   readonly width: number;
+  readonly compact: boolean;
   readonly dragging: boolean;
+  readonly shellRef: RefObject<HTMLDivElement | null>;
   readonly onHandlePointerDown: (e: React.PointerEvent<HTMLElement>) => void;
 };
 
@@ -58,7 +63,18 @@ export function useSidebarWidth(enabled: boolean, onCollapseClick?: () => void):
   const [width, setWidth] = useState<number>(() =>
     clampSidebarWidth(readStored() ?? SIDEBAR_DEFAULT_WIDTH),
   );
+  const [compact, setCompact] = useState<boolean>(() => width < SIDEBAR_COMPACT_WIDTH);
   const [dragging, setDragging] = useState(false);
+  const shellRef = useRef<HTMLDivElement | null>(null);
+  const widthRef = useRef(width);
+  const compactRef = useRef(compact);
+
+  useEffect(() => {
+    widthRef.current = width;
+    const nextCompact = width < SIDEBAR_COMPACT_WIDTH;
+    compactRef.current = nextCompact;
+    setCompact((prev) => (prev === nextCompact ? prev : nextCompact));
+  }, [width]);
 
   // Профиль — источник правды: при монтировании подтягиваем серверную ширину и применяем.
   useEffect(() => {
@@ -91,9 +107,19 @@ export function useSidebarWidth(enabled: boolean, onCollapseClick?: () => void):
       } catch {
         /* capture — best-effort */
       }
-      dragRef.current = { startX: e.clientX, startWidth: width };
+      const startWidth = widthRef.current;
+      dragRef.current = { startX: e.clientX, startWidth };
+      let latest = startWidth;
       let moved = false;
+      let rafId: number | null = null;
       setDragging(true);
+
+      const flushDom = (): void => {
+        rafId = null;
+        shellRef.current?.style.setProperty('--pf-sidebar-width', `${latest}px`);
+        // Пусть окно задачи, если открыто, знает где правый край панели (взаимный коллапс).
+        window.dispatchEvent(new CustomEvent('pf:sidebar-resize', { detail: { width: latest } }));
+      };
 
       const onMove = (ev: PointerEvent): void => {
         const d = dragRef.current;
@@ -101,12 +127,24 @@ export function useSidebarWidth(enabled: boolean, onCollapseClick?: () => void):
         if (Math.abs(ev.clientX - d.startX) > 3) moved = true;
         // Ручка на ПРАВОМ крае панели: вправо (больше clientX) = шире, влево = уже.
         const next = clampSidebarWidth(d.startWidth + (ev.clientX - d.startX));
-        // Пусть окно задачи, если открыто, знает где правый край панели (взаимный коллапс).
-        window.dispatchEvent(new CustomEvent('pf:sidebar-resize', { detail: { width: next } }));
-        setWidth(next);
+        if (next === latest) return;
+        latest = next;
+        const nextCompact = next < SIDEBAR_COMPACT_WIDTH;
+        if (nextCompact !== compactRef.current) {
+          compactRef.current = nextCompact;
+          setCompact(nextCompact);
+        }
+        if (rafId === null) {
+          rafId = window.requestAnimationFrame(flushDom);
+        }
       };
+
       const onUp = (): void => {
         dragRef.current = null;
+        if (rafId !== null) {
+          window.cancelAnimationFrame(rafId);
+          rafId = null;
+        }
         setDragging(false);
         try {
           target.releasePointerCapture(e.pointerId);
@@ -122,12 +160,12 @@ export function useSidebarWidth(enabled: boolean, onCollapseClick?: () => void):
           onCollapseClickRef.current?.();
           return;
         }
-        setWidth((w) => {
-          writeStored(w);
-          void userRepository.setUiPrefs({ sidebarWidth: w }).catch(() => {
-            /* сохранится хотя бы локально */
-          });
-          return w;
+        shellRef.current?.style.setProperty('--pf-sidebar-width', `${latest}px`);
+        widthRef.current = latest;
+        setWidth(latest);
+        writeStored(latest);
+        void userRepository.setUiPrefs({ sidebarWidth: latest }).catch(() => {
+          /* сохранится хотя бы локально */
         });
       };
 
@@ -135,8 +173,8 @@ export function useSidebarWidth(enabled: boolean, onCollapseClick?: () => void):
       target.addEventListener('pointerup', onUp);
       target.addEventListener('pointercancel', onUp);
     },
-    [enabled, width, userRepository],
+    [enabled, userRepository],
   );
 
-  return { width, dragging, onHandlePointerDown };
+  return { width, compact, dragging, shellRef, onHandlePointerDown };
 }

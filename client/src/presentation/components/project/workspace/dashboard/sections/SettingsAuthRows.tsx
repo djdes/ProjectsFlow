@@ -203,7 +203,7 @@ export function GoogleAuthProviderRow({
             </p>
           </div>
           <label className="block space-y-1.5">
-            <span className="text-xs font-medium">Authorized redirect URI</span>
+            <span className="text-xs font-medium">Разрешённый URI перенаправления</span>
             {callbackUrl ? (
               <div className="flex items-center gap-2">
                 <code className="min-w-0 flex-1 truncate rounded-md border bg-background px-2 py-1.5 text-xs">
@@ -228,7 +228,7 @@ export function GoogleAuthProviderRow({
             )}
           </label>
           <label className="block space-y-1.5">
-            <span className="text-xs font-medium">Client ID</span>
+            <span className="text-xs font-medium">Идентификатор клиента</span>
             <Input
               value={clientId}
               onChange={(event) => setClientId(event.target.value)}
@@ -238,7 +238,7 @@ export function GoogleAuthProviderRow({
             />
           </label>
           <label className="block space-y-1.5">
-            <span className="text-xs font-medium">Client Secret</span>
+            <span className="text-xs font-medium">Секрет клиента</span>
             <Input
               type="password"
               value={clientSecret}

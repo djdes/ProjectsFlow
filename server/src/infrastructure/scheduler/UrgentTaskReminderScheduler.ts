@@ -23,6 +23,7 @@ export class UrgentTaskReminderScheduler {
       void this.tick().catch((error) => console.warn('[urgent-reminders] tick failed', error));
     };
     this.timer = setInterval(run, 60_000);
+    this.timer.unref();
     run();
   }
 

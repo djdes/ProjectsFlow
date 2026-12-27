@@ -17,7 +17,6 @@ export function createDrawerHeaderControls({
   toggleAsPageWide,
   peekMode,
   setPeekMode,
-  topZoneHover,
   onPrev,
   onNext,
 }: {
@@ -30,7 +29,6 @@ export function createDrawerHeaderControls({
   toggleAsPageWide: () => void;
   peekMode: PeekMode;
   setPeekMode: (next: PeekMode) => void;
-  topZoneHover: boolean;
   onPrev?: () => void;
   onNext?: () => void;
 }) {
@@ -178,8 +176,7 @@ export function createDrawerHeaderControls({
     return (
       <div
         className={cn(
-          'flex items-center gap-1 transition-opacity duration-150 focus-within:opacity-100 has-[[data-state=open]]:opacity-100',
-          topZoneHover ? 'opacity-100' : 'opacity-0',
+          'flex items-center gap-1 opacity-0 transition-opacity duration-150 focus-within:opacity-100 has-[[data-state=open]]:opacity-100 [[data-pf-top-hover]_&]:opacity-100',
         )}
       >
         <span className="h-4 w-px shrink-0 bg-border" aria-hidden />

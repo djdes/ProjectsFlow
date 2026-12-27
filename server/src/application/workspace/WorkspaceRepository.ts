@@ -46,6 +46,11 @@ export interface WorkspaceRepository {
   projectCount(workspaceId: string): Promise<number>;
 
   getMembership(workspaceId: string, userId: string): Promise<WorkspaceMember | null>;
+  /** Single-query membership + workspace lookup for request scoping (workspace_members INNER JOIN workspaces). */
+  getMemberWorkspace?(
+    workspaceId: string,
+    userId: string,
+  ): Promise<{ readonly member: WorkspaceMember; readonly workspace: Workspace } | null>;
   /** Участники с обогащением (displayName/email/avatarUrl из users). */
   listMembers(workspaceId: string): Promise<WorkspaceMember[]>;
   countOwners(workspaceId: string): Promise<number>;

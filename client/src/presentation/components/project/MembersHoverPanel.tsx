@@ -36,7 +36,7 @@ export function MembersHoverPanel({
       <div className="px-3 py-2 text-xs font-medium text-muted-foreground">
         Участники · {members.length}
       </div>
-      <div className="max-h-[60vh] overflow-y-auto pbe-1">
+      <div className="max-h-[60dvh] overflow-y-auto pbe-1">
         {head.map((m) => (
           <MemberRow key={m.userId} member={m} onZoom={() => setZoom(m)} />
         ))}

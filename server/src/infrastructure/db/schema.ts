@@ -740,6 +740,7 @@ export const activityEvents = mysqlTable(
     index('idx_ae_ws_created').on(t.workspaceId, t.createdAt),
     index('idx_ae_project_created').on(t.projectId, t.createdAt),
     index('idx_ae_created').on(t.createdAt),
+    index('idx_ae_actor_kind_created').on(t.actorUserId, t.kind, t.createdAt),
   ],
 );
 
@@ -838,6 +839,7 @@ export const notifications = mysqlTable(
   (t) => [
     index('idx_notifications_user_created').on(t.userId, t.createdAt),
     index('idx_notifications_user_unread').on(t.userId, t.readAt),
+    index('idx_notifications_user_read_ws_type_created').on(t.userId, t.readAt, t.workspaceId, t.type, t.createdAt),
   ],
 );
 
@@ -966,6 +968,10 @@ export const tasks = mysqlTable(
     index('idx_tasks_project_deleted').on(t.projectId, t.deletedAt),
     index('idx_tasks_assignee_deleted').on(t.assigneeUserId, t.deletedAt),
     index('idx_tasks_project_origin').on(t.projectId, t.originWorkspaceId),
+    index('idx_tasks_project_deleted_status_pos').on(t.projectId, t.deletedAt, t.status, t.position),
+    index('idx_tasks_assignee_deleted_project_status').on(t.assigneeUserId, t.deletedAt, t.projectId, t.status),
+    index('idx_tasks_parent').on(t.parentTaskId),
+    index('idx_tasks_deleted').on(t.deletedAt),
   ],
 );
 
@@ -1041,7 +1047,10 @@ export const taskComments = mysqlTable(
     createdAt: timestamp('created_at', { fsp: 3 }).notNull().default(sql`CURRENT_TIMESTAMP(3)`),
     updatedAt: updatedAtCol(),
   },
-  (t) => [index('idx_task_comments_task_created').on(t.taskId, t.createdAt)],
+  (t) => [
+    index('idx_task_comments_task_created').on(t.taskId, t.createdAt),
+    index('idx_task_comments_created').on(t.createdAt),
+  ],
 );
 
 export type TaskCommentRow = typeof taskComments.$inferSelect;
@@ -1067,6 +1076,7 @@ export const commentNotifications = mysqlTable(
   (t) => [
     uniqueIndex('uq_comment_notif').on(t.commentId, t.recipientUserId, t.channel),
     index('idx_comment_notif_comment').on(t.commentId),
+    index('idx_comment_notif_recipient_comment').on(t.recipientUserId, t.commentId),
   ],
 );
 
@@ -1473,6 +1483,8 @@ export const aiConversationRuns = mysqlTable(
     index('idx_ai_conversation_runs_dispatcher').on(t.dispatcherUserId, t.status, t.createdAt),
     index('idx_ai_conversation_runs_project').on(t.projectId, t.status, t.createdAt),
     index('idx_ai_conversation_runs_conversation').on(t.conversationId, t.createdAt),
+    index('idx_ai_conversation_runs_status_created').on(t.status, t.createdAt),
+    index('idx_ai_conversation_runs_status_lease').on(t.status, t.leaseExpiresAt),
   ],
 );
 
@@ -2368,6 +2380,7 @@ export const taskProgressEvents = mysqlTable(
   (t) => [
     uniqueIndex('uq_tpe_task_seq').on(t.taskId, t.seq),
     index('idx_tpe_task').on(t.taskId),
+    index('idx_tpe_project').on(t.projectId),
     index('idx_tpe_created').on(t.createdAt),
     index('idx_tpe_session').on(t.sessionId, t.seq),
   ],
@@ -2413,6 +2426,8 @@ export const liveSessions = mysqlTable(
     index('idx_ls_task').on(t.taskId, t.startedAt),
     index('idx_ls_status').on(t.status),
     index('idx_ls_expires').on(t.expiresAt),
+    index('idx_ls_project_status_task').on(t.projectId, t.status, t.taskId),
+    index('idx_ls_project_started').on(t.projectId, t.startedAt),
   ],
 );
 export type LiveSessionRow = typeof liveSessions.$inferSelect;
@@ -2435,6 +2450,7 @@ export const recentTaskViews = mysqlTable(
   (t) => [
     primaryKey({ columns: [t.userId, t.taskId] }),
     index('idx_recent_views_user_viewed').on(t.userId, t.viewedAt),
+    index('idx_recent_views_task').on(t.taskId),
   ],
 );
 
@@ -2635,6 +2651,7 @@ export const emailActionTokens = mysqlTable(
   (t) => [
     uniqueIndex('uq_email_action_token').on(t.token),
     index('idx_email_action_expires').on(t.expiresAt),
+    index('idx_email_action_task').on(t.taskId),
   ],
 );
 

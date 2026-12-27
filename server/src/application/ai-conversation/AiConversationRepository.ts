@@ -145,6 +145,11 @@ export type ServerQueuedAiConversationRun = PendingAiConversationRun & {
   readonly ownerUserId: string;
 };
 
+export type ServerQueuedAiConversationRunRef = {
+  readonly id: string;
+  readonly dispatcherUserId: string;
+};
+
 export interface AiConversationRepository {
   listForOwner(ownerUserId: string, query: ListAiConversationsQuery): Promise<AiConversation[]>;
   findById(id: string): Promise<AiConversation | null>;
@@ -190,6 +195,13 @@ export interface AiConversationRepository {
     readonly modes: readonly AiConversationRunMode[];
     readonly limit: number;
   }): Promise<ServerQueuedAiConversationRun[]>;
+  /** Lightweight queue scan returning only (id, dispatcherUserId) without MEDIUMTEXT blobs. */
+  listQueuedRunRefsForServer?(input: {
+    readonly modes: readonly AiConversationRunMode[];
+    readonly limit: number;
+  }): Promise<ServerQueuedAiConversationRunRef[]>;
+  /** Loads full run payload + history for a single run AFTER claimRun succeeds. */
+  loadServerRunPayload?(runId: string): Promise<ServerQueuedAiConversationRun | null>;
   claimRun(input: ClaimAiConversationRunInput): Promise<AiMutationResult<AiConversationRun> | null>;
   completeRun(input: CompleteAiConversationRunInput): Promise<AiMutationResult<AiRunMutationValue> | null>;
   failRun(input: FailAiConversationRunInput): Promise<AiMutationResult<AiRunMutationValue> | null>;

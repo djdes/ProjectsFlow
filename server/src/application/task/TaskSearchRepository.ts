@@ -33,6 +33,11 @@ export type TaskSearchQuery = {
   readonly limit: number;
 };
 
+export type TaskSearchVariantsQuery = Omit<TaskSearchQuery, 'query'> & {
+  readonly queries: readonly string[];
+};
+
 export interface TaskSearchRepository {
   search(q: TaskSearchQuery): Promise<TaskSearchResult[]>;
+  searchVariants?(q: TaskSearchVariantsQuery): Promise<TaskSearchResult[]>;
 }

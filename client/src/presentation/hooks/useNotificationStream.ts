@@ -136,13 +136,20 @@ export function useNotificationStream(workspaceId: string, openNotification?: (t
   useEffect(() => { navigateRef.current = openNotification ?? ((to) => navigate(to)); }, [navigate, openNotification]);
   useEffect(() => {
     let closed = false;
+    let hasConnected = false;
     const seen = new Set<string>();
     const source = new EventSource(`/api/notifications/stream?workspaceId=${encodeURIComponent(workspaceId)}`, { withCredentials: true });
 
     source.addEventListener('open', () => {
       if (closed) return;
-      window.dispatchEvent(new Event(REALTIME_CONNECTED_EVENT));
-      window.dispatchEvent(new Event(NOTIFICATIONS_CHANGED_EVENT));
+      // Only dispatch reconnect refreshes after the initial connection has already been established;
+      // on cold start every provider is already fetching its initial snapshot.
+      if (hasConnected) {
+        window.dispatchEvent(new Event(REALTIME_CONNECTED_EVENT));
+        window.dispatchEvent(new Event(NOTIFICATIONS_CHANGED_EVENT));
+      } else {
+        hasConnected = true;
+      }
     });
 
     source.addEventListener('notification', (event) => {

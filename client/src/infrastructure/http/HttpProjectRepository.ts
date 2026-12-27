@@ -546,11 +546,11 @@ export class HttpProjectRepository implements ProjectRepository {
   }
 
   async getWorkspaceAccess(projectId: string): Promise<ProjectSharing> {
-    return httpClient.get<ProjectSharing>(`/projects/${projectId}/workspace-access`);
+    return this.client.get<ProjectSharing>(`/projects/${projectId}/workspace-access`);
   }
 
   async saveWorkspaceAccess(projectId: string, input: SaveProjectSharingInput): Promise<ProjectSharing> {
-    return httpClient.put<ProjectSharing>(`/projects/${projectId}/workspace-access`, input);
+    return this.client.put<ProjectSharing>(`/projects/${projectId}/workspace-access`, input);
   }
 
   async listSharedMembers(): Promise<SharedMember[]> {
@@ -1002,35 +1002,8 @@ export class HttpProjectRepository implements ProjectRepository {
   > {
     const form = new FormData();
     form.append("archive", archive);
-    const response = await fetch(
-      `/api/projects/${projectId}/repo/import/analyze`,
-      {
-        method: "POST",
-        credentials: "include",
-        body: form,
-      },
-    );
-    type ErrorResponse = {
-      error?: string;
-      message?: string;
-      details?: unknown;
-    };
-    if (!response.ok) {
-      let body: ErrorResponse = {};
-      try {
-        body = (await response.json()) as ErrorResponse;
-      } catch {
-        /* nginx/html fallback */
-      }
-      throw new HttpError(response.status, {
-        error: body.error ?? "project_import_analysis_failed",
-        message:
-          body.message ?? `Ошибка анализа архива (HTTP ${response.status})`,
-        details: body.details,
-      });
-    }
-    return response.json() as Promise<
+    return this.client.postFormData<
       import("@/application/project/ProjectRepository").ProjectImportAnalysis
-    >;
+    >(`/projects/${projectId}/repo/import/analyze`, form);
   }
 }

@@ -1,7 +1,7 @@
 import type { TaskPriority, TaskStatus } from '@/domain/task/Task';
 import type { TaskTemplate } from '@/domain/task/TaskTemplate';
 import type { TaskTemplateRepository } from '@/application/task/TaskTemplateRepository';
-import { httpClient } from './httpClient';
+import { httpClient, type HttpClient } from './httpClient';
 
 type TemplateDto = {
   id: string;
@@ -19,8 +19,10 @@ function fromDto(dto: TemplateDto): TaskTemplate {
 }
 
 export class HttpTaskTemplateRepository implements TaskTemplateRepository {
+  constructor(private readonly client: HttpClient = httpClient) {}
+
   async list(projectId: string): Promise<TaskTemplate[]> {
-    const res = await httpClient.get<{ templates: TemplateDto[] }>(
+    const res = await this.client.get<{ templates: TemplateDto[] }>(
       `/projects/${projectId}/templates`,
     );
     return res.templates.map(fromDto);
@@ -36,7 +38,7 @@ export class HttpTaskTemplateRepository implements TaskTemplateRepository {
       icon?: string | null;
     },
   ): Promise<TaskTemplate> {
-    const res = await httpClient.post<{ template: TemplateDto }>(
+    const res = await this.client.post<{ template: TemplateDto }>(
       `/projects/${projectId}/templates`,
       input,
     );
@@ -44,6 +46,6 @@ export class HttpTaskTemplateRepository implements TaskTemplateRepository {
   }
 
   async remove(projectId: string, templateId: string): Promise<void> {
-    await httpClient.delete<void>(`/projects/${projectId}/templates/${templateId}`);
+    await this.client.delete<void>(`/projects/${projectId}/templates/${templateId}`);
   }
 }

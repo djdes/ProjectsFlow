@@ -1,6 +1,6 @@
 import { mergedFromCaption } from '@/domain/task/mergeLabel';
 import * as React from 'react';
-import { Suspense, useRef, useState } from 'react';
+import { memo, Suspense, useMemo, useRef, useState } from 'react';
 import { CornerDownRight, Download, FileText, Pencil, Reply } from 'lucide-react';
 import { CommentAcknowledgement } from '../CommentAcknowledgement';
 import { Button } from '@/components/ui/button';
@@ -23,11 +23,12 @@ import { formatBytes, isImageFile } from '@/presentation/components/attachments/
 import { toMentionMembers, formatCommentTime, agentMeta } from './commentFormat';
 import { RichTextEditor } from './lazyRichTextEditor';
 
-export function CommentItem({
+function CommentItemImpl({
   projectId,
   taskId,
   comment,
   members,
+  membersById,
   onUpdated,
   onDeleted,
   onReply,
@@ -40,6 +41,8 @@ export function CommentItem({
   comment: TaskComment;
   // Участники проекта — для резолва автора комментария по ownerUserId (имя + аватар).
   members: readonly ProjectMember[];
+  // Предсобранная карта userId -> ProjectMember (O(1) вместо O(M) find на каждый комментарий).
+  membersById?: ReadonlyMap<string, ProjectMember>;
   onUpdated: (updated: TaskComment) => void;
   onDeleted: (id: string) => void;
   // Ответ/цитата (db/080).
@@ -107,8 +110,11 @@ export function CommentItem({
       cancel();
     }
   };
-  // Кандидаты в @-упоминания — все участники кроме автора этого комментария.
-  const mentionMembers = toMentionMembers(members.filter((m) => m.userId !== comment.ownerUserId));
+  // Кандидаты в @-упоминания — строим только в режиме редактирования, не на каждый рендер ленты.
+  const mentionMembers = useMemo(
+    () => (editing ? toMentionMembers(members.filter((m) => m.userId !== comment.ownerUserId)) : []),
+    [editing, members, comment.ownerUserId],
+  );
 
   const isEdited = comment.updatedAt.getTime() - comment.createdAt.getTime() > 1500;
   // Автор резолвится по ownerUserId через участников проекта (в совместных проектах
@@ -117,7 +123,9 @@ export function CommentItem({
   const { user } = useCurrentUser();
   const isAgent = comment.actorKind === 'agent';
   const isSystem = comment.actorKind === 'system';
-  const author = members.find((m) => m.userId === comment.ownerUserId)?.user ?? null;
+  const findMember = (userId: string): ProjectMember | undefined =>
+    membersById ? membersById.get(userId) : members.find((m) => m.userId === userId);
+  const author = findMember(comment.ownerUserId)?.user ?? null;
   const displayName =
     author?.displayName ??
     (user && comment.ownerUserId === user.id ? user.displayName : '—');
@@ -127,7 +135,7 @@ export function CommentItem({
 
   // Имя автора родительского коммента — для баннера «в ответ …» (db/080).
   const replyParentName = replyParent
-    ? (members.find((m) => m.userId === replyParent.ownerUserId)?.user.displayName ??
+    ? (findMember(replyParent.ownerUserId)?.user.displayName ??
       (user && replyParent.ownerUserId === user.id ? user.displayName : '—'))
     : null;
   // Клик «Ответить»: если внутри тела ЭТОГО коммента есть выделение — берём его как цитату.
@@ -354,3 +362,5 @@ export function CommentItem({
     </li>
   );
 }
+
+export const CommentItem = memo(CommentItemImpl);

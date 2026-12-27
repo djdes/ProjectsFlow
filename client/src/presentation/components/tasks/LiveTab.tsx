@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { plural } from '@/lib/i18n/runtime';
 import { CheckCircle2, ChevronDown, ChevronRight, Loader2, MessageCircleQuestion } from 'lucide-react';
 import { toast } from '@/components/ui/sonner';
@@ -368,6 +368,14 @@ function TaskLiveChat({
   const spinnerStage = activeStage ? STAGE_LABEL[activeStage] : undefined;
   const liveJournalKey = runningRun && pipelineRun === runningRun && executing
     ? rows.findLast(row => row.kind === 'tools' && row.sessionId === runningRun.session.id)?.key ?? null : null;
+  const membersById = useMemo(
+    () => new Map(members.map((member) => [member.userId, member])),
+    [members],
+  );
+  const runsById = useMemo(
+    () => new Map(runs.map((run) => [run.session.id, run])),
+    [runs],
+  );
 
   return (
     <div ref={panelRef} data-pf-live-panel="" className={cn('flex min-h-0 flex-col bg-panel text-foreground', fillHeight ? 'h-full flex-1' : 'h-[70dvh] shrink-0')}>
@@ -401,8 +409,8 @@ function TaskLiveChat({
         {timelineError && <p role="status" className="text-sm text-muted-foreground">{timelineError}</p>}
         {hiddenCount > 0 && <button type="button" onClick={() => setVisibleCount(count => count + DOM_CAP)} className="mx-auto block rounded-full bg-muted px-3 py-1 text-xs text-muted-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring active:opacity-80">Показать ранее ({hiddenCount})</button>}
         {shown.map((entry, index) => {
-          if (entry.kind === 'message') return <WorkerChatMessage key={entry.key} projectId={projectId} comment={entry.comment} authorName={members.find(member => member.userId === entry.comment.ownerUserId)?.user.displayName ?? 'Участник'} />;
-          if (entry.kind === 'event' || entry.kind === 'tools') return <FeedRow key={entry.key} row={entry} firstShown={index === 0} live={entry.key === liveJournalKey} finalFiles={runs.find(run => run.session.id === entry.sessionId)?.fileDiffs} />;
+          if (entry.kind === 'message') return <WorkerChatMessage key={entry.key} projectId={projectId} comment={entry.comment} authorName={membersById.get(entry.comment.ownerUserId)?.user.displayName ?? 'Участник'} />;
+          if (entry.kind === 'event' || entry.kind === 'tools') return <FeedRow key={entry.key} row={entry} firstShown={index === 0} live={entry.key === liveJournalKey} finalFiles={runsById.get(entry.sessionId)?.fileDiffs} />;
           if (entry.kind === 'finish') return entry.run.fileDiffs.length > 0 ? <FinalDiffs key={entry.key} files={entry.run.fileDiffs} session={entry.run.session} /> : null;
           return <p key={entry.key} data-worker-run={entry.session.id} className="pbs-3 text-center text-xs text-muted-foreground">{SESSION_TIME_FMT.format(entry.session.startedAt)} · {runCaption(entry.session, entry.session.id === runningRun?.session.id)}{entry.session.id === runs.at(-1)?.session.id && <span data-run-mode={taskRunMode(task)}> · {RUN_MODE_META[taskRunMode(task)].label}</span>}</p>;
         })}
@@ -620,7 +628,7 @@ function Dot({ tone }: { tone: string }): React.ReactElement {
 }
 
 // === Ряд конвейера: роль (аватар один раз на реплику), журнал инструментов, карточки ===
-function FeedRow({ row, firstShown, live, finalFiles = [] }: {
+const FeedRow = memo(function FeedRow({ row, firstShown, live, finalFiles = [] }: {
   row: Extract<LiveFeedRow, { kind: 'event' | 'tools' }>;
   firstShown: boolean;
   live: boolean;
@@ -650,7 +658,7 @@ function FeedRow({ row, firstShown, live, finalFiles = [] }: {
   const content = (row.stage ? <StageLine stage={row.stage.payload} live={row.stage.live} /> : pipelineContent(event))
     ?? <LiveEventRow event={event} finalFiles={finalFiles} bare />;
   return <RoleTurn role={role} header={header}>{content}</RoleTurn>;
-}
+});
 
 // Orchestrator and reviewer kinds; a malformed payload falls back to the generic row.
 function pipelineContent(event: LiveEvent): React.ReactElement | null {
@@ -670,7 +678,7 @@ function pipelineContent(event: LiveEvent): React.ReactElement | null {
 }
 
 // === Ряд ленты — рендер по kind ===
-function LiveEventRow({ event, finalFiles = [], bare = false }: { event: LiveEvent; finalFiles?: readonly LiveFileDiff[]; bare?: boolean }): React.ReactElement | null {
+const LiveEventRow = memo(function LiveEventRow({ event, finalFiles = [], bare = false }: { event: LiveEvent; finalFiles?: readonly LiveFileDiff[]; bare?: boolean }): React.ReactElement | null {
   switch (event.kind) {
     case 'worker_notice':
       return <p role="status" className="px-1 py-1.5 text-xs text-muted-foreground">{event.text}</p>;
@@ -804,7 +812,7 @@ function LiveEventRow({ event, finalFiles = [], bare = false }: { event: LiveEve
       );
     }
   }
-}
+});
 
 function FileCard({
   icon,
@@ -831,7 +839,7 @@ function FileCard({
 }
 
 // === Финальные git-диффы ===
-function FinalDiffs({
+const FinalDiffs = memo(function FinalDiffs({
   files,
   session,
 }: {
@@ -885,9 +893,9 @@ function FinalDiffs({
       )}
     </div>
   );
-}
+});
 
-function FinalFileDiff({ file }: { file: LiveFileDiff }): React.ReactElement {
+const FinalFileDiff = memo(function FinalFileDiff({ file }: { file: LiveFileDiff }): React.ReactElement {
   const [open, setOpen] = useState(false);
   return (
     <div className="overflow-clip rounded-lg bg-muted/60">
@@ -926,4 +934,4 @@ function FinalFileDiff({ file }: { file: LiveFileDiff }): React.ReactElement {
       )}
     </div>
   );
-}
+});
