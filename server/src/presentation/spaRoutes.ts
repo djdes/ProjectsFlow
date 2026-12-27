@@ -27,6 +27,8 @@ const KNOWN: readonly RegExp[] = [
   `/invite/${SEG}`,
   `/p/${SEG}`,
   `/p/${SEG}/t/${SEG}`,
+  `/f/${SEG}`,
+  `/f/${SEG}/track/${SEG}`,
   '/device',
   '/all-tasks',
   '/ai',

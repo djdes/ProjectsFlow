@@ -18,6 +18,7 @@ import { WorkerBudgetAndAnalyticsPanel } from '@/presentation/components/project
 import { DeleteProjectDialog } from '@/presentation/components/project/DeleteProjectDialog';
 import { ProjectStatusSelect } from '@/presentation/components/project/ProjectStatusSelect';
 import { NotificationPrefsCard } from '@/presentation/components/project/NotificationPrefsCard';
+import { IntakeFormsSettingsCard } from '@/presentation/components/project/IntakeFormsSettingsCard';
 import { hasOwnerRights } from '@/domain/project/ProjectMembership';
 
 export function ProjectPage(): React.ReactElement {
@@ -94,6 +95,11 @@ export function ProjectPage(): React.ReactElement {
           {/* Ralph-диспетчер — не для inbox-проекта (он персональный, нет команды). */}
           {!data.isInbox && !data.guest && (
             <DispatcherSection project={data} onChanged={(p) => applyReplace(p)} />
+          )}
+
+          {/* Портал обращений клиентов — владельцам и руководителям, не для inbox/гостя. */}
+          {hasOwnerRights(data.role) && !data.isInbox && !data.guest && (
+            <IntakeFormsSettingsCard projectId={data.id} />
           )}
 
           {/* Лимиты бюджета воркера, маршрутизация моделей и аналитика эффективности. */}

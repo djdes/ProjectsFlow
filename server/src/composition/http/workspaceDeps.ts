@@ -13,8 +13,12 @@ import { DesktopNotesService } from '../../application/desktop-notes/DesktopNote
 import { DrizzleApprovalSummaryRepository } from '../../infrastructure/repositories/DrizzleApprovalSummaryRepository.js';
 import { DrizzleContentTranslationRepository } from '../../infrastructure/repositories/DrizzleContentTranslationRepository.js';
 import { DrizzleDesktopNoteRepository } from '../../infrastructure/repositories/DrizzleDesktopNoteRepository.js';
+import { DrizzleIntakeRepository } from '../../infrastructure/repositories/DrizzleIntakeRepository.js';
 import { DrizzleMilestoneRepository } from '../../infrastructure/repositories/DrizzleMilestoneRepository.js';
 import { DrizzleWorkspaceTaskTemplateRepository } from '../../infrastructure/repositories/DrizzleWorkspaceTaskTemplateRepository.js';
+import { ManageIntakeForms } from '../../application/intake/ManageIntakeForms.js';
+import { SubmitIntakeForm } from '../../application/intake/SubmitIntakeForm.js';
+import { TrackIntakeSubmission } from '../../application/intake/TrackIntakeSubmission.js';
 import { GetApprovalSummary } from '../../application/approval-summary/GetApprovalSummary.js';
 import { GetWorkerAnalytics } from '../../application/worker-budget/GetWorkerAnalytics.js';
 import { ManageWorkerBudget } from '../../application/worker-budget/ManageWorkerBudget.js';
@@ -480,4 +484,43 @@ export const appBackendHttpDeps: AppDeps['appBackend'] = {
 export const appTrafficHttpDeps: AppDeps['appTraffic'] = {
   getAppTraffic,
   recordRuntime: appAnalyticsRuntime,
+};
+
+// Портал обращений клиентов (db/208): публичные формы, ИИ-триаж в Backlog и read-only трекинг.
+const intakeRepo = new DrizzleIntakeRepository(db);
+export const intakeHttpDeps: NonNullable<AppDeps['intake']> = {
+  manage: new ManageIntakeForms({
+    intake: intakeRepo,
+    projects: projectRepo,
+    members: projectMemberRepo,
+    idGen: idGenerator,
+    appUrl: appBaseUrl,
+  }),
+  submit: new SubmitIntakeForm({
+    intake: intakeRepo,
+    projects: projectRepo,
+    createTask: new CreateTask({
+      resolveOrigin: resolveTaskOrigin,
+      approval: taskApprovalService,
+      workerPolicy,
+      projects: projectRepo,
+      members: projectMemberRepo,
+      tasks: taskRepo,
+      idGen: idGenerator,
+      activityRecorder,
+    }),
+    attachments: taskAttachmentRepo,
+    storage: attachmentStorage,
+    llm: aiPromptLlm,
+    idGen: idGenerator,
+    appUrl: appBaseUrl,
+    notifyTaskChanged,
+    log: (message) => console.warn(message),
+  }),
+  track: new TrackIntakeSubmission({
+    intake: intakeRepo,
+    tasks: taskRepo,
+  }),
+  rateLimiter: agentRateLimiter,
+  appUrl: appBaseUrl,
 };

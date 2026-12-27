@@ -111,6 +111,8 @@ import type { ActivityRepository } from "@/application/activity/ActivityReposito
 import { HttpUsageRepository } from "@/infrastructure/http/HttpUsageRepository";
 import { HttpPublicBoardRepository } from "@/infrastructure/http/HttpPublicBoardRepository";
 import type { PublicBoardRepository } from "@/application/public/PublicBoardRepository";
+import { HttpIntakeRepository } from "@/infrastructure/http/HttpIntakeRepository";
+import type { IntakeRepository } from "@/application/intake/IntakeRepository";
 import type { BoardViewRepository } from "@/application/project/BoardViewRepository";
 import type { MilestoneRepository } from "@/application/milestone/MilestoneRepository";
 import type { TaskTemplateRepository } from "@/application/task/TaskTemplateRepository";
@@ -209,6 +211,7 @@ type Container = {
   getUsage: GetUsage;
   changePlan: ChangePlan;
   publicBoardRepository: PublicBoardRepository;
+  intakeRepository: IntakeRepository;
   boardViewRepository: BoardViewRepository;
   milestoneRepository: MilestoneRepository;
   taskTemplateRepository: TaskTemplateRepository;
@@ -343,6 +346,7 @@ function buildContainer(client: HttpClient = httpClient): Container {
     getUsage: new GetUsage(usageRepo),
     changePlan: new ChangePlan(usageRepo),
     publicBoardRepository: publicBoardRepo,
+    intakeRepository: new HttpIntakeRepository(client),
     boardViewRepository: boardViewRepo,
     milestoneRepository: milestoneRepo,
     taskTemplateRepository: taskTemplateRepo,

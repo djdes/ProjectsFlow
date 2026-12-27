@@ -14,6 +14,8 @@ export type ProjectAction =
   // проекта (db/182) их не читает: он видит задачи, а не проект.
   | 'read_project_data'
   | 'update_project'
+  // Настройки проекта уровня владельца/руководителя (например, публичные формы обращений).
+  | 'modify_project'
   | 'delete_project'
   | 'create_task'
   | 'update_task'
@@ -63,6 +65,7 @@ const REQUIRED_ROLE: Record<ProjectAction, ProjectRole> = {
   read_project: 'viewer',
   read_project_data: 'viewer',
   update_project: 'editor',
+  modify_project: 'owner',
   delete_project: 'owner',
   create_task: 'editor',
   update_task: 'editor',

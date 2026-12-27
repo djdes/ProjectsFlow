@@ -224,6 +224,15 @@ import {
   KanbanColumnLimitError,
   KanbanColumnNotFoundError,
 } from '../../application/kanban/ManageKanbanColumns.js';
+import {
+  IntakeAttachmentInvalidError,
+  IntakeFormNotFoundError,
+  IntakeSlugInvalidError,
+  IntakeSlugTakenError,
+  IntakeSpamDetectedError,
+  IntakeSubmissionInvalidError,
+  IntakeTitleEmptyError,
+} from '../../domain/intake/errors.js';
 
 type ErrorPayload = {
   error: string;
@@ -319,6 +328,38 @@ export function errorHandler(
   }
   if (err instanceof KanbanColumnForbiddenError) {
     res.status(403).json({ error: 'forbidden', message: err.message });
+    return;
+  }
+
+  // Публичные формы обращений (db/206).
+  if (err instanceof IntakeFormNotFoundError) {
+    res.status(404).json({ error: 'intake_form_not_found', message: err.message });
+    return;
+  }
+  if (err instanceof IntakeSlugInvalidError) {
+    res.status(400).json({ error: 'intake_slug_invalid', message: err.message });
+    return;
+  }
+  if (err instanceof IntakeSlugTakenError) {
+    res.status(409).json({ error: 'intake_slug_taken', message: err.message });
+    return;
+  }
+  if (err instanceof IntakeTitleEmptyError) {
+    res.status(400).json({ error: 'intake_title_empty', message: err.message });
+    return;
+  }
+  if (err instanceof IntakeSpamDetectedError) {
+    res.status(400).json({ error: 'intake_spam_rejected', message: err.message });
+    return;
+  }
+  if (err instanceof IntakeSubmissionInvalidError) {
+    res.status(400).json({ error: 'intake_submission_invalid', message: err.message });
+    return;
+  }
+  if (err instanceof IntakeAttachmentInvalidError) {
+    const status =
+      err.reason === 'too_large' ? 413 : err.reason === 'unsupported_type' ? 415 : 400;
+    res.status(status).json({ error: `intake_attachment_${err.reason}`, message: err.message });
     return;
   }
 
@@ -745,6 +786,13 @@ export function errorHandler(
     res.status(413).json({
       error: 'task_attachment_too_large',
       message: 'Файл больше лимита',
+    });
+    return;
+  }
+  if (maybeMulter?.name === 'MulterError' && maybeMulter.code === 'LIMIT_FILE_COUNT') {
+    res.status(400).json({
+      error: 'too_many_files',
+      message: 'Превышено максимальное количество файлов',
     });
     return;
   }

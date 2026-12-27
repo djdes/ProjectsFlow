@@ -401,6 +401,10 @@ import type { AiSpend } from './middleware/requireAiGateway.js';
 import './types.js'; // глобальное расширение Express.Request
 import type { GetDeploymentStatus } from '../application/deployment/GetDeploymentStatus.js';
 import { deploymentRouter } from './deployment/routes.js';
+import type { ManageIntakeForms } from '../application/intake/ManageIntakeForms.js';
+import type { SubmitIntakeForm } from '../application/intake/SubmitIntakeForm.js';
+import type { TrackIntakeSubmission } from '../application/intake/TrackIntakeSubmission.js';
+import { projectIntakeRouter, publicIntakeRouter } from './intake/routes.js';
 import { workerBudgetRouter, type WorkerBudgetRouterDeps } from './worker-budget/routes.js';
 import type { EvaluateWorkerBudgetGuard } from '../application/worker-budget/EvaluateWorkerBudgetGuard.js';
 import { isSpaNotFound, shouldNoindexSpa } from './spaRoutes.js';
@@ -637,7 +641,15 @@ export type AppDeps = {
     readonly coverStorage: AttachmentStorage;
     readonly snapshotCache?: PublicBoardSnapshotCache;
   };
-  // Спринты и релизы проекта (db/204). Опционально — тестам без него не мешает.
+  // Портал обращений клиентов (db/208): публичные формы + трекинг + настройки проекта.
+  readonly intake?: {
+    readonly manage: ManageIntakeForms;
+    readonly submit: SubmitIntakeForm;
+    readonly track: TrackIntakeSubmission;
+    readonly rateLimiter: RateLimiter;
+    readonly appUrl: string;
+  };
+  // Спринты и релизы проекта (db/206). Опционально — тестам без него не мешает.
   readonly milestones?: MilestonesRouterDeps;
   readonly siteEditor: {
     readonly service: SiteEditorService;
@@ -1303,6 +1315,11 @@ export function createApp(deps: AppDeps): CreatedApp {
   }));
   // Публичная доска (Publish to web, db/096) — анонимный доступ по slug, БЕЗ requireAuth.
   app.use('/api/public/boards', publicBoardRouter(deps.public));
+  // Портал обращений клиентов (db/208): анонимные формы, трекинг, виджет + CRUD в проекте.
+  if (deps.intake) {
+    app.use('/api/public/intake', publicIntakeRouter(deps.intake));
+    app.use('/api/projects', projectIntakeRouter({ manage: deps.intake.manage }));
+  }
   if (deps.translation) app.use('/api/public/boards', publicTranslationRouter(deps.translation));
   app.use('/api/notifications', notificationsRouter(deps.notifications));
   app.use('/api/recent-task-views', recentTaskViewsRouter(deps.recentTaskViews));

@@ -29,7 +29,7 @@ import './composition/overview.js';
 import { antiCloneHttpDeps } from './composition/antiClone.js';
 import { deploymentHttpDeps, appErrorsHttpDeps, imageGenerationHttpDeps, workspaceScopeHttpDeps, requestMemoScopeHttpDeps, requestTabScopeHttpDeps, emailActionsHttpDeps, mailingHttpDeps, telegramDigestActionsHttpDeps, authHttpDeps, userHttpDeps, fileSyncHttpDeps, liveHttpDeps, chatHttpDeps, aiConversationsHttpDeps, aiActionBatchesHttpDeps } from './composition/http/coreDeps.js';
 import { projectsHttpDeps } from './composition/http/projectsDeps.js';
-import { aiPlannerHttpDeps, approvalSummaryHttpDeps, translationHttpDeps, workerBudgetHttpDeps, workspaceTaskTemplatesHttpDeps, pushHttpDeps, desktopNotesHttpDeps, projectSharingHttpDeps, workspacesHttpDeps, activityHttpDeps, notificationsHttpDeps, recentTaskViewsHttpDeps, projectAnalyticsHttpDeps, helpHttpDeps, invitesHttpDeps, milestonesHttpDeps, publicHttpDeps, siteHttpDeps, appBackendHttpDeps, appTrafficHttpDeps } from './composition/http/workspaceDeps.js';
+import { aiPlannerHttpDeps, approvalSummaryHttpDeps, translationHttpDeps, workerBudgetHttpDeps, workspaceTaskTemplatesHttpDeps, pushHttpDeps, desktopNotesHttpDeps, projectSharingHttpDeps, workspacesHttpDeps, activityHttpDeps, notificationsHttpDeps, recentTaskViewsHttpDeps, projectAnalyticsHttpDeps, helpHttpDeps, invitesHttpDeps, milestonesHttpDeps, publicHttpDeps, intakeHttpDeps, siteHttpDeps, appBackendHttpDeps, appTrafficHttpDeps } from './composition/http/workspaceDeps.js';
 import { seoService, integrationsHttpDeps, automationHttpDeps, siteEditorHttpDeps, searchHttpDeps, telegramHttpDeps, llmHttpDeps, adminHttpDeps, financeHttpDeps, timeTrackingHttpDeps, secretsHttpDeps, monitoringHttpDeps, incidentsHttpDeps, kbHttpDeps } from './composition/http/integrationsDeps.js';
 import { taskDependenciesHttpDeps, tasksHttpDeps } from './composition/http/tasksDeps.js';
 import { digestHttpDeps, telemetryHttpDeps, meStatsHttpDeps, assigneesHttpDeps } from './composition/http/assigneesDeps.js';
@@ -74,6 +74,7 @@ const { app, devProxyUpgrade } = createApp({
   invites: invitesHttpDeps,
   milestones: milestonesHttpDeps,
   public: publicHttpDeps,
+  intake: intakeHttpDeps,
   site: siteHttpDeps,
   appBackend: appBackendHttpDeps,
   appTraffic: appTrafficHttpDeps,
