@@ -9,7 +9,7 @@ import type { TaskCommentRepository } from '../../application/task/TaskCommentRe
 import type { TaskRepository } from '../../application/task/TaskRepository.js';
 import { requireTaskReadAccess } from '../../application/task/taskAuthorization.js';
 import type { TranslateContent } from '../../application/translation/TranslateContent.js';
-import type { InMemoryRateLimiter } from '../../infrastructure/ratelimit/InMemoryRateLimiter.js';
+import type { RateLimiter } from '../../application/ports/RateLimiter.js';
 import { requireAuth } from '../middleware/requireAuth.js';
 
 const AUTH_RATE_LIMIT = 60;
@@ -31,7 +31,7 @@ export type TranslationRouterDeps = {
   readonly members: ProjectMemberRepository;
   readonly tasks: TaskRepository;
   readonly comments: TaskCommentRepository;
-  readonly rateLimiter: InMemoryRateLimiter;
+  readonly rateLimiter: RateLimiter;
 };
 
 // Authenticated task/comment translation: mounted under /api/projects.
