@@ -7,8 +7,10 @@
 
 ## Диспетчер (ralph)
 
-### Умный auto-sync проектов (вместо фиксированного интервала)
-**Статус:** идея (сейчас — простой интервал 3 мин, `dispatch.ps1` → `$script:HourlySyncMinutes`).
+### ✅ Умный auto-sync проектов (вместо фиксированного интервала)
+**Статус:** ✅ реализовано:
+- сервер: батч-подсчёт открытых задач в `ListMyDispatchedProjects` (устранён N+1 по проектам) + сверхлёгкий эндпоинт `GET /api/agent/me/dispatched-projects/signature` (1 SQL-запрос `projects.listDispatchedByUser`, детерминированная SHA-256 сигнатура без задач/AI-очередей/автоматизации);
+- диспетчер (`dispatch.ps1`): патч [docs/ralph-runtime-fixes/0009-smart-project-autosync.patch](ralph-runtime-fixes/0009-smart-project-autosync.patch) ([описание](ralph-runtime-fixes/0009-smart-project-autosync.md)) — переводит `Test-ProjectsChanged` на `/agent/me/dispatched-projects/signature` (с автоматическим fallback на `/agent/me/dispatched-projects` при 404) и снижает дефолт `$script:HourlySyncMinutes` с 3 мин до 1 мин.
 
 Сейчас диспетчер раз в N минут делает ПОЛНЫЙ синк (список проектов + чтение KB-пути по
 каждому + snapshot-детект + preflight) — это ~35–40 запросов за прогон. Мы снизили интервал

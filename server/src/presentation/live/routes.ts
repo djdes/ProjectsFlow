@@ -2,15 +2,18 @@ import { Router, type Request, type Response } from 'express';
 import { requireAuth } from '../middleware/requireAuth.js';
 import type { LiveService } from '../../application/live/LiveService.js';
 import type { GetProjectWorkerActivity } from '../../application/live/GetProjectWorkerActivity.js';
-import type { LiveEventHub } from '../../infrastructure/realtime/LiveEventHub.js';
+import type { LiveEventSubscriber } from '../../application/live/LiveEventPublisher.js';
 import type { LiveSession, LiveSessionFinalStatus } from '../../domain/live/LiveSession.js';
 import type { LiveEvent } from '../../domain/live/LiveEvent.js';
 import type { LiveFileDiff } from '../../domain/live/LiveFileDiff.js';
 import { LiveSessionGoneError } from '../../domain/live/errors.js';
+import { sseConnections } from '../sseConnections.js';
+
+const MAX_BUFFERED_EVENTS = 2000;
 
 export type LiveUserRouterDeps = {
   readonly service: LiveService;
-  readonly liveEventHub: LiveEventHub;
+  readonly liveEventHub: LiveEventSubscriber;
   readonly activity: GetProjectWorkerActivity;
 };
 
@@ -174,24 +177,49 @@ export function liveUserRouter(deps: LiveUserRouterDeps): Router {
     });
     res.write('retry: 5000\n\n');
 
-    const writeEvent = (e: LiveEvent): void => {
-      res.write(`event: live\ndata: ${JSON.stringify(toEventDto(e))}\n\n`);
-    };
-    const writeEnd = (status: LiveSessionFinalStatus): void => {
-      res.write(`event: live_end\ndata: ${JSON.stringify({ status })}\n\n`);
-    };
-
     let closed = false;
+    let heartbeat: ReturnType<typeof setInterval> | null = null;
     let unsubscribe = (): void => {};
     let unsubscribeEnd = (): void => {};
+    const buffered: LiveEvent[] = [];
+    const untrack = sseConnections.track(res);
+    const cleanup = (): void => {
+      if (closed) return;
+      closed = true;
+      if (heartbeat) {
+        clearInterval(heartbeat);
+        heartbeat = null;
+      }
+      untrack();
+      unsubscribe();
+      unsubscribeEnd();
+      buffered.length = 0;
+    };
+    res.on('close', cleanup);
+
+    const safeWrite = (chunk: string): void => {
+      if (closed || res.writableEnded) return;
+      res.write(chunk);
+    };
+    const writeEvent = (e: LiveEvent): void => {
+      safeWrite(`event: live\ndata: ${JSON.stringify(toEventDto(e))}\n\n`);
+    };
+    const writeEnd = (status: LiveSessionFinalStatus): void => {
+      safeWrite(`event: live_end\ndata: ${JSON.stringify({ status })}\n\n`);
+    };
 
     // Replay из БД, потом подписка на firehose. Подписку ставим до конца replay'я, чтобы
     // не потерять события, прилетевшие в окне между чтением БД и subscribe; idempotent seq
     // на клиенте (afterSeq) разрулит дубли. Буферизуем live-события во время replay.
-    const buffered: LiveEvent[] = [];
     let replaying = true;
     unsubscribe = deps.liveEventHub.subscribe(sessionId, (events) => {
+      if (closed || res.writableEnded) return;
       if (replaying) {
+        if (buffered.length + events.length > MAX_BUFFERED_EVENTS) {
+          cleanup();
+          if (!res.writableEnded) res.end();
+          return;
+        }
         buffered.push(...events);
         return;
       }
@@ -206,6 +234,7 @@ export function liveUserRouter(deps: LiveUserRouterDeps): Router {
       const PAGE = 1000;
       // Пагинированный replay (длинные сессии).
       for (;;) {
+        if (closed || res.writableEnded) return;
         const page = await svc.listEvents(
           pid(req),
           uid(req),
@@ -214,8 +243,10 @@ export function liveUserRouter(deps: LiveUserRouterDeps): Router {
           lastReplayedSeq,
           PAGE,
         );
+        if (closed || res.writableEnded) return;
         if (page.length === 0) break;
         for (const e of page) {
+          if (closed || res.writableEnded) return;
           writeEvent(e);
           if (e.seq > lastReplayedSeq) lastReplayedSeq = e.seq;
         }
@@ -223,31 +254,23 @@ export function liveUserRouter(deps: LiveUserRouterDeps): Router {
       }
     } catch {
       // Чтение БД упало после writeHead — закрываем коннект, EventSource переподключится.
-      if (!closed) {
-        closed = true;
-        unsubscribe();
-        unsubscribeEnd();
-        res.end();
-      }
+      cleanup();
+      if (!res.writableEnded) res.end();
       return;
     }
+
+    if (closed || res.writableEnded) return;
 
     // Сливаем буфер, накопленный во время replay (без уже отданных seq).
     replaying = false;
     for (const e of buffered) {
+      if (closed || res.writableEnded) return;
       if (e.seq > lastReplayedSeq) writeEvent(e);
     }
     buffered.length = 0;
 
-    const heartbeat = setInterval(() => res.write(': ping\n\n'), 25_000);
-
-    req.on('close', () => {
-      if (closed) return;
-      closed = true;
-      clearInterval(heartbeat);
-      unsubscribe();
-      unsubscribeEnd();
-    });
+    heartbeat = setInterval(() => safeWrite(': ping\n\n'), 25_000);
+    heartbeat.unref();
   });
 
   return router;

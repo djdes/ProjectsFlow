@@ -87,6 +87,44 @@ export type GetCommitInput = {
   readonly sha: string;
 };
 
+export type GetPullRequestInput = {
+  readonly owner: string;
+  readonly repo: string;
+  readonly pullNumber: number;
+};
+
+export type ListCommitPullRequestsInput = {
+  readonly owner: string;
+  readonly repo: string;
+  readonly sha: string;
+};
+
+export type MergePullRequestInput = {
+  readonly owner: string;
+  readonly repo: string;
+  readonly pullNumber: number;
+  readonly mergeMethod?: 'squash' | 'merge' | 'rebase';
+  readonly commitTitle?: string;
+  readonly sha?: string;
+};
+
+export type GithubPullRequest = {
+  readonly number: number;
+  readonly htmlUrl: string;
+  readonly state: 'open' | 'closed' | 'merged';
+  readonly mergeable: boolean | null;
+  readonly mergeableState: string | null;
+  readonly headRef: string;
+  readonly headSha: string;
+  readonly title: string;
+};
+
+export type MergePullRequestResult = {
+  readonly merged: boolean;
+  readonly sha: string | null;
+  readonly message: string;
+};
+
 export interface GithubApiClient {
   // OAuth Device Flow
   requestDeviceCode(): Promise<DeviceCodeResponse>;
@@ -98,6 +136,11 @@ export interface GithubApiClient {
   getCommit(accessToken: string, input: GetCommitInput): Promise<GithubCommit>;
   // Все репозитории authenticated user (owner/member/collaborator), sort by pushed desc.
   listUserRepos(accessToken: string): Promise<GithubRepoSummary[]>;
+
+  // Pull Requests (enhanced approval screen / 1-click accept & merge)
+  getPullRequest?(accessToken: string, input: GetPullRequestInput): Promise<GithubPullRequest | null>;
+  listPullRequestsForCommit?(accessToken: string, input: ListCommitPullRequestsInput): Promise<GithubPullRequest[]>;
+  mergePullRequest?(accessToken: string, input: MergePullRequestInput): Promise<MergePullRequestResult>;
 
   // Repo CRUD (for KB)
   createRepo(accessToken: string, input: CreateRepoInput): Promise<CreateRepoResult>;

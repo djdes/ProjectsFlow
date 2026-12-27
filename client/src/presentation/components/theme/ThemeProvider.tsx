@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 export type Theme = 'light' | 'dark' | 'system';
 
@@ -74,12 +74,17 @@ export function ThemeProvider({
     }
   }, [resolved]);
 
-  const setTheme = (t: Theme): void => {
-    localStorage.setItem(storageKey, t);
-    setThemeState(t);
-  };
+  const setTheme = useCallback(
+    (t: Theme): void => {
+      localStorage.setItem(storageKey, t);
+      setThemeState(t);
+    },
+    [storageKey],
+  );
 
-  return <ThemeCtx.Provider value={{ theme, setTheme, resolved }}>{children}</ThemeCtx.Provider>;
+  const value = useMemo<ThemeContextValue>(() => ({ theme, setTheme, resolved }), [theme, setTheme, resolved]);
+
+  return <ThemeCtx.Provider value={value}>{children}</ThemeCtx.Provider>;
 }
 
 export function useTheme(): ThemeContextValue {

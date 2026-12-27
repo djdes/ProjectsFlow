@@ -1,6 +1,6 @@
-import { and, asc, count, desc, eq, gte, inArray, like, ne, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gte, inArray, like, ne, or, sql, type SQL } from 'drizzle-orm';
 import type { Database } from '../db/index.js';
-import { taskComments, type TaskCommentRow } from '../db/schema.js';
+import { commentNotifications, notifications, taskComments, type TaskCommentRow } from '../db/schema.js';
 import type { TaskComment } from '../../domain/task/TaskComment.js';
 import type {
   CreateTaskCommentInput,
@@ -132,6 +132,54 @@ export class DrizzleTaskCommentRepository implements TaskCommentRepository {
     // Addressed = author picked the user in «Кого уведомить» (the delivery journal keeps
     // the recipients of a 'selected' comment) or @-mentioned them (comment_mention).
     // Default 'all' fan-out to assignee/approvers is not a personal question.
+    // Narrow candidates from user-scoped tables first so task_comments is joined by PK
+    // instead of scanning all comments with a correlated JSON_EXTRACT subquery.
+    const candidateSince = new Date(since.getTime() - 60_000);
+    const [selectedRows, mentionRows] = await Promise.all([
+      this.db
+        .selectDistinct({ commentId: commentNotifications.commentId })
+        .from(commentNotifications)
+        .where(
+          and(
+            eq(commentNotifications.recipientUserId, userId),
+            gte(commentNotifications.createdAt, candidateSince),
+          ),
+        ),
+      this.db
+        .select({
+          commentId: sql<string | null>`JSON_UNQUOTE(JSON_EXTRACT(${notifications.payload}, '$.commentId'))`,
+        })
+        .from(notifications)
+        .where(
+          and(
+            eq(notifications.userId, userId),
+            eq(notifications.type, 'comment_mention'),
+            gte(notifications.createdAt, candidateSince),
+          ),
+        ),
+    ]);
+
+    const selectedIds = [...new Set(selectedRows.map((r) => r.commentId).filter(Boolean))];
+    const mentionIds = [
+      ...new Set(
+        mentionRows
+          .map((r) => r.commentId)
+          .filter((id): id is string => typeof id === 'string' && id.length > 0 && id !== 'null'),
+      ),
+    ];
+    const candidateIds = [...new Set([...selectedIds, ...mentionIds])];
+    if (candidateIds.length === 0) return [];
+
+    const addressedFilter: SQL =
+      selectedIds.length > 0 && mentionIds.length > 0
+        ? or(
+            and(eq(taskComments.notifyMode, 'selected'), inArray(taskComments.id, selectedIds)),
+            inArray(taskComments.id, mentionIds),
+          )!
+        : selectedIds.length > 0
+          ? and(eq(taskComments.notifyMode, 'selected'), inArray(taskComments.id, selectedIds))!
+          : inArray(taskComments.id, mentionIds);
+
     // Inside the subquery task_comments is aliased `r`, so the bare table name refers to
     // the outer comment.
     const rows = await this.db
@@ -139,14 +187,11 @@ export class DrizzleTaskCommentRepository implements TaskCommentRepository {
       .from(taskComments)
       .where(
         and(
+          inArray(taskComments.id, candidateIds),
+          addressedFilter,
           eq(taskComments.actorKind, 'user'),
           ne(taskComments.ownerUserId, userId),
           gte(taskComments.createdAt, since),
-          sql`((${taskComments.notifyMode} = 'selected' AND EXISTS (SELECT 1 FROM comment_notifications cn
-              WHERE cn.comment_id = ${taskComments.id} AND cn.recipient_user_id = ${userId}))
-            OR EXISTS (SELECT 1 FROM notifications n
-              WHERE n.user_id = ${userId} AND n.type = 'comment_mention'
-                AND JSON_UNQUOTE(JSON_EXTRACT(n.payload, '$.commentId')) = ${taskComments.id}))`,
           sql`NOT EXISTS (SELECT 1 FROM task_comments r
             WHERE r.task_id = ${taskComments.taskId} AND r.owner_user_id = ${userId}
               AND r.actor_kind = 'user' AND r.created_at >= ${taskComments.createdAt})`,

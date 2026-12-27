@@ -8,7 +8,7 @@ import type {
   DevicePollResult,
   GithubRepository,
 } from '@/application/github/GithubRepository';
-import { httpClient } from './httpClient';
+import { httpClient, type HttpClient } from './httpClient';
 
 type ConnectionDto = {
   githubLogin: string;
@@ -47,15 +47,17 @@ function fromCommitDto(dto: CommitDto): GithubCommit {
 }
 
 export class HttpGithubRepository implements GithubRepository {
+  constructor(private readonly client: HttpClient = httpClient) {}
+
   async getConnection(): Promise<GithubConnection | null> {
-    const { connection } = await httpClient.get<{ connection: ConnectionDto | null }>(
+    const { connection } = await this.client.get<{ connection: ConnectionDto | null }>(
       '/integrations/github/me',
     );
     return connection ? fromConnectionDto(connection) : null;
   }
 
   async startDeviceFlow(): Promise<DeviceFlowStart> {
-    const res = await httpClient.post<{
+    const res = await this.client.post<{
       userCode: string;
       verificationUri: string;
       expiresAt: string;
@@ -70,7 +72,7 @@ export class HttpGithubRepository implements GithubRepository {
   }
 
   async pollDeviceFlow(): Promise<DevicePollResult> {
-    const res = await httpClient.post<
+    const res = await this.client.post<
       | { status: 'pending'; slowDownSec?: number }
       | { status: 'expired' }
       | { status: 'connected'; connection: ConnectionDto }
@@ -82,18 +84,18 @@ export class HttpGithubRepository implements GithubRepository {
   }
 
   async disconnect(): Promise<void> {
-    await httpClient.delete<void>('/integrations/github');
+    await this.client.delete<void>('/integrations/github');
   }
 
   async listProjectCommits(projectId: string): Promise<GithubCommit[]> {
-    const { commits } = await httpClient.get<{ commits: CommitDto[] }>(
+    const { commits } = await this.client.get<{ commits: CommitDto[] }>(
       `/projects/${projectId}/commits`,
     );
     return commits.map(fromCommitDto);
   }
 
   async listUserRepos(): Promise<GithubRepoSummary[]> {
-    const { repos } = await httpClient.get<{ repos: RepoSummaryDto[] }>(
+    const { repos } = await this.client.get<{ repos: RepoSummaryDto[] }>(
       '/integrations/github/repos',
     );
     return repos.map(fromRepoDto);

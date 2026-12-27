@@ -84,3 +84,19 @@ export function taskViewKeyboard(taskId: string): InlineKeyboardMarkup {
     ],
   };
 }
+
+// Клавиатура для задачи на утверждении с привязанным PR (db/201): 1-клик «Принять и смержить PR #N»
+// (callback_data `am:<uuid>` = 39 байт ≤ 64), рядом с обычным «Принять» и «Комментировать».
+export function taskApprovalPrKeyboard(taskId: string, prNumber?: number | null): InlineKeyboardMarkup {
+  const mergeLabel = prNumber ? `🔀 Принять и смержить PR #${prNumber}` : '🔀 Принять и смержить PR';
+  return {
+    inline_keyboard: [
+      [{ text: mergeLabel, callback_data: `am:${taskId}` }],
+      [
+        { text: '✅ Принять', callback_data: `nd:${taskId}` },
+        { text: '💬 Комментировать', callback_data: `nc:${taskId}` },
+      ],
+      [{ text: '👁 Посмотреть задачу', callback_data: `bt:t:${taskId}` }],
+    ],
+  };
+}

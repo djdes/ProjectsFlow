@@ -22,7 +22,10 @@ import { UploadUserAvatar } from '../../application/user/UploadUserAvatar.js';
 import { idGenerator } from '../../infrastructure/id/idGenerator.js';
 import { logDelegatedUsage, resolveEffectiveGithubToken } from '../../application/github/resolveEffectiveGithubToken.js';
 import { pool } from '../../infrastructure/db/index.js';
+import { memoKey } from '../../infrastructure/request/RequestMemo.js';
+import { requestTabContext } from '../../infrastructure/request/RequestTabContext.js';
 import { requestMemoScope } from '../../presentation/middleware/requestMemoScope.js';
+import { requestTabScope } from '../../presentation/middleware/requestTabScope.js';
 import { workspaceScope } from '../../presentation/middleware/workspaceScope.js';
 import { now, passwordHasher, passwordResetTokenRepo, projectMemberRepo, projectRepo, requestMemo, requestWorkspaceContext, sessionRepo, userRepo, workspaceRepo } from '../core.js';
 import { MAX_ATTACHMENT_BYTES, adminAuditLog, agentTokenRepo, aiConversationEventHub, aiConversationService, appBaseUrl, attachmentStorage, buyPlan, getUserUsage, gitTokenDelegationRepo, githubTokenRepo, userActivityRepo, visibleTaskIds } from '../taskServices.js';
@@ -88,6 +91,8 @@ export const workspaceScopeHttpDeps: AppDeps['workspaceScope'] = workspaceScope(
 
 export const requestMemoScopeHttpDeps: AppDeps['requestMemoScope'] = requestMemoScope({ run: (active, next) => requestMemo.run(active, next) });
 
+export const requestTabScopeHttpDeps: AppDeps['requestTabScope'] = requestTabScope({ run: (tabId, next) => requestTabContext.run(tabId, next) });
+
 export const emailActionsHttpDeps: AppDeps['emailActions'] = { service: emailActionService, appUrl: appBaseUrl };
 
 export const mailingHttpDeps: AppDeps['mailing'] = { service: mailingService };
@@ -99,7 +104,19 @@ export const authHttpDeps: AppDeps['auth'] = {
   login: new Login(authDeps),
   logout: new Logout(sessionRepo),
   impersonation: new Impersonation({ users: userRepo, sessions: sessionRepo, idGen: idGenerator, now, audit: adminAuditLog }),
-  getCurrentUser: new GetCurrentUser({ users: userRepo, sessions: sessionRepo, now, lastSeen: new LastSeenTracker(userActivityRepo) }),
+  getCurrentUser: new GetCurrentUser({
+    users: userRepo,
+    sessions: sessionRepo,
+    now,
+    lastSeen: new LastSeenTracker(userActivityRepo),
+    onUserResolved: (user, currentWorkspaceId) => {
+      requestMemo.seed(memoKey('users.isAdmin', user.id), user.isAdmin);
+      requestMemo.seed(memoKey('users.getById', user.id), user);
+      if (currentWorkspaceId !== undefined) {
+        requestMemo.seed(memoKey('workspace.currentId', user.id), currentWorkspaceId);
+      }
+    },
+  }),
   requestPasswordReset,
   resetPassword: new ResetPassword({
     users: userRepo,

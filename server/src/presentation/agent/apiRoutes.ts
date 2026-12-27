@@ -49,6 +49,7 @@ import type { ListPendingCommitSyncJobs } from '../../application/commit-sync/Li
 import type { ClaimCommitSyncJob } from '../../application/commit-sync/ClaimCommitSyncJob.js';
 import type { CompleteCommitSyncJob } from '../../application/commit-sync/CompleteCommitSyncJob.js';
 import type { CheckDispatchAllowed } from '../../application/usage/CheckDispatchAllowed.js';
+import type { EvaluateWorkerBudgetGuard } from '../../application/worker-budget/EvaluateWorkerBudgetGuard.js';
 import type { CommitSyncJob } from '../../domain/commit-sync/CommitSyncJob.js';
 import type { PendingCommitSyncJob } from '../../application/commit-sync/CommitSyncJobRepository.js';
 import {
@@ -84,6 +85,10 @@ import type { DeleteKbDocument } from '../../application/kb/DeleteKbDocument.js'
 import type { GetMyAccount } from '../../application/agent/GetMyAccount.js';
 import type { DeleteProject } from '../../application/project/DeleteProject.js';
 import type { ListMyDispatchedProjects } from '../../application/agent/ListMyDispatchedProjects.js';
+import {
+  computeDispatchedProjectsSignature,
+  type GetDispatchedProjectsSignature,
+} from '../../application/agent/GetDispatchedProjectsSignature.js';
 import type { GetAutomationForDispatcher } from '../../application/automation/GetAutomationForDispatcher.js';
 import type { RecordAutomationTask } from '../../application/automation/RecordAutomationTask.js';
 import type { AutomationForDispatcher } from '../../application/automation/automationView.js';
@@ -97,7 +102,7 @@ import type {
   LogTails,
   SnapshotMetrics,
 } from '../../domain/monitoring/ServerSnapshot.js';
-import type { InMemoryRateLimiter } from '../../infrastructure/ratelimit/InMemoryRateLimiter.js';
+import type { RateLimiter } from '../../application/ports/RateLimiter.js';
 import { normalizeGitUrl } from '../../application/project/gitUrl.js';
 import type { Frontmatter } from '../../domain/kb/Frontmatter.js';
 import type { Project } from '../../domain/project/Project.js';
@@ -173,6 +178,8 @@ type Deps = {
   readonly completeCommitSyncJob: CompleteCommitSyncJob;
   // Гейт воркера: можно ли запускать claude -p по задаче (тариф/бюджет инициатора).
   readonly dispatchAllowed: CheckDispatchAllowed;
+  // Проектный лимит бюджета воркера + рекомендованный маршрут модели по сложности задачи.
+  readonly evaluateWorkerBudgetGuard?: EvaluateWorkerBudgetGuard;
   readonly uploadTaskAttachment: UploadTaskAttachment;
   // Чтение вложений задачи агентом: метаданные списком + сырые байты по одному.
   // Нужны, чтобы MCP-клиент мог скачать конкретный файл, не таща base64 всей задачи.
@@ -197,13 +204,14 @@ type Deps = {
   readonly getMyAccount: GetMyAccount;
   readonly deleteProject: DeleteProject;
   readonly listMyDispatchedProjects: ListMyDispatchedProjects;
+  readonly getDispatchedProjectsSignature: GetDispatchedProjectsSignature;
   readonly getAutomationForDispatcher: GetAutomationForDispatcher;
   readonly recordAutomationTask: RecordAutomationTask;
   readonly ingestAgentSnapshot: IngestAgentSnapshot;
   readonly listMonitoredServers: ListMonitoredServers;
   readonly setProjectDispatcher: SetProjectDispatcher;
   readonly getDelegatedGitToken: GetDelegatedGitToken;
-  readonly rateLimiter: InMemoryRateLimiter;
+  readonly rateLimiter: RateLimiter;
   // Email-оповещения команде (источник 'mcp' — действия агента). Fire-and-forget.
   readonly notifier: ProjectNotificationService;
   // Оркестратор уведомлений по комментарию: email+TG адресно + журнал доставки.
@@ -1936,6 +1944,7 @@ export function agentApiRouter(deps: Deps): Router {
       const me = req.user!.id;
       const list = await deps.listMyDispatchedProjects.execute(me);
       res.json({
+        signature: computeDispatchedProjectsSignature(list.map((d) => d.project)),
         projects: list.map((d) => ({
           ...projectToAgentDto(d.project, me),
           openTaskCount: d.openTaskCount,
@@ -1949,6 +1958,20 @@ export function agentApiRouter(deps: Deps): Router {
       next(e);
     }
   });
+
+  // Сверхлёгкая сигнатура состава проектов диспетчера (1 SQL-запрос, без задач/AI-очередей/автоматизации).
+  // Ralph опрашивает этот эндпоинт в авто-синке каждую минуту и запускает полный sync только при смене signature.
+  router.get(
+    '/me/dispatched-projects/signature',
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const result = await deps.getDispatchedProjectsSignature.execute(req.user!.id);
+        res.json(result);
+      } catch (e) {
+        next(e);
+      }
+    },
+  );
 
   // Конфиг автоматизации проекта для диспетчера: shouldRun + следующий критерий с промптом.
   // Только назначенный диспетчер проекта (requireDispatcherAccess внутри use-case).
@@ -2311,6 +2334,32 @@ export function agentApiRouter(deps: Deps): Router {
           errors: body.errors ?? null,
         });
         res.status(201).json({ ok: true, snapshotId: snapshot.id, serverId: server.id });
+      } catch (e) {
+        next(e);
+      }
+    },
+  );
+
+  // Проектный гейт бюджета воркера + авто-стоп + рекомендованный маршрут модели (db/202).
+  router.post(
+    '/projects/:projectId/tasks/:taskId/budget-check',
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        if (!deps.evaluateWorkerBudgetGuard) {
+          res.json({
+            allowed: true,
+            recommendedRoute: { tier: 'default', runMode: 'quick', source: 'default' },
+          });
+          return;
+        }
+        const projectId = req.params['projectId'] as string;
+        const taskId = req.params['taskId'] as string;
+        const result = await deps.evaluateWorkerBudgetGuard.execute(
+          projectId,
+          req.user!.id,
+          taskId,
+        );
+        res.json(result);
       } catch (e) {
         next(e);
       }

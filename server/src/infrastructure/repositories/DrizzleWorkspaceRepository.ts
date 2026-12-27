@@ -18,6 +18,7 @@ import type {
   WorkspaceListItem,
   WorkspaceRepository,
 } from '../../application/workspace/WorkspaceRepository.js';
+import { memoKey, type RequestMemo } from '../request/RequestMemo.js';
 
 function toWorkspace(row: WorkspaceRow): Workspace {
   return {
@@ -44,7 +45,14 @@ function isDuplicateKey(err: unknown): boolean {
 }
 
 export class DrizzleWorkspaceRepository implements WorkspaceRepository {
-  constructor(private readonly db: Database) {}
+  constructor(
+    private readonly db: Database,
+    private readonly memo?: Pick<RequestMemo, 'memoize' | 'seed'>,
+  ) {}
+
+  private remember<T>(key: string, load: () => Promise<T>): Promise<T> {
+    return this.memo ? this.memo.memoize(key, load) : load();
+  }
 
   async listForUser(userId: string): Promise<WorkspaceListItem[]> {
     // Показываем: свой дефолт-хаб + командные (свои и куда позвали). СКРЫВАЕМ чужие дефолт-хабы
@@ -97,9 +105,11 @@ export class DrizzleWorkspaceRepository implements WorkspaceRepository {
   }
 
   async getById(id: string): Promise<Workspace | null> {
-    const rows = await this.db.select().from(workspaces).where(eq(workspaces.id, id)).limit(1);
-    const row = rows[0];
-    return row ? toWorkspace(row) : null;
+    return this.remember(memoKey('workspace.getById', id), async () => {
+      const rows = await this.db.select().from(workspaces).where(eq(workspaces.id, id)).limit(1);
+      const row = rows[0];
+      return row ? toWorkspace(row) : null;
+    });
   }
 
   async createWithOwnerMembership(input: CreateWorkspaceInput): Promise<Workspace> {
@@ -163,13 +173,41 @@ export class DrizzleWorkspaceRepository implements WorkspaceRepository {
   }
 
   async getMembership(workspaceId: string, userId: string): Promise<WorkspaceMember | null> {
+    return this.remember(memoKey('workspace.getMembership', workspaceId, userId), async () => {
+      const rows = await this.db
+        .select()
+        .from(workspaceMembers)
+        .where(and(eq(workspaceMembers.workspaceId, workspaceId), eq(workspaceMembers.userId, userId)))
+        .limit(1);
+      const row = rows[0];
+      return row ? { workspaceId: row.workspaceId, userId: row.userId, role: row.role } : null;
+    });
+  }
+
+  async getMemberWorkspace(
+    workspaceId: string,
+    userId: string,
+  ): Promise<{ readonly member: WorkspaceMember; readonly workspace: Workspace } | null> {
     const rows = await this.db
-      .select()
+      .select({ member: workspaceMembers, workspace: workspaces })
       .from(workspaceMembers)
+      .innerJoin(workspaces, eq(workspaces.id, workspaceMembers.workspaceId))
       .where(and(eq(workspaceMembers.workspaceId, workspaceId), eq(workspaceMembers.userId, userId)))
       .limit(1);
     const row = rows[0];
-    return row ? { workspaceId: row.workspaceId, userId: row.userId, role: row.role } : null;
+    if (!row) {
+      this.memo?.seed(memoKey('workspace.getMembership', workspaceId, userId), null);
+      return null;
+    }
+    const member: WorkspaceMember = {
+      workspaceId: row.member.workspaceId,
+      userId: row.member.userId,
+      role: row.member.role,
+    };
+    const workspace = toWorkspace(row.workspace);
+    this.memo?.seed(memoKey('workspace.getMembership', workspaceId, userId), member);
+    this.memo?.seed(memoKey('workspace.getById', workspaceId), workspace);
+    return { member, workspace };
   }
 
   async listMembers(workspaceId: string): Promise<WorkspaceMember[]> {
@@ -245,12 +283,14 @@ export class DrizzleWorkspaceRepository implements WorkspaceRepository {
   }
 
   async getCurrentWorkspaceId(userId: string): Promise<string | null> {
-    const rows = await this.db
-      .select({ current: users.currentWorkspaceId })
-      .from(users)
-      .where(eq(users.id, userId))
-      .limit(1);
-    return rows[0]?.current ?? null;
+    return this.remember(memoKey('workspace.currentId', userId), async () => {
+      const rows = await this.db
+        .select({ current: users.currentWorkspaceId })
+        .from(users)
+        .where(eq(users.id, userId))
+        .limit(1);
+      return rows[0]?.current ?? null;
+    });
   }
 
   async findAnotherForUser(userId: string, excludeId: string): Promise<string | null> {

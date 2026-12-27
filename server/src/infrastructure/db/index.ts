@@ -32,7 +32,8 @@ const connectionOptions = ((): PoolOptions => {
 
 export const pool = mysql.createPool({
   ...connectionOptions,
-  connectionLimit: Number(process.env.DB_CONNECTION_LIMIT ?? 10),
+  connectionLimit: Number(process.env.DB_CONNECTION_LIMIT ?? 20),
+  connectTimeout: Number(process.env.DB_CONNECT_TIMEOUT_MS ?? 10_000),
   waitForConnections: true,
   charset: 'utf8mb4_unicode_ci',
   // Read/write all DATETIME/TIMESTAMP values as UTC. Without this mysql2 defaults

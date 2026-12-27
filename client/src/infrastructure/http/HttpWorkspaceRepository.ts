@@ -27,7 +27,7 @@ import type {
   WorkspaceAssigneeDigestSendResult,
   WorkspaceAssigneeDigestSettings,
 } from '@/domain/workspace/WorkspaceAssigneeDigest';
-import { httpClient, setRequestWorkspace } from './httpClient';
+import { httpClient, setRequestWorkspace, type HttpClient } from './httpClient';
 import type { WorkspaceProjectAccess } from '@/domain/workspace/WorkspaceProjectAccess';
 
 type WorkspaceDto = {
@@ -139,21 +139,23 @@ function memberFromDto(dto: MemberDto): WorkspaceMember {
 }
 
 export class HttpWorkspaceRepository implements WorkspaceRepository {
+  constructor(private readonly client: HttpClient = httpClient) {}
+
   setRequestWorkspace(workspaceId: string | null): void { setRequestWorkspace(workspaceId); }
   getProjectAccess(workspaceId: string): Promise<WorkspaceProjectAccess> {
-    return httpClient.get(`/workspaces/${workspaceId}/project-access`);
+    return this.client.get(`/workspaces/${workspaceId}/project-access`);
   }
 
   async setProjectAccess(workspaceId: string, projectId: string, userId: string, visible: boolean): Promise<void> {
-    await httpClient.put(`/workspaces/${workspaceId}/project-access/${projectId}/${userId}`, { visible });
+    await this.client.put(`/workspaces/${workspaceId}/project-access/${projectId}/${userId}`, { visible });
   }
   async list(): Promise<Workspace[]> {
-    const { workspaces } = await httpClient.get<{ workspaces: WorkspaceDto[] }>('/workspaces');
+    const { workspaces } = await this.client.get<{ workspaces: WorkspaceDto[] }>('/workspaces', { swr: true });
     return workspaces.map(fromDto);
   }
 
   async create(input: CreateWorkspaceInput): Promise<Workspace> {
-    const { workspace } = await httpClient.post<{ workspace: WorkspaceDto }>('/workspaces', {
+    const { workspace } = await this.client.post<{ workspace: WorkspaceDto }>('/workspaces', {
       name: input.name,
       icon: input.icon,
     });
@@ -161,7 +163,7 @@ export class HttpWorkspaceRepository implements WorkspaceRepository {
   }
 
   async rename(id: string, patch: UpdateWorkspaceInput): Promise<Workspace> {
-    const { workspace } = await httpClient.patch<{ workspace: WorkspaceDto }>(
+    const { workspace } = await this.client.patch<{ workspace: WorkspaceDto }>(
       `/workspaces/${id}`,
       patch,
     );
@@ -172,7 +174,7 @@ export class HttpWorkspaceRepository implements WorkspaceRepository {
     id: string,
     enabled: boolean,
   ): Promise<{ workspace: Workspace; movedTaskCount: number }> {
-    const { workspace, movedTaskCount } = await httpClient.patch<{
+    const { workspace, movedTaskCount } = await this.client.patch<{
       workspace: WorkspaceDto;
       movedTaskCount?: number;
     }>(`/workspaces/${id}`, { workerEnabled: enabled });
@@ -180,7 +182,7 @@ export class HttpWorkspaceRepository implements WorkspaceRepository {
   }
 
   async setCommitSyncMode(id: string, mode: WorkspaceCommitSyncMode): Promise<Workspace> {
-    const { workspace } = await httpClient.patch<{ workspace: WorkspaceDto }>(
+    const { workspace } = await this.client.patch<{ workspace: WorkspaceDto }>(
       `/workspaces/${id}`,
       { commitSyncMode: mode },
     );
@@ -188,40 +190,40 @@ export class HttpWorkspaceRepository implements WorkspaceRepository {
   }
 
   async switchCurrent(id: string): Promise<void> {
-    await httpClient.put<void>('/workspaces/current', { workspaceId: id });
+    await this.client.put<void>('/workspaces/current', { workspaceId: id });
   }
 
   async remove(id: string): Promise<void> {
-    await httpClient.delete<void>(`/workspaces/${id}`);
+    await this.client.delete<void>(`/workspaces/${id}`);
   }
 
   async listMembers(id: string): Promise<WorkspaceMember[]> {
-    const { members } = await httpClient.get<{ members: MemberDto[] }>(`/workspaces/${id}/members`);
+    const { members } = await this.client.get<{ members: MemberDto[] }>(`/workspaces/${id}/members`);
     return members.map(memberFromDto);
   }
 
   async changeMemberRole(id: string, userId: string, role: WorkspaceRole): Promise<void> {
-    await httpClient.patch<void>(`/workspaces/${id}/members/${userId}`, { role });
+    await this.client.patch<void>(`/workspaces/${id}/members/${userId}`, { role });
   }
 
   async removeMember(id: string, userId: string): Promise<void> {
-    await httpClient.delete<void>(`/workspaces/${id}/members/${userId}`);
+    await this.client.delete<void>(`/workspaces/${id}/members/${userId}`);
   }
 
   async listInvites(workspaceId: string): Promise<WorkspaceInvite[]> {
-    const { invites } = await httpClient.get<{ invites: WorkspaceInviteDto[] }>(
+    const { invites } = await this.client.get<{ invites: WorkspaceInviteDto[] }>(
       `/workspaces/${workspaceId}/invites`,
     );
     return invites.map(inviteFromDto);
   }
 
   async resendInvite(workspaceId: string, inviteId: string): Promise<WorkspaceInvite> {
-    const { invite } = await httpClient.post<{ invite: WorkspaceInviteDto }>(`/workspaces/${workspaceId}/invites/${inviteId}/resend`, {});
+    const { invite } = await this.client.post<{ invite: WorkspaceInviteDto }>(`/workspaces/${workspaceId}/invites/${inviteId}/resend`, {});
     return inviteFromDto(invite);
   }
 
   async getInviteLink(workspaceId: string, inviteId: string): Promise<string> {
-    const { url } = await httpClient.get<{ url: string }>(`/workspaces/${workspaceId}/invites/${inviteId}/link`);
+    const { url } = await this.client.get<{ url: string }>(`/workspaces/${workspaceId}/invites/${inviteId}/link`);
     return url;
   }
 
@@ -229,7 +231,7 @@ export class HttpWorkspaceRepository implements WorkspaceRepository {
     workspaceId: string,
     input: CreateWorkspaceInviteInput,
   ): Promise<WorkspaceInvite> {
-    const { invite } = await httpClient.post<{ invite: WorkspaceInviteDto }>(
+    const { invite } = await this.client.post<{ invite: WorkspaceInviteDto }>(
       `/workspaces/${workspaceId}/invites`,
       input,
     );
@@ -237,7 +239,7 @@ export class HttpWorkspaceRepository implements WorkspaceRepository {
   }
 
   async listInviteCandidates(workspaceId: string): Promise<InviteCandidate[]> {
-    const { candidates } = await httpClient.get<{ candidates: InviteCandidate[] }>(
+    const { candidates } = await this.client.get<{ candidates: InviteCandidate[] }>(
       `/workspaces/${workspaceId}/invite-candidates`,
     );
     return candidates;
@@ -248,18 +250,18 @@ export class HttpWorkspaceRepository implements WorkspaceRepository {
     userIds: readonly string[],
     role: WorkspaceInviteRole,
   ): Promise<Array<{ userId: string; status: InviteNeighborStatus }>> {
-    const { results } = await httpClient.post<{
+    const { results } = await this.client.post<{
       results: Array<{ userId: string; status: InviteNeighborStatus }>;
     }>(`/workspaces/${workspaceId}/invites/neighbors`, { userIds, role });
     return results;
   }
 
   async deleteInvite(workspaceId: string, inviteId: string): Promise<void> {
-    await httpClient.delete<void>(`/workspaces/${workspaceId}/invites/${inviteId}`);
+    await this.client.delete<void>(`/workspaces/${workspaceId}/invites/${inviteId}`);
   }
 
   async listTelegramGroups(id: string): Promise<TelegramWorkGroups> {
-    const res = await httpClient.get<{
+    const res = await this.client.get<{
       groups: TelegramWorkGroup[];
       mainGroup?: { chatId: number; title: string | null } | null;
       botUsername?: string | null;
@@ -276,11 +278,11 @@ export class HttpWorkspaceRepository implements WorkspaceRepository {
     id: string,
     purpose: TelegramGroupLinkPurpose,
   ): Promise<{ url: string; expiresAt: string }> {
-    return httpClient.post(`/workspaces/${id}/telegram-groups/link`, { purpose });
+    return this.client.post(`/workspaces/${id}/telegram-groups/link`, { purpose });
   }
 
   async addTelegramGroup(id: string, chatId: number): Promise<TelegramWorkGroup> {
-    const { group } = await httpClient.post<{ group: TelegramWorkGroup }>(
+    const { group } = await this.client.post<{ group: TelegramWorkGroup }>(
       `/workspaces/${id}/telegram-groups`,
       { chatId },
     );
@@ -288,11 +290,11 @@ export class HttpWorkspaceRepository implements WorkspaceRepository {
   }
 
   async removeTelegramGroup(id: string, chatId: number): Promise<void> {
-    await httpClient.delete<void>(`/workspaces/${id}/telegram-groups/${chatId}`);
+    await this.client.delete<void>(`/workspaces/${id}/telegram-groups/${chatId}`);
   }
 
   async confirmTelegramGroup(id: string, chatId: number): Promise<TelegramWorkGroup> {
-    const { group } = await httpClient.post<{ group: TelegramWorkGroup }>(
+    const { group } = await this.client.post<{ group: TelegramWorkGroup }>(
       `/workspaces/${id}/telegram-groups/${chatId}/confirm`,
       {},
     );
@@ -300,7 +302,7 @@ export class HttpWorkspaceRepository implements WorkspaceRepository {
   }
 
   async getTelegramGroupMembers(id: string, chatId: number): Promise<TelegramGroupMembers> {
-    const res = await httpClient.get<Partial<TelegramGroupMembers>>(
+    const res = await this.client.get<Partial<TelegramGroupMembers>>(
       `/workspaces/${id}/telegram-groups/${chatId}/members`,
     );
     return {
@@ -311,7 +313,7 @@ export class HttpWorkspaceRepository implements WorkspaceRepository {
   }
 
   async decideTelegramGroupTransfer(id: string, chatId: number, decision: 'approve' | 'reject'): Promise<void> {
-    await httpClient.post<void>(`/workspaces/${id}/telegram-groups/${chatId}/transfer/${decision}`, {});
+    await this.client.post<void>(`/workspaces/${id}/telegram-groups/${chatId}/transfer/${decision}`, {});
   }
 
   async setTelegramGroupProjects(
@@ -319,7 +321,7 @@ export class HttpWorkspaceRepository implements WorkspaceRepository {
     chatId: number,
     projectIds: readonly string[],
   ): Promise<TelegramWorkGroup> {
-    const { group } = await httpClient.put<{ group: TelegramWorkGroup }>(
+    const { group } = await this.client.put<{ group: TelegramWorkGroup }>(
       `/workspaces/${id}/telegram-groups/${chatId}/projects`,
       { projectIds },
     );
@@ -331,7 +333,7 @@ export class HttpWorkspaceRepository implements WorkspaceRepository {
     chatId: number,
     mode: TelegramWorkGroupMode,
   ): Promise<TelegramWorkGroup> {
-    const { group } = await httpClient.put<{ group: TelegramWorkGroup }>(
+    const { group } = await this.client.put<{ group: TelegramWorkGroup }>(
       `/workspaces/${id}/telegram-groups/${chatId}/mode`,
       { mode },
     );
@@ -339,7 +341,7 @@ export class HttpWorkspaceRepository implements WorkspaceRepository {
   }
 
   async listProjects(id: string): Promise<ProjectDto[]> {
-    const { projects } = await httpClient.get<{ projects: ProjectDto[] }>(`/workspaces/${id}/projects`);
+    const { projects } = await this.client.get<{ projects: ProjectDto[] }>(`/workspaces/${id}/projects`);
     return projects;
   }
 
@@ -348,7 +350,7 @@ export class HttpWorkspaceRepository implements WorkspaceRepository {
     projectId: string,
     targetWorkspaceId: string,
   ): Promise<void> {
-    await httpClient.post<void>(`/workspaces/${workspaceId}/projects/${projectId}/move`, {
+    await this.client.post<void>(`/workspaces/${workspaceId}/projects/${projectId}/move`, {
       targetWorkspaceId,
     });
   }
@@ -357,14 +359,14 @@ export class HttpWorkspaceRepository implements WorkspaceRepository {
     settings: WorkspaceAssigneeDigestSettings;
     members: WorkspaceAssigneeDigestMember[];
   }> {
-    return httpClient.get(`/workspaces/${id}/assignee-digest`);
+    return this.client.get(`/workspaces/${id}/assignee-digest`);
   }
 
   async saveAssigneeDigest(
     id: string,
     input: SaveWorkspaceAssigneeDigestInput,
   ): Promise<WorkspaceAssigneeDigestSettings> {
-    const { settings } = await httpClient.put<{ settings: WorkspaceAssigneeDigestSettings }>(
+    const { settings } = await this.client.put<{ settings: WorkspaceAssigneeDigestSettings }>(
       `/workspaces/${id}/assignee-digest`,
       input,
     );
@@ -372,11 +374,11 @@ export class HttpWorkspaceRepository implements WorkspaceRepository {
   }
 
   async sendAssigneeDigestNow(id: string): Promise<WorkspaceAssigneeDigestSendResult> {
-    return httpClient.post(`/workspaces/${id}/assignee-digest/send-now`, {});
+    return this.client.post(`/workspaces/${id}/assignee-digest/send-now`, {});
   }
 
   async listAssigneeDigestGroups(id: string): Promise<WorkspaceAssigneeDigestGroup[]> {
-    const { groups } = await httpClient.get<{ groups: WorkspaceAssigneeDigestGroup[] }>(
+    const { groups } = await this.client.get<{ groups: WorkspaceAssigneeDigestGroup[] }>(
       `/workspaces/${id}/assignee-digest/groups`,
     );
     return groups;
@@ -386,7 +388,7 @@ export class HttpWorkspaceRepository implements WorkspaceRepository {
     id: string,
     chatId: number,
   ): Promise<{ title: string | null }> {
-    return httpClient.post(`/workspaces/${id}/assignee-digest/group/resolve`, { chatId });
+    return this.client.post(`/workspaces/${id}/assignee-digest/group/resolve`, { chatId });
   }
 
   async applyCommitSyncToAll(
@@ -398,11 +400,11 @@ export class HttpWorkspaceRepository implements WorkspaceRepository {
       action: 'propose' | 'auto';
     },
   ): Promise<{ affected: number }> {
-    return httpClient.post(`/workspaces/${id}/commit-sync/apply-all`, input);
+    return this.client.post(`/workspaces/${id}/commit-sync/apply-all`, input);
   }
 
   async listKanbanColumns(id: string): Promise<Array<{ label: string; projectCount: number }>> {
-    const { columns } = await httpClient.get<{
+    const { columns } = await this.client.get<{
       columns?: Array<{ label: string; projectCount: number }>;
     }>(`/workspaces/${id}/kanban-columns`);
     return columns ?? [];
@@ -415,7 +417,7 @@ export class HttpWorkspaceRepository implements WorkspaceRepository {
     affected: number;
     skipped: ReadonlyArray<{ projectId: string; name: string; reason: string }>;
   }> {
-    const res = await httpClient.post<{
+    const res = await this.client.post<{
       affected?: number;
       skipped?: Array<{ projectId: string; name: string; reason: string }>;
     }>(`/workspaces/${id}/kanban-columns`, { label });
@@ -426,7 +428,7 @@ export class HttpWorkspaceRepository implements WorkspaceRepository {
     id: string,
     label: string,
   ): Promise<{ affected: number; movedTasks: number }> {
-    const res = await httpClient.post<{ affected?: number; movedTasks?: number }>(
+    const res = await this.client.post<{ affected?: number; movedTasks?: number }>(
       `/workspaces/${id}/kanban-columns/delete-all`,
       { label },
     );
@@ -436,7 +438,7 @@ export class HttpWorkspaceRepository implements WorkspaceRepository {
   async listCommitSyncProjects(
     id: string,
   ): Promise<Array<{ id: string; name: string; icon: string | null; commitSyncEnabled: boolean }>> {
-    const { projects } = await httpClient.get<{
+    const { projects } = await this.client.get<{
       projects: Array<{ id: string; name: string; icon: string | null; commitSyncEnabled: boolean }>;
     }>(`/workspaces/${id}/commit-sync/projects`);
     return projects;
@@ -446,7 +448,7 @@ export class HttpWorkspaceRepository implements WorkspaceRepository {
     id: string,
     enabledProjectIds: readonly string[],
   ): Promise<{ affected: number }> {
-    return httpClient.put(`/workspaces/${id}/commit-sync/projects`, {
+    return this.client.put(`/workspaces/${id}/commit-sync/projects`, {
       enabledProjectIds: [...enabledProjectIds],
     });
   }

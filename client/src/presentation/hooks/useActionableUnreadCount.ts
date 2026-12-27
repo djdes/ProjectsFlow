@@ -24,11 +24,23 @@ export function useActionableUnreadCount(): { count: number; refresh: () => void
 
   useEffect(() => {
     refresh();
-    const id = window.setInterval(refresh, POLL_MS);
-    window.addEventListener(NOTIFICATIONS_CHANGED_EVENT, refresh);
+    let debounceTimer: number | undefined;
+    const scheduleRefresh = (): void => {
+      window.clearTimeout(debounceTimer);
+      debounceTimer = window.setTimeout(() => {
+        debounceTimer = undefined;
+        refresh();
+      }, 250);
+    };
+    const onPoll = (): void => {
+      if (!document.hidden) refresh();
+    };
+    const id = window.setInterval(onPoll, POLL_MS);
+    window.addEventListener(NOTIFICATIONS_CHANGED_EVENT, scheduleRefresh);
     return () => {
+      window.clearTimeout(debounceTimer);
       window.clearInterval(id);
-      window.removeEventListener(NOTIFICATIONS_CHANGED_EVENT, refresh);
+      window.removeEventListener(NOTIFICATIONS_CHANGED_EVENT, scheduleRefresh);
     };
   }, [refresh]);
 

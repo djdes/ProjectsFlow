@@ -1,3 +1,4 @@
+import type { AcceptAndMergeTaskPr } from '../../approval-summary/AcceptAndMergeTaskPr.js';
 import type { ConfirmCloseProposal } from '../../close-proposal/ConfirmCloseProposal.js';
 import type { DismissCloseProposal } from '../../close-proposal/DismissCloseProposal.js';
 import type { SendWorkspacePersonalDigest } from '../../digest/SendWorkspacePersonalDigest.js';
@@ -77,6 +78,8 @@ export type Deps = {
   readonly createComment: CreateTaskComment;
   // Инлайн «✅ Завершить» / «↩️ Отменить» на задачных уведомлениях (nd:/nu: callback).
   readonly moveTask: MoveTask;
+  // Инлайн «🔀 Принять и смержить PR» на уведомлении о задаче на утверждении (am: callback).
+  readonly acceptAndMergeTaskPr?: Pick<AcceptAndMergeTaskPr, 'execute'>;
   readonly deleteTask: Pick<DeleteTask, 'execute'>;
   readonly sendPersonalDigestPage: (workspaceId: string, userId: string, chatId: number, messageId: number) => ReturnType<SendWorkspacePersonalDigest['execute']>;
   // Инлайн «✅ Закрыть» / «✕ Не она» на предложениях закрыть (pd:/px: callback, db/101).

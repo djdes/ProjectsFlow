@@ -2,7 +2,7 @@ import type {
   AgentDeviceRepository,
   DeviceCodeInfo,
 } from '@/application/agent/AgentDeviceRepository';
-import { httpClient } from './httpClient';
+import { httpClient, type HttpClient } from './httpClient';
 
 type InfoDto = {
   userCode: string;
@@ -12,8 +12,10 @@ type InfoDto = {
 };
 
 export class HttpAgentDeviceRepository implements AgentDeviceRepository {
+  constructor(private readonly client: HttpClient = httpClient) {}
+
   async getInfo(userCode: string): Promise<DeviceCodeInfo> {
-    const dto = await httpClient.get<InfoDto>(
+    const dto = await this.client.get<InfoDto>(
       `/agent/device/info?userCode=${encodeURIComponent(userCode)}`,
     );
     return {
@@ -25,6 +27,6 @@ export class HttpAgentDeviceRepository implements AgentDeviceRepository {
   }
 
   async approve(userCode: string, tokenName: string): Promise<void> {
-    await httpClient.post<void>('/agent/device/approve', { userCode, tokenName });
+    await this.client.post<void>('/agent/device/approve', { userCode, tokenName });
   }
 }

@@ -91,6 +91,7 @@ function toProject(row: ProjectRow): Project {
     appRepoFullName: row.appRepoFullName ?? null,
     siteSlug: row.siteSlug ?? null,
     createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
   };
 }
 

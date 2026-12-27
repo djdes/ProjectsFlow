@@ -1,3 +1,10 @@
+import {
+  ApprovalPrAlreadyClosedError,
+  ApprovalPrMergeConflictError,
+  ApprovalPrNotFoundError,
+} from '../../../domain/approval-summary/errors.js';
+import { GithubNotConnectedError } from '../../../domain/github/errors.js';
+import { NotTaskApproverError, TaskNotPendingApprovalError } from '../../../domain/task/errors.js';
 import type { Task } from '../../../domain/task/Task.js';
 import { requireTaskDeleteAccess, requireTaskReadAccess } from '../../task/taskAuthorization.js';
 import type { TaskRepository } from '../../task/TaskRepository.js';
@@ -384,5 +391,71 @@ export async function handleTaskCommentPrompt(c: Ctx, cq: TelegramCallbackQuery,
     } catch (err) {
       console.warn('[tg-webhook] comment prompt taskMessage upsert failed:', err);
     }
+  }
+}
+
+// «🔀 Принять и смержить PR» (callback `am:<taskId>`, db/201).
+export async function handleTaskAcceptAndMerge(
+  c: Ctx,
+  cq: TelegramCallbackQuery,
+  taskId: string,
+): Promise<void> {
+  const chatId = cq.message?.chat.id ?? cq.from.id;
+  const messageId = cq.message?.message_id ?? null;
+  const ctx = await resolveTaskAction(c, cq, taskId);
+  if (!ctx) return;
+  const { userId, task } = ctx;
+  if (!c.deps.acceptAndMergeTaskPr) {
+    await c.deps.client.answerCallbackQuery(cq.id, { text: 'Слияние PR недоступно.', showAlert: true });
+    return;
+  }
+  try {
+    const result = await c.deps.acceptAndMergeTaskPr.execute({
+      projectId: task.projectId,
+      taskId,
+      actorUserId: userId,
+    });
+    c.deps.notifyTaskChanged(task.projectId);
+    c.deps.notifyCommentAdded(
+      task.projectId,
+      taskId,
+      result.comment.id,
+      userId,
+      result.comment.actorKind,
+      result.comment.agentName,
+    );
+    c.deps.notifyStatusChanged(task.projectId, taskId, 'pending_approval', result.task.status, userId);
+    await c.deps.client.answerCallbackQuery(cq.id, {
+      text: `✅ Принято и смержено (PR #${result.pr.number})`,
+    });
+    const name = (await c.deps.users.getById(userId).catch(() => null))?.displayName ?? null;
+    const who = name ? ` · ${escapeHtml(name)}` : '';
+    if (messageId !== null) {
+      await c.deps.client.editMessageText({
+        chatId,
+        messageId,
+        text: `✅ <b>Принято и смержено</b>${who}\n🔀 <a href="${escapeHtml(result.pr.url)}">PR #${result.pr.number}</a>\n${escapeHtml(excerptShort(task.description, 260))}`,
+        parseMode: 'HTML',
+        disableWebPagePreview: true,
+        replyMarkup: taskCompletedKeyboard(taskId),
+      });
+    }
+  } catch (err) {
+    const message =
+      err instanceof NotTaskApproverError
+        ? 'Принять и смержить PR может только руководитель.'
+        : err instanceof TaskNotPendingApprovalError
+          ? 'Задача уже снята с утверждения.'
+          : err instanceof ApprovalPrNotFoundError
+            ? 'К задаче не привязан Pull Request.'
+            : err instanceof ApprovalPrAlreadyClosedError
+              ? err.message
+              : err instanceof ApprovalPrMergeConflictError
+                ? err.message.slice(0, 190)
+                : err instanceof GithubNotConnectedError
+                  ? 'Подключите GitHub в профиле ProjectsFlow.'
+                  : 'Не удалось смержить PR.';
+    console.warn('[tg-webhook] accept-and-merge failed:', err);
+    await c.deps.client.answerCallbackQuery(cq.id, { text: message, showAlert: true });
   }
 }

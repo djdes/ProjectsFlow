@@ -15,7 +15,7 @@ import { useContainer } from '@/infrastructure/di/container';
 import { getInitials } from '@/presentation/layout/projectIcons';
 import { formatUsd } from '@/presentation/usage/usageFormat';
 import { AdminError, errorText } from '@/presentation/components/admin/AdminState';
-import { pluralRu } from '@/presentation/components/admin/mailing/mailingFormat';
+import { plural } from '@/lib/i18n/runtime';
 import type { AdminUserActions } from './useAdminUserActions';
 import { activityText, auditText, planBadge, shortDate } from './userConsoleState';
 
@@ -203,7 +203,7 @@ export function AdminUserDrawer({
                 <Facts rows={[
                   ['Создано задач', data.activity.tasksCreated30d],
                   ['Комментариев', data.activity.comments30d],
-                  ['Расход ИИ', <>{formatUsd(data.usage.costUsd30d)} <span className="text-muted-foreground">· {data.usage.runs30d} {pluralRu(data.usage.runs30d, 'запуск', 'запуска', 'запусков')}, всего {formatUsd(data.usage.costUsdTotal)}</span></>],
+                  ['Расход ИИ', <>{formatUsd(data.usage.costUsd30d)} <span className="text-muted-foreground">· {data.usage.runs30d} {plural(data.usage.runs30d, 'запуск', 'запуска', 'запусков')}, всего {formatUsd(data.usage.costUsdTotal)}</span></>],
                 ]} />
               </Section>
 
@@ -214,7 +214,7 @@ export function AdminUserDrawer({
                       <li key={w.id} className="flex min-w-0 items-center gap-2">
                         <span className="min-w-0 truncate">{w.name}</span>
                         <span className="ms-auto shrink-0 text-meta text-muted-foreground">
-                          {w.kind === 'default' ? 'личное · ' : ''}{ROLE_RU[w.role] ?? w.role} · {w.memberCount} {pluralRu(w.memberCount, 'участник', 'участника', 'участников')}
+                          {w.kind === 'default' ? 'личное · ' : ''}{ROLE_RU[w.role] ?? w.role} · {w.memberCount} {plural(w.memberCount, 'участник', 'участника', 'участников')}
                         </span>
                       </li>
                     ))}
@@ -231,7 +231,7 @@ export function AdminUserDrawer({
                         <li key={p.id} className="flex min-w-0 items-center gap-2">
                           <Link to={`/projects/${p.id}`} className="min-w-0 truncate hover:underline focus-visible:underline">{p.name}</Link>
                           <span className="ms-auto shrink-0 text-meta tabular-nums text-muted-foreground">
-                            {ROLE_RU[p.role] ?? p.role} · {p.taskCount} {pluralRu(p.taskCount, 'задача', 'задачи', 'задач')}
+                            {ROLE_RU[p.role] ?? p.role} · {p.taskCount} {plural(p.taskCount, 'задача', 'задачи', 'задач')}
                           </span>
                         </li>
                       ))}

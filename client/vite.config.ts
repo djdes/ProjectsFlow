@@ -17,12 +17,16 @@ function pwaServiceWorker(): Plugin {
     writeBundle(options, bundle) {
       const outDir = options.dir ?? path.resolve(__dirname, 'dist');
       const html = readFileSync(path.join(outDir, 'index.html'), 'utf8');
-      const assets = Object.keys(bundle)
+      const allAssets = Object.keys(bundle)
         .filter((file) => file.startsWith('assets/') && !file.startsWith('assets/i18n-'))
         .map((file) => `/${file}`)
         .sort();
+      // Exclude very heavy/rare lazy chunks and unused font subsets from background warm-cache
+      // (runtime fetch handler in sw.js still caches them on first visit).
+      const WARM_EXCLUDE = /(?:^|\/)(?:docx-preview|AdminPage|ProjectStudioPage)[^/]*\.js$|(?:greek|vietnamese|latin-ext|cyrillic-ext)[^/]*\.woff2$/i;
+      const assets = allAssets.filter((file) => !WARM_EXCLUDE.test(file));
       const entry = [...new Set([...html.matchAll(/\b(?:src|href)="(\/assets\/[^"]+)"/g)].map((m) => m[1]))];
-      const build = createHash('sha256').update(html).update(assets.join('\n')).digest('hex').slice(0, 12);
+      const build = createHash('sha256').update(html).update(allAssets.join('\n')).digest('hex').slice(0, 12);
       const swPath = path.join(outDir, 'sw.js');
       let sw = readFileSync(swPath, 'utf8');
       const inject = (pattern: RegExp, line: string): void => {

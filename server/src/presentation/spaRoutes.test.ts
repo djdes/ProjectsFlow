@@ -5,7 +5,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import type { AddressInfo } from 'node:net';
-import { isBoardHost, isKnownSpaPath, isSpaNotFound } from './spaRoutes.js';
+import { isBoardHost, isKnownSpaPath, isSpaNotFound, shouldNoindexSpa } from './spaRoutes.js';
 
 const routesFile = resolve(
   dirname(fileURLToPath(import.meta.url)),
@@ -68,4 +68,14 @@ test('spaRoutes: status 404 keeps the SPA body and adds noindex', async (t) => {
   const hit = await fetch(`${base}/projects/p1`);
   assert.equal(hit.status, 200);
   assert.equal(hit.headers.get('x-robots-tag'), null);
+});
+
+test('private SPA routes stay out of search, public boards and legal pages keep their policy', () => {
+  for (const path of ['/login', '/register/', '/reset-password', '/forgot-password', '/invite/abc', '/admin', '/ai/c/x', '/projects/x']) {
+    assert.equal(shouldNoindexSpa(path, 'projectsflow.ru'), true, path);
+    assert.equal(shouldNoindexSpa(path, 'my-board.projectsflow.ru'), false, path);
+  }
+  for (const path of ['/', '/privacy', '/terms/', '/p/roadmap', '/p/roadmap/t/x', '/blog/']) {
+    assert.equal(shouldNoindexSpa(path, 'projectsflow.ru'), false, path);
+  }
 });

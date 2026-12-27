@@ -36,7 +36,7 @@ import { db } from '../../infrastructure/db/index.js';
 import { idGenerator } from '../../infrastructure/id/idGenerator.js';
 import { projectMemberRepo, projectRepo, userRepo, workerPolicy } from '../core.js';
 import { activityRecorder, notifyCommentAdded, notifyStatusChanged, notifyTaskChanged } from '../notifications.js';
-import { MAX_ATTACHMENT_BYTES, aiPromptJobRepo, appBaseUrl, attachmentStorage, commentAcknowledgementRepo, digestSettingsRepo, emailSender, gitTokenDelegationRepo, githubApi, githubTokenRepo, hiddenTaskIds, repoAccessSecret, resolveTaskOrigin, sendAgentTelegramNotification, serverHandlesAiPromptMode, taskApprovalService, taskAttachmentRepo, taskCommentRepo, taskCommitRepo, taskRepo, taskVersionRecorder, taskVersionRepo, telegramClient } from '../taskServices.js';
+import { MAX_ATTACHMENT_BYTES, advanceUnblockedDependents, aiPromptJobRepo, appBaseUrl, attachmentStorage, commentAcknowledgementRepo, digestSettingsRepo, emailSender, gitTokenDelegationRepo, githubApi, githubTokenRepo, hiddenTaskIds, manageTaskDependencies, repoAccessSecret, resolveTaskOrigin, sendAgentTelegramNotification, serverHandlesAiPromptMode, taskApprovalService, taskAttachmentRepo, taskCommentRepo, taskCommitRepo, taskRepo, taskVersionRecorder, taskVersionRepo, telegramClient } from '../taskServices.js';
 import { commentNotificationLogRepo, createTaskCommentUseCase, dispatchCommentNotifications, maybeReopenForClarification, rejectTaskApprovalUseCase, withdrawTaskApprovalUseCase } from '../messaging.js';
 import { broadcastTelegramByTask, enqueueAiPromptJob } from '../telegramComposer.js';
 import { liveRepo, taskMergeAccessCheck } from '../liveAndChat.js';
@@ -89,9 +89,11 @@ export const tasksHttpDeps: AppDeps['tasks'] = {
   moveTask: new MoveTask({
     projects: projectRepo,
     approval: taskApprovalService,
+    workerPolicy,
     members: projectMemberRepo,
     tasks: taskRepo,
     activityRecorder,
+    advanceUnblockedDependents,
   }),
   deleteTask: new DeleteTask({
     projects: projectRepo,
@@ -294,4 +296,9 @@ export const tasksHttpDeps: AppDeps['tasks'] = {
     appUrl: appBaseUrl,
   }),
   projectRepo,
+};
+
+export const taskDependenciesHttpDeps: AppDeps['taskDependencies'] = {
+  manage: manageTaskDependencies,
+  notifyTaskChanged,
 };
