@@ -43,6 +43,7 @@ const KNOWN: readonly RegExp[] = [
   '/desktop-notes',
   `/workspaces/${SEG}/settings`,
   '/admin',
+  '/admin/seo',
 ].map((p) => new RegExp(`^${p}/?$`));
 
 /** True when the path is a route the SPA renders (not its catch-all NotFoundPage). */

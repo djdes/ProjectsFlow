@@ -8,13 +8,12 @@ import { libraryPaths } from '@/data/library';
 export const GET: APIRoute = async () => {
   const posts = await publishedPosts();
 
-  const urls: { loc: string; priority: string; lastmod?: string }[] = [
-    { loc: `${SITE}/`, priority: '1.0' },
-    { loc: `${SITE}/blog/`, priority: '0.8' },
-    ...libraryPaths.map(path => ({ loc: SITE + path, priority: '0.7' })),
+  const urls: { loc: string; lastmod?: string }[] = [
+    { loc: `${SITE}/` },
+    { loc: `${SITE}/blog/` },
+    ...libraryPaths.map(path => ({ loc: SITE + path })),
     ...posts.map((p) => ({
       loc: `${SITE}/blog/${p.id}/`,
-      priority: '0.7',
       lastmod: p.data.date.toISOString().slice(0, 10),
     })),
   ];
@@ -24,7 +23,7 @@ export const GET: APIRoute = async () => {
 ${urls
   .map(
     (u) =>
-      `  <url><loc>${u.loc}</loc>${u.lastmod ? `<lastmod>${u.lastmod}</lastmod>` : ''}<changefreq>weekly</changefreq><priority>${u.priority}</priority></url>`,
+      `  <url><loc>${u.loc}</loc>${u.lastmod ? `<lastmod>${u.lastmod}</lastmod>` : ''}</url>`,
   )
   .join('\n')}
 </urlset>

@@ -1,0 +1,78 @@
+import { Router, json, type Request, type Response } from 'express';
+import { z } from 'zod';
+import { articlePath, SeoError } from '../../domain/seo/Article.js';
+import { diagnose, kinds } from '../../domain/seo/Reports.js';
+import type { SeoService } from '../../application/seo/SeoService.js';
+import { requireAdmin } from '../middleware/requireAdmin.js';
+import { requireAuth } from '../middleware/requireAuth.js';
+import { renderArticle } from './public.js';
+import { articleEdit, manualRows, syncParams } from './schemas.js';
+
+function handler(fn: (req: Request, res: Response) => Promise<unknown>) {
+  return (req: Request, res: Response, next: (err?: unknown) => void) => {
+    void fn(req, res).catch(err => {
+      if (err instanceof z.ZodError) {
+        res.status(400).json({ error: 'invalid', message: 'Проверьте поля и формат значений.', fields: err.issues.map(i => i.path.join('.')) });
+      } else if (err instanceof SeoError) {
+        const status = { invalid: 400, conflict: 409, provider: 502, unavailable: 503, not_found: 404 };
+        res.status(status[err.code]).json({ error: err.code, message: err.message });
+      } else next(err);
+    });
+  };
+}
+
+export function seoRouter(seo: SeoService) {
+  const router = Router();
+  router.use(requireAuth, requireAdmin);
+  async function health() {
+    await seo.initialize();
+    const audit = await seo.files.audit();
+    const posts = seo.published();
+    const editorial = posts.map(p => ({
+      path: articlePath(p), h1: p.title, title: p.title + ' · ProjectsFlow', description: p.description,
+      links: ['/blog/', '/'], schemas: ['BlogPosting', 'BreadcrumbList'],
+      bytes: Buffer.byteLength(renderArticle(p, posts.filter(v => v.slug === p.slug))),
+    }));
+    const check = seo.check?.status();
+    const pages = diagnose([...audit.pages, ...editorial]).map(page => {
+      const probe = check?.results[page.path];
+      return { ...page, probe, warnings: [...page.warnings, ...(probe?.warnings ?? [])] };
+    });
+    const index = await seo.index?.preview(audit, posts);
+    return { builtAt: audit.builtAt, pages, providers: seo.configured(), index,
+      check: check && { running: check.running, total: check.total, completed: check.completed, started: check.started } };
+  }
+  router.get('/health', handler(async (_req, res) => res.json(await health())));
+  router.post('/indexnow', handler(async (req, res) => {
+    if (!seo.index) throw new SeoError('unavailable', 'IndexNow не настроен.');
+    const { version } = z.object({ version:z.string().regex(/^[a-f0-9]{64}$/) }).strict().parse(req.body);
+    await seo.initialize();
+    res.json(await seo.index.send(await seo.files.audit(), seo.published(), version));
+  }));
+  router.post('/check', handler(async (_req, res) => {
+    if (!seo.check) throw new SeoError('unavailable', 'Проверка доступна на основном сайте.');
+    res.json({ started: seo.check.start((await health()).pages) });
+  }));
+  router.get('/articles', handler(async (_req, res) => {
+    const articles = await seo.editorial();
+    res.json({ articles, visible: seo.published().map(articlePath) });
+  }));
+  router.post('/articles', handler(async (req, res) => {
+    res.json(await seo.save(articleEdit.parse(req.body), req.user!.id));
+  }));
+  router.get('/records/:kind', handler(async (req, res) => {
+    const kind = z.enum(kinds).parse(req.params.kind);
+    res.json({ rows: await seo.list(kind), providers: seo.configured() });
+  }));
+  // Up to 200 KB of CSV can exceed the common body limit after conversion to JSON.
+  router.post('/records', json({limit:'512kb'}), handler(async (req, res) => {
+    const rows = manualRows.parse(req.body);
+    await seo.record(rows, req.user!.id);
+    res.json({ count: rows.length });
+  }));
+  router.post('/sync', handler(async (req, res) => {
+    const { provider, from, to } = syncParams.parse(req.body);
+    res.json({ count: await seo.sync(provider, from, to, req.user!.id) });
+  }));
+  return router;
+}

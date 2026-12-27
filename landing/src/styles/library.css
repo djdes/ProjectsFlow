@@ -31,12 +31,12 @@
 .library h1 em { font-style: normal; color: oklch(var(--subtle)); }
 .library .lead { max-inline-size: 68ch; margin-block: 22px 40px; font-size: clamp(18px, 2vw, 22px); color: oklch(var(--subtle)); }
 .library .shelf { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 16px; }
-.library :where(.shelf a,aside,.paper,.calc) {
+.library :where(.shelf > a,aside,.paper,.calc) {
   border-radius: 22px; padding: clamp(20px, 2.4vw, 32px);
   background: oklch(var(--panel)); border: 1px solid oklch(var(--edge));
 }
-.library .shelf a { display: block; position: relative; }
-.library .shelf a:hover { border-color: oklch(var(--accent)); }
+.library .shelf > a { display: block; position: relative; }
+.library .shelf > a:hover { border-color: oklch(var(--accent)); }
 .library .marker { color: oklch(var(--accent)); font: 500 14px "JetBrains Mono Variable", monospace; }
 .library .arrow { position: absolute; inset-block-start: 18px; inset-inline-end: 24px; font-size: 23px; }
 .library h2 { font-weight: 540; font-size: clamp(23px, 2.3vw, 32px); line-height: 1.24; letter-spacing: -.03em; margin-block: 40px 14px; }

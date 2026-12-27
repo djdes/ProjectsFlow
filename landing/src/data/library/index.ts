@@ -16,7 +16,7 @@ export const sections = [
   { id: 'glossary', name: 'Словарь', title: 'Словарь разработки и управления проектами', description: 'Что означают термины из задач, планирования и разработки. Простые определения с примерами и разбором частых ошибок.', entries: glossary },
 ] as const;
 
-export const libraryPaths = ['/resources/', ...sections.flatMap(s => [
+export const libraryPaths = ['/resources/', '/pricing/', ...sections.flatMap(s => [
   `/${s.id}/`, ...s.entries.map(e => `/${s.id}/${e.slug}/`),
 ])];
 

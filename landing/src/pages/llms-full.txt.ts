@@ -17,7 +17,10 @@ export const GET: APIRoute = async () => {
     `> ${SITE_DESCRIPTION}`,
     '',
     `- Сайт: ${SITE_URL}/ (Markdown: ${SITE_URL}/index.md)`,
-    ...sections.map(s => '- [' + s.name + '](' + SITE_URL + '/' + s.id + '/): ' + s.description),
+    ...sections.flatMap(s => [
+      '- [' + s.name + '](' + SITE_URL + '/' + s.id + '/) — ' + s.description,
+      ...s.entries.map(e => '  - [' + e.title + '](' + SITE_URL + '/' + s.id + '/' + e.slug + '.md)'),
+    ]),
     `- Журнал: ${SITE_URL}/blog/ (Markdown: ${SITE_URL}/blog.md)`,
     `- Краткий индекс: ${SITE_URL}/llms.txt`,
     '',

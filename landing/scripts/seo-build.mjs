@@ -1,5 +1,6 @@
 // Inspect the HTML that will actually ship. No browser, DB or network required.
 import { readFile, mkdir, writeFile, readdir, access } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import { join, dirname, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'parse5';
@@ -23,7 +24,19 @@ const rss = await read('rss.xml');
 const articles = paths.filter(path => /^\/blog\/[^/]+\/$/.test(path));
 assert.deepEqual([...rss.matchAll(/<guid isPermaLink="true">(.*?)<\/guid>/g)].map(m => m[1]).sort(),
   articles.map(p => site + p).sort(), 'RSS and blog disagree');
-assert.ok((await read('robots.txt')).includes('Sitemap: ' + site + '/sitemap.xml'));
+const robots = await read('robots.txt');
+assert.ok(robots.includes('Sitemap: ' + site + '/sitemap.xml'));
+// The site uses one wildcard group with literal prefix rules. Fail closed if its format changes.
+assert.deepEqual([...robots.matchAll(/^User-agent:\s*(.+)$/gmi)].map(m => m[1].trim()), ['*']);
+const rules = [...robots.matchAll(/^(Allow|Disallow):[ \t]*(\/\S*)/gmi)].map(([, action, prefix]) => {
+  assert.doesNotMatch(prefix, /[*$]/);
+  return { allowed: action.toLowerCase() === 'allow', prefix };
+}).sort((a,b) => b.prefix.length - a.prefix.length || Number(b.allowed) - Number(a.allowed));
+for (const path of paths) {
+  assert.notEqual(rules.find(r => path.startsWith(r.prefix))?.allowed, false, 'Blocked by robots.txt: ' + path);
+}
+assert.ok((await read('blog/index.html')).includes('<div id="editorial-posts"></div>'), 'Editorial insertion point missing');
+assert.doesNotMatch(sitemap, /<changefreq>/);
 
 function* walk(node) {
   yield node;
@@ -73,6 +86,11 @@ for (const path of paths) {
   assert.equal(tags('h1').length, 1, path + ' H1');
   const h1 = text(tags('h1')[0]).replace(/\s+/g, ' ');
   assert.ok(title && description && h1, path + ' metadata');
+  assert.equal(meta('og:title'), title);
+  assert.equal(meta('og:description'), description);
+  assert.equal(meta('twitter:title'), title);
+  assert.equal(meta('twitter:description'), description);
+  assert.ok((title.match(/ProjectsFlow/g) ?? []).length <= 1, path + ' repeated brand');
   assert.ok(!meta('robots').includes('noindex'), path + ' noindex');
   assert.deepEqual(link('canonical').map(n => attr(n,'href')), [site + path], path + ' canonical');
   assert.equal(meta('og:url'), site + path);
@@ -82,7 +100,9 @@ for (const path of paths) {
   images.add(og);
   assert.equal(meta('twitter:image'), og);
   if (path !== '/') await card(new URL(og).pathname, h1, sections[path.split('/')[1]] ?? 'ProjectsFlow');
-  for (const node of link('alternate')) {
+  const alternate = link('alternate');
+  assert.equal(alternate.filter(n => attr(n,'type') === 'text/markdown').length,1,path + ' Markdown');
+  for (const node of alternate) {
     const target = new URL(attr(node, 'href'), site);
     if (target.origin === site) await access(join(dist, target.pathname));
   }
@@ -99,7 +119,10 @@ for (const path of paths) {
     if (url.hash) targets.push([path, url.pathname, decodeURIComponent(url.hash.slice(1))]);
     links.add(url.pathname);
   }
-  report.push({ path, title, description, h1, schemas, bytes: Buffer.byteLength(html), links: [...links] });
+  const fingerprint = createHash('sha256').update(JSON.stringify([
+    title, description, h1, schemas, [...links], text(tags('main')[0]).replace(/\s+/g,' '),
+  ])).digest('hex');
+  report.push({ path, title, description, h1, schemas, fingerprint, bytes: Buffer.byteLength(html), links: [...links] });
 }
 for (const field of ['title','description']) {
   const seen = new Set();

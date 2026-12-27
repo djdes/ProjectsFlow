@@ -1,3 +1,4 @@
+import { withAnalytics } from '../seo/analytics.js';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { resolve, sep } from 'node:path';
@@ -66,8 +67,8 @@ export function resolveLandingMarkdownFile(landingDist: string, rawPath: string)
   } else if (clean === '/blog' || clean === '/blog.md') {
     rel = 'blog.md';
   } else {
-    const m = clean.match(/^\/blog\/([a-z0-9-]+?)(?:\.md)?$/i);
-    if (m && m[1]) rel = `blog/${m[1]}.md`;
+    const m = clean.match(/^\/((?:resources|pricing)|(?:blog|features|tools|knowledge|templates|compare|solutions|glossary)(?:\/[a-z0-9-]+)?)(?:\.md)?$/);
+    if (m?.[1]) rel = m[1] + '.md';
   }
   if (!rel) return null;
   const abs = resolve(landingDist, rel);
@@ -98,6 +99,7 @@ export async function sendLandingHtmlWithAuth(
   res: Response,
   filePath: string,
   isAuthed: boolean,
+  enrich?: (html: string) => string,
 ): Promise<void> {
   let html = await readFile(filePath, 'utf8');
   if (isAuthed) {
@@ -106,7 +108,7 @@ export async function sendLandingHtmlWithAuth(
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   res.setHeader('Cache-Control', 'no-cache');
   res.setHeader('Vary', 'Accept, Cookie');
-  res.status(200).send(html);
+  res.status(200).send(withAnalytics(enrich ? enrich(html) : html));
 }
 
 function escapeXml(value: string): string {
@@ -128,7 +130,7 @@ export async function buildMergedSitemapXml(
   const extraEntries = indexedBoards
     .map((b) => {
       const lastmod = b.updatedAt.slice(0, 10);
-      return `  <url><loc>${escapeXml(`${base}/p/${b.slug}`)}</loc><lastmod>${escapeXml(lastmod)}</lastmod><changefreq>weekly</changefreq><priority>0.6</priority></url>`;
+      return `  <url><loc>${escapeXml(`${base}/p/${b.slug}`)}</loc><lastmod>${escapeXml(lastmod)}</lastmod></url>`;
     })
     .join('\n');
 
