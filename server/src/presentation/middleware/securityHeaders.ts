@@ -12,6 +12,7 @@ export function securityHeaders(baseDomain = 'projectsflow.ru') {
       && hostname !== `www.${baseDomain}`
       && hostname !== `api.${baseDomain}`
       && hostname !== `app.${baseDomain}`;
+    const isPublicIntakeEmbed = req.path === '/f' || req.path.startsWith('/f/');
     if (isResultSubdomain) {
       // Результат проекта можно встроить ТОЛЬКО в основной интерфейс ProjectsFlow. XFO
       // не умеет allowlist разных origin, поэтому на result-subdomain полагаемся на CSP.
@@ -20,6 +21,10 @@ export function securityHeaders(baseDomain = 'projectsflow.ru') {
         'Content-Security-Policy',
         `frame-ancestors https://${baseDomain} https://www.${baseDomain}`,
       );
+    } else if (isPublicIntakeEmbed) {
+      // Публичная форма обращений (/f/:slug) встраивается через iframe-виджет на сайты клиентов.
+      res.removeHeader('X-Frame-Options');
+      res.setHeader('Content-Security-Policy', 'frame-ancestors *');
     } else {
       res.setHeader('X-Frame-Options', 'DENY');
       res.setHeader('Content-Security-Policy', "frame-ancestors 'none'");
@@ -45,6 +50,12 @@ const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 export function csrfOriginGuard(sessionCookieName: string) {
   return (req: Request, res: Response, next: NextFunction): void => {
     if (SAFE_METHODS.has(req.method)) {
+      next();
+      return;
+    }
+    // Публичная отправка форм обращений не использует сессионную куку (и может вызываться
+    // из iframe-виджета на стороннем сайте, даже если у человека есть сессия PF).
+    if (req.path.startsWith('/public/intake/')) {
       next();
       return;
     }

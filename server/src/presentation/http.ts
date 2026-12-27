@@ -380,6 +380,10 @@ import type { AiSpend } from './middleware/requireAiGateway.js';
 import './types.js'; // глобальное расширение Express.Request
 import type { GetDeploymentStatus } from '../application/deployment/GetDeploymentStatus.js';
 import { deploymentRouter } from './deployment/routes.js';
+import type { ManageIntakeForms } from '../application/intake/ManageIntakeForms.js';
+import type { SubmitIntakeForm } from '../application/intake/SubmitIntakeForm.js';
+import type { TrackIntakeSubmission } from '../application/intake/TrackIntakeSubmission.js';
+import { projectIntakeRouter, publicIntakeRouter } from './intake/routes.js';
 import { isSpaNotFound } from './spaRoutes.js';
 
 export type AppDeps = {
@@ -603,6 +607,14 @@ export type AppDeps = {
     readonly projects: ProjectRepository;
     readonly coverStorage: AttachmentStorage;
     readonly snapshotCache?: PublicBoardSnapshotCache;
+  };
+  // Портал обращений клиентов (db/206): публичные формы + трекинг + настройки проекта.
+  readonly intake?: {
+    readonly manage: ManageIntakeForms;
+    readonly submit: SubmitIntakeForm;
+    readonly track: TrackIntakeSubmission;
+    readonly rateLimiter: InMemoryRateLimiter;
+    readonly appUrl: string;
   };
   readonly siteEditor: {
     readonly service: SiteEditorService;
@@ -1225,6 +1237,11 @@ export function createApp(deps: AppDeps): CreatedApp {
   }));
   // Публичная доска (Publish to web, db/096) — анонимный доступ по slug, БЕЗ requireAuth.
   app.use('/api/public/boards', publicBoardRouter(deps.public));
+  // Портал обращений клиентов (db/206): анонимные формы, трекинг, виджет + CRUD в проекте.
+  if (deps.intake) {
+    app.use('/api/public/intake', publicIntakeRouter(deps.intake));
+    app.use('/api/projects', projectIntakeRouter({ manage: deps.intake.manage }));
+  }
   app.use('/api/notifications', notificationsRouter(deps.notifications));
   app.use('/api/recent-task-views', recentTaskViewsRouter(deps.recentTaskViews));
   app.use('/api/projects', projectAnalyticsRouter(deps.projectAnalytics));

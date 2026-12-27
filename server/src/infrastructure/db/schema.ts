@@ -2835,3 +2835,55 @@ export const approvalSummaries = mysqlTable('approval_summaries', {
   summary: text('summary').notNull(),
   generatedAt: timestamp('generated_at').notNull().defaultNow(),
 });
+
+// ============================================================================
+// project_intake_forms / intake_submissions — миграция db/206.
+// Публичный портал обращений клиентов: формы по slug, опциональный ИИ-триаж в
+// Backlog-задачу, скриншоты и read-only трекинг статуса по 32-hex токену.
+// ============================================================================
+export const projectIntakeForms = mysqlTable(
+  'project_intake_forms',
+  {
+    id: char('id', { length: 36 }).notNull().primaryKey(),
+    projectId: char('project_id', { length: 36 }).notNull(),
+    slug: varchar('slug', { length: 80 }).notNull(),
+    title: varchar('title', { length: 160 }).notNull(),
+    description: text('description'),
+    enabled: tinyint('enabled').notNull().default(1),
+    autoTriageAi: tinyint('auto_triage_ai').notNull().default(1),
+    fieldsJson: text('fields_json'),
+    createdAt: timestamp('created_at').notNull().default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: timestamp('updated_at')
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`)
+      .$onUpdate(() => new Date()),
+  },
+  (t) => [
+    uniqueIndex('uq_intake_form_slug').on(t.slug),
+    index('idx_intake_forms_project').on(t.projectId),
+  ],
+);
+
+export type ProjectIntakeFormRow = typeof projectIntakeForms.$inferSelect;
+export type NewProjectIntakeFormRow = typeof projectIntakeForms.$inferInsert;
+
+export const intakeSubmissions = mysqlTable(
+  'intake_submissions',
+  {
+    id: char('id', { length: 36 }).notNull().primaryKey(),
+    formId: char('form_id', { length: 36 }).notNull(),
+    projectId: char('project_id', { length: 36 }).notNull(),
+    taskId: char('task_id', { length: 36 }).notNull(),
+    trackingToken: char('tracking_token', { length: 32 }).notNull(),
+    submitterName: varchar('submitter_name', { length: 120 }),
+    submitterEmail: varchar('submitter_email', { length: 200 }),
+    createdAt: timestamp('created_at').notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [
+    uniqueIndex('uq_intake_tracking_token').on(t.trackingToken),
+    index('idx_intake_submissions_form_created').on(t.formId, t.createdAt),
+  ],
+);
+
+export type IntakeSubmissionRow = typeof intakeSubmissions.$inferSelect;
+export type NewIntakeSubmissionRow = typeof intakeSubmissions.$inferInsert;

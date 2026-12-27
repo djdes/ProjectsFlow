@@ -79,6 +79,7 @@ const WRITE_SCOPES: ReadonlyArray<readonly [RegExp, (match: RegExpMatchArray) =>
   // Own preferences and saved board views change only themselves.
   [/^\/me\/(ui-prefs|kanban-colors)$/, (m) => exactly(`/me/${m[1]}`)],
   [/^\/projects\/([^/]+)\/views(\/|$)/, (m) => under(`/projects/${m[1]}/views`)],
+  [/^\/projects\/([^/]+)\/intake-forms(\/|$)/, () => null],
   // The order of the project list and the favourites.
   [/^\/projects\/(reorder|reorder-favorites)$/, () => exactly('/projects')],
   [/^\/projects\/([^/]+)\/favorite$/, (m) => (path) => path === '/projects' || path === `/projects/${m[1]}`],

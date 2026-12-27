@@ -46,6 +46,7 @@ export function prefersMarkdown(acceptHeader: string | undefined): boolean {
 export function shouldSkipSessionLookup(req: Pick<Request, 'method' | 'path'>): boolean {
   const p = req.path || '/';
   if (!p.startsWith('/api/') && p !== '/api') return true;
+  if (p.startsWith('/api/public/intake/')) return true;
   if (req.method !== 'GET' && req.method !== 'HEAD') return false;
   if (p === '/api/health') return true;
   if (p.startsWith('/api/public/boards/')) {

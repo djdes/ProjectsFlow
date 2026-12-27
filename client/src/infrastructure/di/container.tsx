@@ -100,6 +100,8 @@ import type { ActivityRepository } from "@/application/activity/ActivityReposito
 import { HttpUsageRepository } from "@/infrastructure/http/HttpUsageRepository";
 import { HttpPublicBoardRepository } from "@/infrastructure/http/HttpPublicBoardRepository";
 import type { PublicBoardRepository } from "@/application/public/PublicBoardRepository";
+import { HttpIntakeRepository } from "@/infrastructure/http/HttpIntakeRepository";
+import type { IntakeRepository } from "@/application/intake/IntakeRepository";
 import type { BoardViewRepository } from "@/application/project/BoardViewRepository";
 import type { TaskTemplateRepository } from "@/application/task/TaskTemplateRepository";
 import type { WorkspaceTaskTemplateRepository } from "@/application/task/WorkspaceTaskTemplateRepository";
@@ -186,6 +188,7 @@ type Container = {
   getUsage: GetUsage;
   changePlan: ChangePlan;
   publicBoardRepository: PublicBoardRepository;
+  intakeRepository: IntakeRepository;
   boardViewRepository: BoardViewRepository;
   taskTemplateRepository: TaskTemplateRepository;
   // Шаблоны задач пространства (db/187): «Сохранить как шаблон» и «Шаблон» в новой задаче.
@@ -303,6 +306,7 @@ function buildContainer(): Container {
     getUsage: new GetUsage(usageRepo),
     changePlan: new ChangePlan(usageRepo),
     publicBoardRepository: publicBoardRepo,
+    intakeRepository: new HttpIntakeRepository(),
     boardViewRepository: boardViewRepo,
     taskTemplateRepository: taskTemplateRepo,
     workspaceTaskTemplateRepository: new HttpWorkspaceTaskTemplateRepository(),
@@ -347,6 +351,7 @@ export function WorkspaceContainerProvider({ workspaceId, children }: { workspac
     const taskAssigneeRepository = new HttpTaskAssigneeRepository(client);
     return {
       ...parent, projectRepository, taskRepository, taskAssigneeRepository,
+      intakeRepository: new HttpIntakeRepository(client),
       statsRepository: new HttpStatsRepository(client),
       recordTaskView: new RecordTaskView(new HttpRecentTaskViewRepository(client)),
       listProjects: new ListProjects(projectRepository),

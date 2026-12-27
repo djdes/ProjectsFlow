@@ -11,7 +11,11 @@ import { DeleteWorkspaceInvite } from '../../application/workspace/DeleteWorkspa
 import { DesktopNotesService } from '../../application/desktop-notes/DesktopNotesService.js';
 import { DrizzleApprovalSummaryRepository } from '../../infrastructure/repositories/DrizzleApprovalSummaryRepository.js';
 import { DrizzleDesktopNoteRepository } from '../../infrastructure/repositories/DrizzleDesktopNoteRepository.js';
+import { DrizzleIntakeRepository } from '../../infrastructure/repositories/DrizzleIntakeRepository.js';
 import { DrizzleWorkspaceTaskTemplateRepository } from '../../infrastructure/repositories/DrizzleWorkspaceTaskTemplateRepository.js';
+import { ManageIntakeForms } from '../../application/intake/ManageIntakeForms.js';
+import { SubmitIntakeForm } from '../../application/intake/SubmitIntakeForm.js';
+import { TrackIntakeSubmission } from '../../application/intake/TrackIntakeSubmission.js';
 import { GetApprovalSummary } from '../../application/approval-summary/GetApprovalSummary.js';
 import { GetInviteByToken } from '../../application/project/GetInviteByToken.js';
 import { GetProjectActivity } from '../../application/project/GetProjectActivity.js';
@@ -42,7 +46,7 @@ import { db } from '../../infrastructure/db/index.js';
 import { idGenerator } from '../../infrastructure/id/idGenerator.js';
 import { now, projectInviteRepo, projectMemberRepo, projectRepo, projectSharingRepo, projectViewRepo, recentTaskViewRepo, resolveActiveWorkspace, resolveWorkspaceId, userRepo, workerPolicy, workspaceInviteRepo, workspaceProjectAccessRepo, workspaceRepo, workspaceService } from '../core.js';
 import { activityRecorder, activityRepo, getActivityFeed, notificationActionStates, notificationAlerts, notificationHub, notificationRepo, notifyStatusChanged, notifyTaskChanged, pushNotificationDispatcher, pushSubscriptionRepo, realtimeHub, vapidKeys } from '../notifications.js';
-import { agentRateLimiter, appBaseUrl, attachmentStorage, automationRepo, commentAcknowledgementRepo, createWorkspaceInvite, deliverWorkspaceInvites, hiddenTaskIds, llmTextGenerator, projectNotifier, resolveDefaultDispatcher, resolveTaskOrigin, taskApprovalService, taskAttachmentRepo, taskCommentRepo, taskCommitRepo, taskRepo, taskVersionRepo, telegramGroupMembers, telegramWorkGroups, workspaceNeighborsRepo, mayEmailInvite } from '../taskServices.js';
+import { agentRateLimiter, aiPromptLlm, appBaseUrl, attachmentStorage, automationRepo, commentAcknowledgementRepo, createWorkspaceInvite, deliverWorkspaceInvites, hiddenTaskIds, llmTextGenerator, projectNotifier, resolveDefaultDispatcher, resolveTaskOrigin, taskApprovalService, taskAttachmentRepo, taskCommentRepo, taskCommitRepo, taskRepo, taskVersionRepo, telegramGroupMembers, telegramWorkGroups, workspaceNeighborsRepo, mayEmailInvite } from '../taskServices.js';
 import { submitSupportTicket } from '../messaging.js';
 import { telegramGroupOnboarding } from '../telegramComposer.js';
 import { MAX_SITE_BYTES, SITE_BASE_DOMAIN, appAnalyticsRuntime, appBackendRepo, appDashboardSettingsRepo, appRuntime, getAppBackendStatus, getAppTraffic, manageAppAuthProviders, provisionAppBackend, siteArtifactRepo, siteArtifactStorage } from '../sitesAndApps.js';
@@ -349,4 +353,43 @@ export const appBackendHttpDeps: AppDeps['appBackend'] = {
 export const appTrafficHttpDeps: AppDeps['appTraffic'] = {
   getAppTraffic,
   recordRuntime: appAnalyticsRuntime,
+};
+
+// Портал обращений клиентов (db/206): публичные формы, ИИ-триаж в Backlog и read-only трекинг.
+const intakeRepo = new DrizzleIntakeRepository(db);
+export const intakeHttpDeps: NonNullable<AppDeps['intake']> = {
+  manage: new ManageIntakeForms({
+    intake: intakeRepo,
+    projects: projectRepo,
+    members: projectMemberRepo,
+    idGen: idGenerator,
+    appUrl: appBaseUrl,
+  }),
+  submit: new SubmitIntakeForm({
+    intake: intakeRepo,
+    projects: projectRepo,
+    createTask: new CreateTask({
+      resolveOrigin: resolveTaskOrigin,
+      approval: taskApprovalService,
+      workerPolicy,
+      projects: projectRepo,
+      members: projectMemberRepo,
+      tasks: taskRepo,
+      idGen: idGenerator,
+      activityRecorder,
+    }),
+    attachments: taskAttachmentRepo,
+    storage: attachmentStorage,
+    llm: aiPromptLlm,
+    idGen: idGenerator,
+    appUrl: appBaseUrl,
+    notifyTaskChanged,
+    log: (message) => console.warn(message),
+  }),
+  track: new TrackIntakeSubmission({
+    intake: intakeRepo,
+    tasks: taskRepo,
+  }),
+  rateLimiter: agentRateLimiter,
+  appUrl: appBaseUrl,
 };
