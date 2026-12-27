@@ -2846,12 +2846,17 @@ export const urgentTaskReminders = mysqlTable(
   (t) => [primaryKey({ columns: [t.taskId, t.slotKey] })],
 );
 
-// ИИ-сводки «что сделано» полки «На утверждении» (db/186): одна строка на задачу, хэш входа
-// для модели решает, можно ли отдать сводку из кэша.
+// ИИ-сводки «что сделано» полки «На утверждении» (db/186, db/201): одна строка на задачу,
+// хэш входа для модели решает, можно ли отдать сводку и чек-лист из кэша.
 export const approvalSummaries = mysqlTable('approval_summaries', {
   taskId: char('task_id', { length: 36 }).notNull().primaryKey(),
   inputHash: char('input_hash', { length: 64 }).notNull(),
   summary: text('summary').notNull(),
+  checklistJson: mediumtext('checklist_json'),
+  screenshotsJson: mediumtext('screenshots_json'),
+  prNumber: int('pr_number', { unsigned: true }),
+  prUrl: varchar('pr_url', { length: 512 }),
+  prBranch: varchar('pr_branch', { length: 255 }),
   generatedAt: timestamp('generated_at').notNull().defaultNow(),
 });
 

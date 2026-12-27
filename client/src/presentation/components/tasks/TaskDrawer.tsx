@@ -20,7 +20,10 @@ import type { TaskComment } from '@/domain/task/TaskComment';
 import type { ProjectMember } from '@/domain/project/ProjectMembership';
 import { useContainer } from '@/infrastructure/di/container';
 import { useCurrentUser } from '@/presentation/hooks/useCurrentUser';
-import { useApprovalFreeze } from '@/presentation/hooks/useApprovalFreeze';
+import { useApprovalFreeze, useCanApproveWork } from '@/presentation/hooks/useApprovalFreeze';
+import { ApprovalReviewPanel } from './ApprovalReviewPanel';
+import { RejectApprovalDialog } from './assigned-to-me/RejectApprovalDialog';
+import type { AcceptAndMergeTaskPrResult } from '@/application/approval/ApprovalSummaryRepository';
 import { useUnreadTasks } from '@/presentation/hooks/UnreadTasksProvider';
 import { useCompletedToday } from '@/presentation/hooks/CompletedTodayProvider';
 import { useWorkerActivity } from '@/presentation/hooks/useWorkerActivity';
@@ -881,10 +884,54 @@ export function TaskDrawer({
   // причине, что и для viewer'а: иначе исполнитель правит поля, а каждое сохранение
   // откатывается.
   const frozenByApproval = useApprovalFreeze(task?.status);
-  const { forget: forgetCompleted } = useCompletedToday();
+  const canApproveWork = useCanApproveWork();
+  const { celebrate, forget: forgetCompleted } = useCompletedToday();
+  const [rejectDialogOpen, setRejectDialogOpen] = useState(false);
   const applyApprovalReturn = (updated: Task): void => {
     setStatusResult(updated);
     forgetCompleted(updated.id);
+  };
+  const acceptFromApprovalPanel = async (): Promise<void> => {
+    if (!task) return;
+    const updated = await taskRepository.move(task.projectId, task.id, {
+      targetStatus: 'done',
+      beforeTaskId: null,
+      afterTaskId: null,
+    });
+    setStatusResult(updated);
+    celebrate(updated.id);
+    toast.success('Задача принята');
+    notifyChanged();
+  };
+  const applyAcceptedAndMerged = (result: AcceptAndMergeTaskPrResult): void => {
+    setStatusResult(result.task);
+    celebrate(result.task.id);
+    onCommentCreatedRef.current?.(result.comment);
+    notifyChanged();
+  };
+  const submitRejectFromDrawer = async (
+    comment: string,
+    files: readonly File[],
+    replyToCommentId: string | null,
+  ): Promise<void> => {
+    if (!task) return;
+    const result = await taskRepository.rejectApproval(task.projectId, task.id, comment, { replyToCommentId });
+    for (const file of files) {
+      try {
+        await taskRepository.uploadCommentAttachment(task.projectId, task.id, result.comment.id, file);
+      } catch (err) {
+        toast.error(`Не удалось приложить ${file.name}: ${(err as Error).message}`);
+      }
+    }
+    onCommentCreatedRef.current?.(result.comment);
+    if (result.returned) {
+      applyApprovalReturn(result.task);
+      toast.success('Задача возвращена исполнителю');
+    } else {
+      toast.error('Комментарий отправлен, но задачу вернуть не удалось');
+    }
+    setRejectDialogOpen(false);
+    notifyChanged();
   };
   // Отзыв задачи с утверждения самим исполнителем.
   const [withdrawing, setWithdrawing] = useState(false);
@@ -1260,6 +1307,22 @@ export function TaskDrawer({
                       {withdrawing ? 'Возвращаю…' : 'Забрать обратно'}
                     </button>
                   )}
+                </div>
+              )}
+
+              {/* Расширенная панель приёмки (db/201): ИИ-чек-лист требований против диффа,
+                  сравнение скриншотов «До / После» и 1-клик «Принять и смержить PR». */}
+              {task.status === 'pending_approval' && (
+                <div className="mx-[var(--pf-drawer-px)] mbe-2.5">
+                  <ApprovalReviewPanel
+                    projectId={task.projectId}
+                    taskId={task.id}
+                    revision={task.updatedAt}
+                    canApprove={canApproveWork && canEdit}
+                    onAccept={acceptFromApprovalPanel}
+                    onReject={() => setRejectDialogOpen(true)}
+                    onAcceptedAndMerged={applyAcceptedAndMerged}
+                  />
                 </div>
               )}
 
@@ -1965,6 +2028,12 @@ export function TaskDrawer({
             </div>
           </div>
         )}
+      <RejectApprovalDialog
+        key={rejectDialogOpen ? task?.id : 'closed'}
+        task={rejectDialogOpen && task ? task : null}
+        onCancel={() => setRejectDialogOpen(false)}
+        onSubmit={submitRejectFromDrawer}
+      />
     </DrawerShell>
   );
 }
