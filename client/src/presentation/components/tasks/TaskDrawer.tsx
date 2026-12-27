@@ -70,6 +70,7 @@ import { ProjectPublishedBanner } from '@/presentation/components/project/Projec
 import { TaskVersionsDialog } from './TaskVersionsDialog';
 import { TaskCreatedValue } from './TaskCreatedValue';
 import { TaskGroupOriginBadge } from './TaskGroupOriginBadge';
+import { TaskTimeTrackingSection } from './TaskTimeTrackingSection';
 import { useAfterFirstFrame } from '@/presentation/hooks/useAfterFirstFrame';
 import type { ReplyDraft, PendingFile, UploadItem, Props } from './task-drawer/types';
 import { flashComment } from './task-drawer/commentFlash';
@@ -1457,6 +1458,17 @@ export function TaskDrawer({
                   return <TaskProperties taskId={task.id} items={props} />;
                 })()}
               </div>
+
+              {/* === УЧЁТ ВРЕМЕНИ И СЕБЕСТОИМОСТЬ (люди + AI) === */}
+              {!isInbox && (
+                <div className="px-[var(--pf-drawer-px)] pbe-3">
+                  <TaskTimeTrackingSection
+                    projectId={task.projectId}
+                    taskId={task.id}
+                    canDeleteAny={currentUser?.isAdmin === true}
+                  />
+                </div>
+              )}
             </div>
 
             {/* === РАЗДЕЛИТЕЛЬ (split) === Вертикальная серая линия между колонками. */}

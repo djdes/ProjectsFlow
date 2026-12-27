@@ -22,6 +22,7 @@ import { DrizzleAiPromptJobRepository } from '../infrastructure/repositories/Dri
 import { DrizzleAutomationRepository } from '../infrastructure/repositories/DrizzleAutomationRepository.js';
 import { DrizzleDigestSettingsRepository } from '../infrastructure/repositories/DrizzleDigestSettingsRepository.js';
 import { DrizzleEmployeeRepository } from '../infrastructure/repositories/DrizzleEmployeeRepository.js';
+import { DrizzleTimeEntryRepository } from '../infrastructure/repositories/DrizzleTimeEntryRepository.js';
 import { DrizzleGitTokenDelegationRepository } from '../infrastructure/repositories/DrizzleGitTokenDelegationRepository.js';
 import { DrizzleGithubTokenRepository } from '../infrastructure/repositories/DrizzleGithubTokenRepository.js';
 import { DrizzleKbDocumentRepository } from '../infrastructure/repositories/DrizzleKbDocumentRepository.js';
@@ -278,6 +279,7 @@ export const userActivityRepo = new DrizzleUserActivityRepository(db);
 export const platformStatsRepo = new DrizzlePlatformStatsRepository(db);
 export const employeeRepo = new DrizzleEmployeeRepository(db);
 export const projectFinanceRepo = new DrizzleProjectFinanceRepository(db);
+export const timeEntryRepo = new DrizzleTimeEntryRepository(db);
 
 export const gitTokenDelegationRepo = new DrizzleGitTokenDelegationRepository(db, idGenerator);
 export const manageProjectRepositoryCode = new ManageProjectRepositoryCode({

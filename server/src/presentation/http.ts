@@ -220,6 +220,7 @@ import type { DeleteUserAsAdmin, GetUserDeletionPreview } from '../application/a
 import type { ManageEmployees } from '../application/finance/ManageEmployees.js';
 import type { ManageProjectFinance } from '../application/finance/ManageProjectFinance.js';
 import type { GetProjectFinance } from '../application/finance/GetProjectFinance.js';
+import type { ManageTimeTracking } from '../application/time-tracking/ManageTimeTracking.js';
 import type { CreateAgentToken } from '../application/agent/CreateAgentToken.js';
 import type { ListAgentTokens } from '../application/agent/ListAgentTokens.js';
 import type { RevokeAgentToken } from '../application/agent/RevokeAgentToken.js';
@@ -286,6 +287,7 @@ import type { SetSupportTicketStatus } from '../application/admin/SetSupportTick
 import type { SetUserPlanAsAdmin } from '../application/admin/SetUserPlanAsAdmin.js';
 import { employeesRouter } from './finance/employeeRoutes.js';
 import { financeRouter } from './finance/routes.js';
+import { timeTrackingRouter } from './time-tracking/routes.js';
 import { attachmentBinaryRouter } from './tasks/attachmentBinaryRoutes.js';
 import { inboxRouter } from './inbox/routes.js';
 import { meTelegramRouter } from './me/telegramRoutes.js';
@@ -651,6 +653,9 @@ export type AppDeps = {
     readonly manageEmployees: ManageEmployees;
     readonly manageProjectFinance: ManageProjectFinance;
     readonly getProjectFinance: GetProjectFinance;
+  };
+  readonly timeTracking?: {
+    readonly manage: ManageTimeTracking;
   };
   readonly notifications: {
     readonly resolveActiveWorkspace: import('../application/workspace/activeWorkspace.js').ResolveActiveWorkspace;
@@ -1172,6 +1177,9 @@ export function createApp(deps: AppDeps): CreatedApp {
       manage: deps.finance.manageProjectFinance,
     }),
   );
+  if (deps.timeTracking) {
+    app.use('/api', timeTrackingRouter({ manage: deps.timeTracking.manage }));
+  }
   app.use('/api/attachments', attachmentBinaryRouter(deps.tasks));
   // Аватары пользователей (тот же файловый storage, что и аттачи). Served-URL вида
   // /api/avatars/:userId/:file сам кодирует storage-key.

@@ -28,6 +28,7 @@ import { HttpLlmAdminRepository } from "@/infrastructure/http/HttpLlmAdminReposi
 import { HttpMailingRepository } from "@/infrastructure/http/HttpMailingRepository";
 import { HttpEmployeeRepository } from "@/infrastructure/http/HttpEmployeeRepository";
 import { HttpProjectFinanceRepository } from "@/infrastructure/http/HttpProjectFinanceRepository";
+import { HttpTimeTrackingRepository } from "@/infrastructure/http/HttpTimeTrackingRepository";
 import { HttpTelegramRepository } from "@/infrastructure/http/HttpTelegramRepository";
 import { HttpMonitoringRepository } from "@/infrastructure/http/HttpMonitoringRepository";
 import { HttpLiveRepository } from "@/infrastructure/http/HttpLiveRepository";
@@ -90,6 +91,7 @@ import type {
   EmployeeRepository,
   ProjectFinanceRepository,
 } from "@/application/finance/FinanceRepository";
+import type { TimeTrackingRepository } from "@/application/time-tracking/TimeTrackingRepository";
 import type { TelegramRepository } from "@/application/telegram/TelegramRepository";
 import type { MonitoringRepository } from "@/application/monitoring/MonitoringRepository";
 import type { LiveRepository } from "@/application/live/LiveRepository";
@@ -158,6 +160,7 @@ type Container = {
   mailingRepository: MailingRepository;
   employeeRepository: EmployeeRepository;
   projectFinanceRepository: ProjectFinanceRepository;
+  timeTrackingRepository: TimeTrackingRepository;
   telegramRepository: TelegramRepository;
   monitoringRepository: MonitoringRepository;
   liveRepository: LiveRepository;
@@ -227,6 +230,7 @@ function buildContainer(): Container {
   const adminRepo = new HttpAdminRepository();
   const employeeRepo = new HttpEmployeeRepository();
   const projectFinanceRepo = new HttpProjectFinanceRepository();
+  const timeTrackingRepo = new HttpTimeTrackingRepository();
   const telegramRepo = new HttpTelegramRepository();
   const monitoringRepo = new HttpMonitoringRepository();
   const liveRepo = new HttpLiveRepository();
@@ -274,6 +278,7 @@ function buildContainer(): Container {
     mailingRepository: new HttpMailingRepository(),
     employeeRepository: employeeRepo,
     projectFinanceRepository: projectFinanceRepo,
+    timeTrackingRepository: timeTrackingRepo,
     telegramRepository: telegramRepo,
     monitoringRepository: monitoringRepo,
     liveRepository: liveRepo,
@@ -347,6 +352,7 @@ export function WorkspaceContainerProvider({ workspaceId, children }: { workspac
     const taskAssigneeRepository = new HttpTaskAssigneeRepository(client);
     return {
       ...parent, projectRepository, taskRepository, taskAssigneeRepository,
+      timeTrackingRepository: new HttpTimeTrackingRepository(client),
       statsRepository: new HttpStatsRepository(client),
       recordTaskView: new RecordTaskView(new HttpRecentTaskViewRepository(client)),
       listProjects: new ListProjects(projectRepository),
