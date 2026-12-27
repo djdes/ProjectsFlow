@@ -16,6 +16,8 @@ import { HttpTaskAssigneeRepository } from "@/infrastructure/http/HttpTaskAssign
 import { HttpStatsRepository } from "@/infrastructure/http/HttpStatsRepository";
 import { HttpDigestSettingsRepository } from "@/infrastructure/http/HttpDigestSettingsRepository";
 import { HttpTaskSearchRepository } from "@/infrastructure/http/HttpTaskSearchRepository";
+import { HttpSemanticSearchRepository } from "@/infrastructure/http/HttpSemanticSearchRepository";
+import type { SemanticSearchRepository } from "@/application/semantic-search/SemanticSearchRepository";
 import { HttpInviteRepository } from "@/infrastructure/http/HttpInviteRepository";
 import { HttpNotificationRepository } from "@/infrastructure/http/HttpNotificationRepository";
 import { HttpAgentTokenRepository } from "@/infrastructure/http/HttpAgentTokenRepository";
@@ -155,6 +157,7 @@ type Container = {
   updateProfile: UpdateProfile;
   uploadAvatar: UploadAvatar;
   searchTasks: SearchTasks;
+  semanticSearchRepository: SemanticSearchRepository;
   resolveDestructiveTargets: ResolveDestructiveTargets;
   projectRepository: ProjectRepository;
   projectCodeRepository: ProjectCodeRepository;
@@ -246,6 +249,7 @@ function buildContainer(client: HttpClient = httpClient): Container {
   const statsRepo = new HttpStatsRepository(client);
   const digestSettingsRepo = new HttpDigestSettingsRepository(client);
   const taskSearchRepo = new HttpTaskSearchRepository(client);
+  const semanticSearchRepo = new HttpSemanticSearchRepository(client);
   const inviteRepo = new HttpInviteRepository(client);
   const notificationRepo = new HttpNotificationRepository(client);
   const agentTokenRepo = new HttpAgentTokenRepository(client);
@@ -290,6 +294,7 @@ function buildContainer(client: HttpClient = httpClient): Container {
     updateProfile: new UpdateProfile(userRepo),
     uploadAvatar: new UploadAvatar(userRepo),
     searchTasks: new SearchTasks(taskSearchRepo),
+    semanticSearchRepository: semanticSearchRepo,
     resolveDestructiveTargets: new ResolveDestructiveTargets(taskRepo),
     projectRepository: projectRepo,
     projectCodeRepository: projectCodeRepo,

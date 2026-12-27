@@ -36,6 +36,10 @@ import { ManageProjectFinance } from '../../application/finance/ManageProjectFin
 import { ManageTimeTracking } from '../../application/time-tracking/ManageTimeTracking.js';
 import { PutSecret } from '../../application/secrets/PutSecret.js';
 import { SearchTasks } from '../../application/task/SearchTasks.js';
+import { IndexProjectDocuments } from '../../application/semantic-search/IndexProjectDocuments.js';
+import { SemanticSearchAndAsk } from '../../application/semantic-search/SemanticSearchAndAsk.js';
+import { DrizzleSemanticDocumentRepository } from '../../infrastructure/repositories/DrizzleSemanticDocumentRepository.js';
+import { db } from '../../infrastructure/db/index.js';
 import { SendPasswordResetAsAdmin } from '../../application/admin/SendPasswordResetAsAdmin.js';
 import { SetSupportTicketStatus } from '../../application/admin/SetSupportTicketStatus.js';
 import { SetUserPlanAsAdmin } from '../../application/admin/SetUserPlanAsAdmin.js';
@@ -46,7 +50,7 @@ import { WriteKbDocument } from '../../application/kb/WriteKbDocument.js';
 import { idGenerator } from '../../infrastructure/id/idGenerator.js';
 import { now, projectMemberRepo, projectRepo, resolveActiveWorkspace, sessionRepo, userRepo } from '../core.js';
 import { manageWebhooks, manageWorkflows } from '../notifications.js';
-import { adminAuditLog, adminRepo, attachmentStorage, connectTelegramAccount, emailSender, employeeRepo, getTelegramStatus, gitTokenDelegationRepo, githubTokenRepo, kbRepo, kbStore, llmConnectionService, llmGateway, llmSettingsService, llmTextGenerator, pairTelegramAccount, platformStatsRepo, projectFinanceRepo, secretsRepo, taskRepo, taskSearchRepo, telegramWebhookSecret, timeEntryRepo, visibleTaskIds } from '../taskServices.js';
+import { adminAuditLog, adminRepo, aiPromptLlm, attachmentStorage, connectTelegramAccount, emailSender, employeeRepo, getTelegramStatus, gitTokenDelegationRepo, githubTokenRepo, kbDocumentRepo, kbRepo, kbStore, llmConnectionService, llmGateway, llmSettingsService, llmTextGenerator, pairTelegramAccount, platformStatsRepo, projectFinanceRepo, secretsRepo, taskCommitRepo, taskRepo, taskSearchRepo, telegramWebhookSecret, timeEntryRepo, visibleTaskIds } from '../taskServices.js';
 import { supportTicketRepo } from '../messaging.js';
 import { handleTelegramWebhook } from '../telegramComposer.js';
 import { siteEditorService } from '../sitesAndApps.js';
@@ -70,6 +74,27 @@ export const searchHttpDeps: AppDeps['search'] = {
   // глобален by-design).
   searchTasks: new SearchTasks({ search: taskSearchRepo, resolveActiveWorkspace, visibleTaskIds }),
 };
+
+const semanticDocRepo = new DrizzleSemanticDocumentRepository(db);
+const semanticIndexer = new IndexProjectDocuments({
+  semanticDocs: semanticDocRepo,
+  tasks: taskRepo,
+  comments: semanticDocRepo,
+  commits: taskCommitRepo,
+  kbDocs: kbDocumentRepo,
+  idGen: idGenerator,
+});
+
+export const semanticSearchHttpDeps: AppDeps['semanticSearch'] = new SemanticSearchAndAsk({
+  semanticDocs: semanticDocRepo,
+  indexer: semanticIndexer,
+  projects: projectRepo,
+  members: projectMemberRepo,
+  tasks: taskRepo,
+  llm: aiPromptLlm,
+  resolveActiveWorkspace,
+  visibleTaskIds,
+});
 
 export const telegramHttpDeps: AppDeps['telegram'] = {
   pairing: pairTelegramAccount,
