@@ -96,11 +96,13 @@ export class DrizzleRecentTaskViewRepository implements RecentTaskViewRepository
     // Гейт доступа — через единое пространство (workspace_members, is_inbox→owner), НЕ
     // project_members (#блокер5: «Недавно просмотренные» были мертвы для ws-участника без
     // ленивой строки). workspaceId задан ⇒ срез по активному team-пространству.
-    const accessibleIds = (
-      workspaceId
-        ? await this.projectMembers.listProjectsForUserInWorkspace(userId, workspaceId)
-        : await this.projectMembers.listProjectsForUser(userId)
-    ).map((p) => p.id);
+    const accessibleIds = workspaceId
+      ? this.projectMembers.listAccessibleProjectIdsInWorkspace
+        ? await this.projectMembers.listAccessibleProjectIdsInWorkspace(userId, workspaceId)
+        : (await this.projectMembers.listProjectsForUserInWorkspace(userId, workspaceId)).map((p) => p.id)
+      : this.projectMembers.listAccessibleProjectIds
+        ? await this.projectMembers.listAccessibleProjectIds(userId)
+        : (await this.projectMembers.listProjectsForUser(userId)).map((p) => p.id);
     if (accessibleIds.length === 0) return [];
 
     const rows = await this.db

@@ -32,6 +32,15 @@ export class MysqlAppErrorReportRepository implements AppErrorReportRepository {
     return rows as AppErrorReport[];
   }
 
+  async countRecent(q: { program: string; caption: string; since: Date }): Promise<number> {
+    const [rows] = await this.pool.query<RowDataPacket[]>(
+      `SELECT COUNT(*) AS cnt FROM app_error_reports
+       WHERE program = ? AND caption = ? AND occurred_at >= ?`,
+      [q.program, q.caption, q.since],
+    );
+    return Number(rows[0]?.['cnt'] ?? 0);
+  }
+
   async purgeOlderThan(days: number): Promise<void> {
     await this.pool.query('DELETE FROM app_error_reports WHERE occurred_at < UTC_TIMESTAMP() - INTERVAL ? DAY LIMIT 5000', [days]);
   }

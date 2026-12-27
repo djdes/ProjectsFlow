@@ -26,6 +26,7 @@ import type { User } from '../../domain/user/User.js';
 import { isLocale } from '../../domain/user/locales.js';
 import type { NotificationPrefs } from '../../domain/notifications/NotificationPrefs.js';
 import type {
+  AccessibleProjectSummary,
   AddMemberInput,
   ProjectMemberRepository,
   ProjectMemberWithUser,
@@ -367,6 +368,143 @@ export class DrizzleProjectMemberRepository implements ProjectMemberRepository {
     workspaceId: string,
   ): Promise<ProjectWithRole[]> {
     return this.listProjectsWhere(userId, workspaceId);
+  }
+
+  async listAccessibleProjectIds(userId: string): Promise<string[]> {
+    const items = await this.listAccessibleProjectsSummary(userId, undefined);
+    return items.map((p) => p.id);
+  }
+
+  async listAccessibleProjectIdsInWorkspace(userId: string, workspaceId: string): Promise<string[]> {
+    const items = await this.listAccessibleProjectsSummary(userId, workspaceId);
+    return items.map((p) => p.id);
+  }
+
+  async listAccessibleProjectsSummaryInWorkspace(
+    userId: string,
+    workspaceId: string,
+  ): Promise<AccessibleProjectSummary[]> {
+    return this.listAccessibleProjectsSummary(userId, workspaceId);
+  }
+
+  // Lightweight access query mirroring listProjectsWhere without correlated COUNT/EXISTS task
+  // subqueries or sharingOf() lookups. Memoized per GET request via RequestMemo.
+  private listAccessibleProjectsSummary(
+    userId: string,
+    workspaceId: string | undefined,
+  ): Promise<AccessibleProjectSummary[]> {
+    return this.rememberList(
+      memoKey('members.accessibleProjects', userId, workspaceId ?? null),
+      () => this.readAccessibleProjectsSummary(userId, workspaceId),
+    );
+  }
+
+  private async readAccessibleProjectsSummary(
+    userId: string,
+    workspaceId: string | undefined,
+  ): Promise<AccessibleProjectSummary[]> {
+    const guestRows = await this.db
+      .select({
+        projectId: projectWorkspaceAccess.projectId,
+        workspaceId: projectWorkspaceAccess.workspaceId,
+        role: workspaceMembers.role,
+        createdAt: workspaceMembers.createdAt,
+      })
+      .from(projectWorkspaceAccess)
+      .innerJoin(
+        workspaceMembers,
+        and(eq(workspaceMembers.workspaceId, projectWorkspaceAccess.workspaceId), eq(workspaceMembers.userId, userId)),
+      );
+    const guestProjectIds = [
+      ...new Set(
+        guestRows
+          .filter((row) => workspaceId === undefined || row.workspaceId === workspaceId)
+          .map((row) => row.projectId),
+      ),
+    ];
+    const visible = or(
+      and(eq(projects.isInbox, false), isNotNull(workspaceMembers.userId)),
+      and(eq(projects.isInbox, true), eq(projects.ownerId, userId)),
+    );
+    const own = workspaceId === undefined ? visible : and(visible, eq(projects.workspaceId, workspaceId));
+    const where =
+      guestProjectIds.length > 0 ? or(own, and(eq(projects.isInbox, false), inArray(projects.id, guestProjectIds))) : own;
+
+    const rows = await this.db
+      .select({
+        id: projects.id,
+        workspaceId: projects.workspaceId,
+        ownerId: projects.ownerId,
+        name: projects.name,
+        isInbox: projects.isInbox,
+        createdAt: projects.createdAt,
+        wsRole: workspaceMembers.role,
+        wsCreatedAt: workspaceMembers.createdAt,
+        excluded: sql<number>`EXISTS (SELECT 1 FROM workspace_project_exclusions x WHERE x.workspace_id = ${projects.workspaceId} AND x.project_id = ${projects.id} AND x.user_id = ${userId})`,
+      })
+      .from(projects)
+      .leftJoin(
+        workspaceMembers,
+        and(eq(workspaceMembers.workspaceId, projects.workspaceId), eq(workspaceMembers.userId, userId)),
+      )
+      .leftJoin(
+        projectMembers,
+        and(eq(projectMembers.projectId, projects.id), eq(projectMembers.userId, userId)),
+      )
+      .where(where)
+      .orderBy(sql`COALESCE(${projectMembers.sortOrder}, 0)`, asc(projects.createdAt));
+
+    const guestExclusions =
+      guestProjectIds.length > 0
+        ? await this.db
+            .select({ projectId: workspaceProjectExclusions.projectId, workspaceId: workspaceProjectExclusions.workspaceId })
+            .from(workspaceProjectExclusions)
+            .where(
+              and(
+                eq(workspaceProjectExclusions.userId, userId),
+                inArray(workspaceProjectExclusions.projectId, guestProjectIds),
+              ),
+            )
+        : [];
+    const guestExcluded = new Set(guestExclusions.map((x) => `${x.projectId}|${x.workspaceId}`));
+
+    const out: AccessibleProjectSummary[] = [];
+    for (const r of rows) {
+      const home: ProjectWorkspaceAccessRow | null =
+        r.wsRole !== null && r.wsCreatedAt !== null
+          ? {
+              workspaceId: r.workspaceId,
+              userId,
+              role: r.wsRole as ProjectRole,
+              createdAt: r.wsCreatedAt,
+              excluded: Boolean(r.excluded),
+            }
+          : null;
+      const linked: ProjectWorkspaceAccessRow[] = guestRows
+        .filter((g) => g.projectId === r.id && g.workspaceId !== r.workspaceId)
+        .map((g) => ({
+          workspaceId: g.workspaceId,
+          userId,
+          role: g.role as ProjectRole,
+          createdAt: g.createdAt,
+          excluded: guestExcluded.has(`${g.projectId}|${g.workspaceId}`),
+        }));
+      const membership = deriveSharedMembership(r, userId, home ? [home, ...linked] : linked);
+      if (!membership) continue;
+      if (workspaceId !== undefined && r.workspaceId !== workspaceId) {
+        const inW = linked.find((g) => g.workspaceId === workspaceId);
+        if (!inW || (inW.excluded && !isAdminRole(inW.role))) continue;
+      }
+      out.push({
+        id: r.id,
+        workspaceId: r.workspaceId,
+        ownerId: r.ownerId,
+        name: r.name,
+        isInbox: r.isInbox,
+        role: membership.role,
+      });
+    }
+    return out;
   }
 
   // Проекты пространств юзера + его собственные Входящие. Проект виден через основное

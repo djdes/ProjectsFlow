@@ -1,15 +1,20 @@
 ---
 // Главная фраза: лист с закруглённым верхом наезжает на первый экран, слова загораются по одному
 // по мере прокрутки (scripts/home-motion.ts). Факты — в полосе внизу первого экрана (HomeHero).
-import { STATEMENT } from '@/data/home';
+import { getLandingBundle, type LandingLocale } from '@/data/i18n';
 
-const words = STATEMENT.split(' ');
+interface Props {
+  locale?: LandingLocale;
+}
+const { locale = 'ru' } = Astro.props;
+const { statement, ui } = getLandingBundle(locale);
+const words = statement.split(' ');
 ---
 
-<section class="statement sheet" aria-label="Чем ProjectsFlow отличается от трекера задач">
+<section class="statement sheet" aria-label={ui.statement.sectionAria}>
   <div class="statement__glow" aria-hidden="true"></div>
   <div class="wrap statement__in">
-    <p class="eyebrow rb">В двух словах</p>
+    <p class="eyebrow rb">{ui.statement.eyebrow}</p>
     <p class="statement__text">
       {words.map((word, i) => (
         <>

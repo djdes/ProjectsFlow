@@ -11,10 +11,15 @@ import { fileURLToPath } from 'node:url';
 // в infrastructure — как application/ports/RateLimiter.ts или application/chat/ChatEventPublisher.ts.
 
 const SRC = dirname(fileURLToPath(import.meta.url));
+const DB_DIR = resolve(SRC, '../../db');
 const FORBIDDEN: Record<string, readonly string[]> = {
   domain: ['application', 'infrastructure', 'presentation', 'composition'],
   application: ['infrastructure', 'presentation', 'composition'],
+  presentation: ['infrastructure'],
+  infrastructure: ['presentation'],
 };
+// Frozen legacy duplicate numeric prefixes in db/ (never add new ones).
+const LEGACY_DUPLICATE_MIGRATION_PREFIXES = new Set(['016', '082', '099', '101']);
 
 function listSources(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -45,4 +50,25 @@ test('domain и application не импортируют внешние слои'
     }
   }
   assert.deepEqual(violations, [], `Импорты через границу слоя:\n${violations.join('\n')}`);
+});
+
+test('db/ не содержит новых дублирующихся числовых префиксов миграций', () => {
+  const files = readdirSync(DB_DIR).filter((name) => name.endsWith('.sql')).sort();
+  const byPrefix = new Map<string, string[]>();
+  for (const file of files) {
+    const match = /^(\d+)_/.exec(file);
+    assert.ok(match, `Миграция без числового префикса: ${file}`);
+    const prefix = match[1]!;
+    const list = byPrefix.get(prefix) ?? [];
+    list.push(file);
+    byPrefix.set(prefix, list);
+  }
+  const unexpectedDuplicates = [...byPrefix.entries()]
+    .filter(([prefix, list]) => list.length > 1 && !LEGACY_DUPLICATE_MIGRATION_PREFIXES.has(prefix))
+    .map(([prefix, list]) => `${prefix}: ${list.join(', ')}`);
+  assert.deepEqual(
+    unexpectedDuplicates,
+    [],
+    `Найдены новые дублирующиеся числовые префиксы миграций в db/:\n${unexpectedDuplicates.join('\n')}`,
+  );
 });

@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import type { AdminPlanTerm } from '@/application/admin/AdminRepository';
-import { pluralRu } from '@/presentation/components/admin/mailing/mailingFormat';
+import { plural } from '@/lib/i18n/runtime';
 
 // Confirmation for one-step admin actions (role, sessions, password link): the action runs
 // only from the dialog's own button, the dialog stays until it finishes and shows its error.
@@ -103,7 +103,7 @@ export function BulkPlanDialog({
     }
   };
 
-  const who = `${count} ${pluralRu(count, 'пользователю', 'пользователям', 'пользователям')}`;
+  const who = `${count} ${plural(count, 'пользователю', 'пользователям', 'пользователям')}`;
   return (
     <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
       <DialogContent hideClose={busy} data-admin-bulk-plan>

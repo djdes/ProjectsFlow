@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, like, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, inArray, like, or, sql, type SQL } from 'drizzle-orm';
 import type { Database } from '../db/index.js';
 import { projects, taskComments, tasks } from '../db/schema.js';
 import type { TaskStatus } from '../../domain/task/Task.js';
@@ -6,6 +6,7 @@ import type {
   TaskSearchQuery,
   TaskSearchRepository,
   TaskSearchResult,
+  TaskSearchVariantsQuery,
 } from '../../application/task/TaskSearchRepository.js';
 // Скоуп «только мои проекты» — через единое пространство (workspace_members, is_inbox→owner),
 // НЕ project_members (#блокер4) — переиспользуем ProjectMemberRepository (эталон
@@ -32,10 +33,18 @@ function toExcerpt(description: string | null): string {
 
 // Отрывок вокруг первого вхождения query (регистронезависимо, ru-locale — как в клиентском
 // <Highlight/>). Не нашли вхождение (например, совпадение съел LIKE-escape) — режем с начала.
-function toSnippet(body: string | null, query: string): string {
+function toSnippet(body: string | null, queries: readonly string[]): string {
   const text = (body ?? '').trim();
   if (text.length <= COMMENT_SNIPPET_MAX) return text;
-  const at = text.toLocaleLowerCase('ru').indexOf(query.trim().toLocaleLowerCase('ru'));
+  const lower = text.toLocaleLowerCase('ru');
+  let at = -1;
+  for (const q of queries) {
+    const idx = lower.indexOf(q.trim().toLocaleLowerCase('ru'));
+    if (idx >= 0) {
+      at = idx;
+      break;
+    }
+  }
   if (at < 0) return `${text.slice(0, COMMENT_SNIPPET_MAX)}…`;
   // Немного контекста слева, остаток окна — справа от совпадения.
   const from = Math.max(0, at - Math.floor(COMMENT_SNIPPET_MAX / 3));
@@ -50,7 +59,19 @@ export class DrizzleTaskSearchRepository implements TaskSearchRepository {
   ) {}
 
   async search(q: TaskSearchQuery): Promise<TaskSearchResult[]> {
-    const pattern = `%${escapeLike(q.query)}%`;
+    return this.searchVariants({
+      userId: q.userId,
+      queries: [q.query],
+      includeAllProjects: q.includeAllProjects,
+      workspaceId: q.workspaceId,
+      limit: q.limit,
+    });
+  }
+
+  async searchVariants(q: TaskSearchVariantsQuery): Promise<TaskSearchResult[]> {
+    const queries = q.queries.filter((s) => s.length > 0);
+    if (queries.length === 0) return [];
+    const patterns = queries.map((variant) => `%${escapeLike(variant)}%`);
 
     // Скоуп «только мои проекты» — через единое пространство (workspace_members,
     // is_inbox→owner), НЕ project_members (#блокер4: ws-участник без ленивой
@@ -65,23 +86,24 @@ export class DrizzleTaskSearchRepository implements TaskSearchRepository {
         WHERE x.project_id = ${tasks.projectId} AND x.workspace_id = ${projects.workspaceId}
           AND x.user_id = ${q.userId} AND wm.role NOT IN ('owner', 'lead') AND ${projects.isInbox} = FALSE
       )`;
-    }
-    if (!q.includeAllProjects) {
-      const accessibleIds = (
-        q.workspaceId
-          ? await this.projectMembers.listProjectsForUserInWorkspace(q.userId, q.workspaceId)
-          : await this.projectMembers.listProjectsForUser(q.userId)
-      ).map((p) => p.id);
+    } else {
+      const accessibleIds = q.workspaceId
+        ? this.projectMembers.listAccessibleProjectIdsInWorkspace
+          ? await this.projectMembers.listAccessibleProjectIdsInWorkspace(q.userId, q.workspaceId)
+          : (await this.projectMembers.listProjectsForUserInWorkspace(q.userId, q.workspaceId)).map((p) => p.id)
+        : this.projectMembers.listAccessibleProjectIds
+          ? await this.projectMembers.listAccessibleProjectIds(q.userId)
+          : (await this.projectMembers.listProjectsForUser(q.userId)).map((p) => p.id);
       if (accessibleIds.length === 0) return [];
       scopeCond = inArray(tasks.projectId, accessibleIds);
     }
 
-    // Описание и комментарии ищем двумя запросами, а не одним OR-JOIN'ом: JOIN на
-    // task_comments размножает строки задачи по числу комментариев, и LIMIT начинает резать
-    // дубликаты вместо задач. Совпадение в описании приоритетнее — дедуп ниже оставляет его.
+    // Описание и комментарии ищем двумя запросами, объединяя все варианты раскладки через OR
+    // (вместо умножения числа запросов на число вариантов раскладки). Совпадение в описании
+    // и совпадение по прямому запросу приоритетнее — дедуп ниже сохраняет первый хит.
     const [byDescription, byComment] = await Promise.all([
-      this.searchDescriptions(pattern, scopeCond, q.limit),
-      this.searchComments(pattern, scopeCond, q.limit, q.query),
+      this.searchDescriptions(patterns, scopeCond, q.limit),
+      this.searchComments(patterns, scopeCond, q.limit, queries),
     ]);
 
     const seen = new Set<string>();
@@ -96,10 +118,18 @@ export class DrizzleTaskSearchRepository implements TaskSearchRepository {
   }
 
   private async searchDescriptions(
-    pattern: string,
+    patterns: readonly string[],
     scopeCond: SQL | undefined,
     limit: number,
   ): Promise<TaskSearchResult[]> {
+    const matchCond =
+      patterns.length === 1
+        ? like(tasks.description, patterns[0]!)
+        : or(...patterns.map((p) => like(tasks.description, p)))!;
+    const orderBy =
+      patterns.length > 1
+        ? [sql`CASE WHEN ${like(tasks.description, patterns[0]!)} THEN 0 ELSE 1 END`, desc(tasks.updatedAt)]
+        : [desc(tasks.updatedAt)];
     const rows = await this.db
       .select({
         taskId: tasks.id,
@@ -111,8 +141,8 @@ export class DrizzleTaskSearchRepository implements TaskSearchRepository {
       })
       .from(tasks)
       .innerJoin(projects, eq(projects.id, tasks.projectId))
-      .where(activeTasks(like(tasks.description, pattern), scopeCond))
-      .orderBy(desc(tasks.updatedAt))
+      .where(activeTasks(matchCond, scopeCond))
+      .orderBy(...orderBy)
       .limit(limit);
 
     return rows.map((r) => ({
@@ -130,11 +160,19 @@ export class DrizzleTaskSearchRepository implements TaskSearchRepository {
   // оставляем самый свежий (строки уже отсортированы по created_at DESC), чтобы результат
   // был одной строкой «задача + место находки», а не N одинаковыми строками.
   private async searchComments(
-    pattern: string,
+    patterns: readonly string[],
     scopeCond: SQL | undefined,
     limit: number,
-    rawQuery: string,
+    rawQueries: readonly string[],
   ): Promise<TaskSearchResult[]> {
+    const matchCond =
+      patterns.length === 1
+        ? like(taskComments.body, patterns[0]!)
+        : or(...patterns.map((p) => like(taskComments.body, p)))!;
+    const orderBy =
+      patterns.length > 1
+        ? [sql`CASE WHEN ${like(taskComments.body, patterns[0]!)} THEN 0 ELSE 1 END`, desc(taskComments.createdAt)]
+        : [desc(taskComments.createdAt)];
     const rows = await this.db
       .select({
         taskId: tasks.id,
@@ -149,8 +187,8 @@ export class DrizzleTaskSearchRepository implements TaskSearchRepository {
       .from(taskComments)
       .innerJoin(tasks, eq(tasks.id, taskComments.taskId))
       .innerJoin(projects, eq(projects.id, tasks.projectId))
-      .where(and(activeTasks(scopeCond), like(taskComments.body, pattern)))
-      .orderBy(desc(taskComments.createdAt))
+      .where(and(activeTasks(scopeCond), matchCond))
+      .orderBy(...orderBy)
       // Берём с запасом: несколько совпавших комментариев одной задачи схлопнутся в одну
       // строку, иначе после дедупа задач вышло бы меньше limit.
       .limit(limit * 3);
@@ -169,7 +207,7 @@ export class DrizzleTaskSearchRepository implements TaskSearchRepository {
         createdAt: r.createdAt,
         match: 'comment' as const,
         commentId: r.commentId,
-        commentExcerpt: toSnippet(r.commentBody, rawQuery),
+        commentExcerpt: toSnippet(r.commentBody, rawQueries),
       });
       if (out.length === limit) break;
     }

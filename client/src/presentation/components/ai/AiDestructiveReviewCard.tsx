@@ -23,7 +23,7 @@ export function AiDestructiveReviewCard({
 }): React.ReactElement {
   const heading = loading
     ? 'Готовлю список задач к удалению…'
-    : `Удалить ${entities.length} ${pluralizeTasks(entities.length)}?`;
+    : `Удалить ${entities.length} ${plural(entities.length, 'задачу', 'задачи', 'задач')}?`;
 
   return (
     <section className="not-prose mbs-3 overflow-clip rounded-xl border bg-card" aria-label="Требуется подтверждение">
@@ -67,9 +67,4 @@ export function AiDestructiveReviewCard({
       </div>
     </section>
   );
-}
-
-// Русская плюрализация: 1 задачу / 2 задачи / 5 задач.
-export function pluralizeTasks(count: number): string {
-  return plural(count, 'задачу', 'задачи', 'задач');
 }

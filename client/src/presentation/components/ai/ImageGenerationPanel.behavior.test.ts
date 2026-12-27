@@ -46,7 +46,17 @@ test('a refused create stays on screen while the list keeps polling, until the n
     await submit();
     assert.deepEqual(alerts(), [REFUSED]);
     const before = listCalls;
-    await act(async () => window.dispatchEvent(new Event('focus')));
+    // Simulate a real tab return (blur -> away > 15s -> focus), as ImageGenerationPanel uses onTabReturn.
+    const realNow = performance.now.bind(performance);
+    const ownNow = Object.getOwnPropertyDescriptor(performance, 'now');
+    await act(async () => window.dispatchEvent(new Event('blur')));
+    Object.defineProperty(performance, 'now', { configurable: true, value: () => realNow() + 60_000 });
+    try {
+      await act(async () => window.dispatchEvent(new Event('focus')));
+    } finally {
+      if (ownNow) Object.defineProperty(performance, 'now', ownNow);
+      else delete (performance as { now?: unknown }).now;
+    }
     assert.equal(listCalls, before + 1, 'the list was re-read');
     assert.deepEqual(alerts(), [REFUSED], 'a successful poll does not hide the refusal');
 

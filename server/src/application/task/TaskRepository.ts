@@ -69,6 +69,8 @@ export type UpdateTaskPatch = {
   readonly taskType?: TaskType | null;
   // null = больше не повторять. undefined = не менять. См. db/185.
   readonly recurrence?: TaskRecurrence | null;
+  // Автозапуск воркера после снятия всех зависимостей-блокеров (db/200).
+  readonly autoStartOnUnblock?: boolean;
 };
 
 /**
@@ -129,6 +131,12 @@ export interface TaskRepository {
   // Живые задачи сразу нескольких проектов одним запросом. Порядок — как в listByProject
   // (project, status, position). Access-check делает вызывающий use-case.
   listByProjects(projectIds: readonly string[], options?: TaskListOptions): Promise<Task[]>;
+  /**
+   * Подсчёт открытых живых задач (`todo`, `in_progress`, `awaiting_clarification`)
+   * по списку проектов одним GROUP BY запросом. Проекты с 0 открытых задач могут
+   * отсутствовать в возвращаемой Map (вызывающий трактует отсутствие как 0).
+   */
+  countOpenByProjectIds(projectIds: readonly string[]): Promise<Map<string, number>>;
   // Все задачи, где userId — текущий ответственный (в любых проектах).
   listAssignedTo(userId: string): Promise<Task[]>;
   // Как listAssignedTo, но только задачи проектов заданного пространства (изоляция

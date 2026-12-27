@@ -22,6 +22,7 @@ import { taskCreationDefaultsScenarios } from './task-creation-defaults.mjs';
 import { quickTaskSettingsScenarios } from './quick-task-settings.mjs';
 import { liveChatScenarios, liveRolesScenarios } from './live-chat.mjs';
 import { adminMailingScenarios } from './admin-mailing.mjs';
+import { seoScenarios } from './admin-seo.mjs';
 import { adminUsersScenarios } from './admin-users.mjs';
 
 // Left-edge swipe (iOS «back»): starts inside the 22px edge zone of useEdgeSwipe.
@@ -265,6 +266,7 @@ export const scenarios = [
   ...liveChatScenarios,
   ...liveRolesScenarios,
   ...adminMailingScenarios,
+  ...seoScenarios,
   ...adminUsersScenarios,
   ...telegramConnectScenarios,
   ...taskCreationDefaultsScenarios,

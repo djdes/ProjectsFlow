@@ -88,6 +88,8 @@ export type TaskDto = Omit<
   taskType?: import('@/domain/task/Task').TaskType | null;
   // Optional — старый backend без db/185 не присылает.
   recurrence?: import('@/domain/task/TaskRecurrence').TaskRecurrence | null;
+  // Optional — старый backend без db/200 не присылает.
+  autoStartOnUnblock?: boolean;
 };
 
 type CommitDto = Omit<TaskCommit, 'committedAt' | 'linkedAt'> & {
@@ -100,7 +102,7 @@ type AttachmentDto = Omit<TaskAttachment, 'uploadedAt'> & {
 };
 
 type AcknowledgementDto = Omit<CommentAcknowledgement, 'acknowledgedAt'> & { acknowledgedAt: string };
-type CommentDto = Omit<TaskComment, 'createdAt' | 'updatedAt' | 'attachments' | 'acknowledgements'> & {
+export type CommentDto = Omit<TaskComment, 'createdAt' | 'updatedAt' | 'attachments' | 'acknowledgements'> & {
   createdAt: string;
   updatedAt: string;
   attachments?: AttachmentDto[];
@@ -144,6 +146,7 @@ export function fromDto(dto: TaskDto): Task {
     taskType: dto.taskType ?? null,
     recurrence: dto.recurrence ?? null,
     groupOrigin: dto.groupOrigin ?? null,
+    autoStartOnUnblock: Boolean(dto.autoStartOnUnblock),
   };
 }
 
@@ -208,7 +211,7 @@ function uploadFile(
   });
 }
 
-function commentFromDto(dto: CommentDto): TaskComment {
+export function commentFromDto(dto: CommentDto): TaskComment {
   return {
     ...dto,
     createdAt: new Date(dto.createdAt),

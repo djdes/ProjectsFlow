@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
@@ -8,11 +8,17 @@ import { useContainer } from '@/infrastructure/di/container';
 import { useProjects } from '@/presentation/hooks/useProjects';
 import { announceAiConversationsChanged } from '@/presentation/hooks/useAiConversations';
 import { cn } from '@/lib/utils';
-import { HelpAiPanel } from './HelpAiPanel';
-import { HelpSupportPanel } from './HelpSupportPanel';
 import { helpAiContextKey, type HelpAiSession } from './helpAiSession';
 import { Sheet, SheetContent, SheetTitle, SheetDescription } from '@/components/ui/sheet';
 import { useMobileSheet } from '@/components/ui/mobile-sheet';
+import { SegmentedControl, type SegmentOption } from '@/components/ui/SegmentedControl';
+
+const LazyHelpAiPanel = lazy(() =>
+  import('./HelpAiPanel').then((m) => ({ default: m.HelpAiPanel })),
+);
+const LazyHelpSupportPanel = lazy(() =>
+  import('./HelpSupportPanel').then((m) => ({ default: m.HelpSupportPanel })),
+);
 
 type HelpTab = 'ai' | 'support';
 type OpenHelpDetail = {
@@ -21,7 +27,7 @@ type OpenHelpDetail = {
   readonly prefill?: string;
 };
 
-const TABS: ReadonlyArray<{ value: HelpTab; label: string; icon: React.ReactNode }> = [
+const TABS: ReadonlyArray<SegmentOption<HelpTab>> = [
   { value: 'ai', label: 'ИИ', icon: <Sparkles className="size-3.5" /> },
   { value: 'support', label: 'Поддержка', icon: <LifeBuoy className="size-3.5" /> },
 ];
@@ -37,30 +43,23 @@ function normalizeTab(tab: OpenHelpDetail['tab']): HelpTab | null {
   return null;
 }
 
-/**
- * Правая AI-панель приложения (референс — Notion). Круглая кнопка поверх интерфейса,
- * по клику — немодальная панель у правого края: вкладка «ИИ» (настоящий чат) и
- * «Поддержка» (форма → тикет + Telegram). Портал в <body>, над мобильным таб-баром
- * (см. CLAUDE.md → PWA-инсеты). Анимации гейтятся useMotion.
- */
-export function HelpWidget({
-  defaultOpen = false,
-  defaultTab = 'ai',
-  showLauncher = true,
+function HelpWidgetSheet({
+  open,
+  onOpenChange,
+  tab,
+  onTabChange,
+  supportPrefill,
 }: {
-  defaultOpen?: boolean;
-  defaultTab?: HelpTab;
-  showLauncher?: boolean;
-} = {}): React.ReactElement | null {
-  const { animations } = useMotion();
+  open: boolean;
+  onOpenChange: (next: boolean) => void;
+  tab: HelpTab;
+  onTabChange: (next: HelpTab) => void;
+  supportPrefill: string;
+}): React.ReactElement {
   const mobile = useMobileSheet();
   const { aiConversationRepository } = useContainer();
   const { pathname } = useLocation();
   const { data: projects } = useProjects();
-  const [open, setOpen] = useState(defaultOpen);
-  const [tab, setTab] = useState<HelpTab>(defaultTab);
-  // Префилл для вкладки «Поддержка» при переходе из справочных ссылок.
-  const [supportPrefill, setSupportPrefill] = useState('');
   const [session, setSession] = useState<HelpAiSession | null>(null);
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
@@ -82,29 +81,15 @@ export function HelpWidget({
     return projects?.find((project) => project.id === routeProjectId)?.name ?? null;
   }, [projects, routeProjectId]);
 
-  // Остальные экраны открывают панель через DOM-событие, не создавая прямую
-  // зависимость между несвязанными presentation-компонентами.
-  useEffect(() => {
-    const onOpenHelp = (event: Event): void => {
-      const detail = (event as CustomEvent<OpenHelpDetail>).detail;
-      const next = normalizeTab(detail?.tab);
-      if (next) setTab(next);
-      if (typeof detail?.prefill === 'string') setSupportPrefill(detail.prefill);
-      setOpen(true);
-    };
-    window.addEventListener('pf:open-help', onOpenHelp);
-    return () => window.removeEventListener('pf:open-help', onOpenHelp);
-  }, []);
-
   // Esc закрывает панель.
   useEffect(() => {
     if (!open || mobile) return;
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') setOpen(false);
+      if (e.key === 'Escape') onOpenChange(false);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, mobile]);
+  }, [open, mobile, onOpenChange]);
 
   const startSession = useCallback(
     async (projectId: string | null, projectName: string | null, fresh = false): Promise<void> => {
@@ -154,99 +139,129 @@ export function HelpWidget({
     void startSession(routeProjectId, routeProjectName);
   }, [routeProjectId, routeProjectName, startSession]);
 
+  const isAi = tab === 'ai';
+
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange} modal={false}>
+      <SheetContent
+        side="right"
+        showClose={false}
+        onPointerDownOutside={mobile ? undefined : (event) => event.preventDefault()}
+        onFocusOutside={(event) => event.preventDefault()}
+        // Панель немодальная: интерфейс слева остаётся кликабельным, страница не
+        // сужается. Встык к краю окна — без скругления и тени, только разделитель.
+        className="flex w-full flex-col overflow-hidden border-s bg-card p-0 shadow-none sm:max-w-[360px]"
+      >
+        <SheetTitle className="sr-only">ИИ и поддержка</SheetTitle>
+        <SheetDescription className="sr-only">Помощник проекта и обращение в поддержку</SheetDescription>
+        <header className="flex shrink-0 items-center gap-2 border-be px-2.5 py-2">
+          <SegmentedControl
+            options={TABS}
+            value={tab}
+            onChange={onTabChange}
+            className="flex min-w-0 flex-1 rounded-xl p-1 [&>button]:flex-1"
+          />
+          {isAi && (
+            <button
+              type="button"
+              onClick={newChat}
+              disabled={creating}
+              aria-label="Новая беседа"
+              title="Новая беседа"
+              className="grid size-8 shrink-0 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-hover hover:text-foreground disabled:opacity-50"
+            >
+              <Plus className="size-4" />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => onOpenChange(false)}
+            aria-label="Закрыть"
+            className="grid size-8 shrink-0 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-hover hover:text-foreground"
+          >
+            <X className="size-4" />
+          </button>
+        </header>
+
+        <Suspense fallback={<div className="flex-1" />}>
+          {isAi ? (
+            <LazyHelpAiPanel
+              session={session}
+              creating={creating}
+              error={createError}
+              routeProjectId={routeProjectId}
+              routeProjectName={routeProjectName}
+              onRetry={startProjectChat}
+              onStartProjectChat={startProjectChat}
+            />
+          ) : (
+            <LazyHelpSupportPanel initialMessage={supportPrefill} />
+          )}
+        </Suspense>
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+/**
+ * Правая AI-панель приложения (референс — Notion). Круглая кнопка поверх интерфейса,
+ * по клику — немодальная панель у правого края: вкладка «ИИ» (настоящий чат) и
+ * «Поддержка» (форма → тикет + Telegram). Портал в <body>, над мобильным таб-баром
+ * (см. CLAUDE.md → PWA-инсеты). Анимации гейтятся useMotion.
+ */
+export function HelpWidget({
+  defaultOpen = false,
+  defaultTab = 'ai',
+  showLauncher = true,
+}: {
+  defaultOpen?: boolean;
+  defaultTab?: HelpTab;
+  showLauncher?: boolean;
+} = {}): React.ReactElement | null {
+  const { animations } = useMotion();
+  const [mounted, setMounted] = useState(defaultOpen);
+  const [open, setOpen] = useState(defaultOpen);
+  const [tab, setTab] = useState<HelpTab>(defaultTab);
+  // Префилл для вкладки «Поддержка» при переходе из справочных ссылок.
+  const [supportPrefill, setSupportPrefill] = useState('');
+
+  const openDrawer = useCallback(() => {
+    setMounted(true);
+    setOpen(true);
+  }, []);
+
+  // Остальные экраны открывают панель через DOM-событие, не создавая прямую
+  // зависимость между несвязанными presentation-компонентами.
+  useEffect(() => {
+    const onOpenHelp = (event: Event): void => {
+      const detail = (event as CustomEvent<OpenHelpDetail>).detail;
+      const next = normalizeTab(detail?.tab);
+      if (next) setTab(next);
+      if (typeof detail?.prefill === 'string') setSupportPrefill(detail.prefill);
+      setMounted(true);
+      setOpen(true);
+    };
+    window.addEventListener('pf:open-help', onOpenHelp);
+    return () => window.removeEventListener('pf:open-help', onOpenHelp);
+  }, []);
+
   if (typeof document === 'undefined') return null;
 
   const fabTransition = animations
     ? { type: 'spring' as const, stiffness: 420, damping: 28 }
     : { duration: 0 };
 
-  const isAi = tab === 'ai';
-
   return createPortal(
     <>
-      <Sheet open={open} onOpenChange={setOpen} modal={false}>
-          <SheetContent
-            side="right"
-            showClose={false}
-            onPointerDownOutside={mobile ? undefined : (event) => event.preventDefault()}
-            onFocusOutside={(event) => event.preventDefault()}
-            // Панель немодальная: интерфейс слева остаётся кликабельным, страница не
-            // сужается. Встык к краю окна — без скругления и тени, только разделитель.
-            className="flex w-full flex-col overflow-hidden border-s bg-card p-0 shadow-none sm:max-w-[360px]"
-          >
-            <SheetTitle className="sr-only">ИИ и поддержка</SheetTitle>
-            <SheetDescription className="sr-only">Помощник проекта и обращение в поддержку</SheetDescription>
-            <header className="flex shrink-0 items-center gap-2 border-be px-2.5 py-2">
-              <div role="tablist" className="flex min-w-0 flex-1 rounded-xl bg-foreground/[0.06] dark:bg-panel p-1">
-                {TABS.map((t) => {
-                  const active = t.value === tab;
-                  return (
-                    <button
-                      key={t.value}
-                      type="button"
-                      role="tab"
-                      aria-selected={active}
-                      onClick={() => setTab(t.value)}
-                      className={cn(
-                        'relative flex flex-1 items-center justify-center gap-1.5 rounded-lg py-1.5 text-sm font-medium transition-colors',
-                        active ? 'text-foreground' : 'text-muted-foreground hover:text-foreground',
-                      )}
-                    >
-                      {active && (
-                        <motion.span
-                          aria-hidden
-                          layoutId={animations ? 'help-tab-pill' : undefined}
-                          transition={
-                            animations ? { type: 'spring', stiffness: 480, damping: 36 } : { duration: 0 }
-                          }
-                          className="absolute inset-0 rounded-lg bg-background shadow-[0_1px_2px_oklch(16.84%_0_none/0.12)] dark:bg-raised dark:shadow-none"
-                        />
-                      )}
-                      <span className="relative z-10 inline-flex items-center gap-1.5">
-                        {t.icon}
-                        {t.label}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-              {isAi && (
-                <button
-                  type="button"
-                  onClick={newChat}
-                  disabled={creating}
-                  aria-label="Новая беседа"
-                  title="Новая беседа"
-                  className="grid size-8 shrink-0 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-hover hover:text-foreground disabled:opacity-50"
-                >
-                  <Plus className="size-4" />
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => setOpen(false)}
-                aria-label="Закрыть"
-                className="grid size-8 shrink-0 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-hover hover:text-foreground"
-              >
-                <X className="size-4" />
-              </button>
-            </header>
-
-            {isAi ? (
-              <HelpAiPanel
-                session={session}
-                creating={creating}
-                error={createError}
-                routeProjectId={routeProjectId}
-                routeProjectName={routeProjectName}
-                onRetry={startProjectChat}
-                onStartProjectChat={startProjectChat}
-              />
-            ) : (
-              <HelpSupportPanel initialMessage={supportPrefill} />
-            )}
-          </SheetContent>
-      </Sheet>
+      {mounted && (
+        <HelpWidgetSheet
+          open={open}
+          onOpenChange={setOpen}
+          tab={tab}
+          onTabChange={setTab}
+          supportPrefill={supportPrefill}
+        />
+      )}
 
       {/* On mobile the same action lives in the app header, clear of task controls. */}
       <AnimatePresence>
@@ -254,7 +269,7 @@ export function HelpWidget({
           <motion.button
             key="fab"
             type="button"
-            onClick={() => setOpen(true)}
+            onClick={openDrawer}
             aria-label="Открыть ИИ и поддержку"
             initial={animations ? { opacity: 0, scale: 0.6 } : false}
             animate={{ opacity: 1, scale: 1 }}

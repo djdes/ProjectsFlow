@@ -1,7 +1,7 @@
 import { DocumentSkeleton } from '@/presentation/components/loading/LoadingLayouts';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Calendar, Copy, Flag, Maximize2, X } from 'lucide-react';
+import { Calendar, Copy, Flag, Languages, Maximize2, X } from 'lucide-react';
 import { Sheet, SheetClose, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { toast } from '@/components/ui/sonner';
 import { useContainer } from '@/infrastructure/di/container';
@@ -9,6 +9,7 @@ import { splitTitleBody } from '@/lib/taskTitleBody';
 import { coverStyle } from '@/presentation/components/project/coverGallery';
 import { ProjectIconView } from '@/presentation/components/project/projectIconView';
 import { Markdown } from '@/presentation/components/markdown/Markdown';
+import { TranslateToggleButton } from '@/presentation/components/translation/TranslateToggleButton';
 import { STATUS_LABEL } from '@/presentation/components/tasks/statusLabels';
 import { boardSlugFromHost, publicBoardUrl } from '@/lib/publicBoardUrl';
 import { cn } from '@/lib/utils';
@@ -33,7 +34,18 @@ function fmtDate(iso: string): string {
   }
 }
 
-function CommentRow({ c }: { c: PublicComment }): React.ReactElement {
+function CommentRow({
+  slug,
+  taskId,
+  c,
+}: {
+  slug: string;
+  taskId: string;
+  c: PublicComment;
+}): React.ReactElement {
+  const { translationRepository } = useContainer();
+  const [translatedBody, setTranslatedBody] = useState<string | null>(null);
+
   return (
     <li className="flex gap-2.5">
       <span className="mbs-0.5 grid size-7 shrink-0 place-items-center overflow-clip rounded-full bg-muted text-xs font-medium text-muted-foreground">
@@ -48,7 +60,36 @@ function CommentRow({ c }: { c: PublicComment }): React.ReactElement {
           <span className="text-ui font-medium text-foreground">{c.authorDisplayName}</span>
           <span className="text-xs text-muted-foreground">{fmtDate(c.createdAt)}</span>
         </div>
-        <Markdown className="mbs-0.5 text-ui">{c.body}</Markdown>
+        {translatedBody !== null ? (
+          <div className="mbs-1 rounded-lg bg-muted/50 px-2.5 py-1.5">
+            <div className="mbe-1 flex items-center gap-1 text-2xs text-muted-foreground">
+              <Languages className="size-3 shrink-0" />
+              <span>Переведено</span>
+            </div>
+            <Markdown className="text-ui">{translatedBody}</Markdown>
+          </div>
+        ) : (
+          <Markdown className="mbs-0.5 text-ui">{c.body}</Markdown>
+        )}
+        {c.body.trim().length > 0 && (
+          <div className="mbs-0.5 flex items-center">
+            <TranslateToggleButton
+              compact
+              sourceText={c.body}
+              showingTranslated={translatedBody !== null}
+              onTranslatedChange={setTranslatedBody}
+              onTranslate={(targetLocale) =>
+                translationRepository.translatePublicTaskContent({
+                  slug,
+                  taskId,
+                  targetLocale,
+                  commentId: c.id,
+                })
+              }
+              className="-ms-1.5"
+            />
+          </div>
+        )}
       </div>
     </li>
   );
@@ -66,15 +107,17 @@ export function PublicTaskPanel({
   taskId: string;
   onClose: () => void;
 }): React.ReactElement {
-  const { publicBoardRepository } = useContainer();
+  const { publicBoardRepository, translationRepository } = useContainer();
   const navigate = useNavigate();
   const [detail, setDetail] = useState<PublicTaskDetail | null>(null);
   const [status, setStatus] = useState<'loading' | 'ready' | 'notfound'>('loading');
+  const [translatedDescription, setTranslatedDescription] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     setStatus('loading');
     setDetail(null);
+    setTranslatedDescription(null);
     publicBoardRepository
       .getTaskDetail(slug, taskId)
       .then((d) => {
@@ -94,8 +137,9 @@ export function PublicTaskPanel({
     };
   }, [publicBoardRepository, slug, taskId]);
 
-  const title = detail ? splitTitleBody(detail.description ?? '').title : '';
-  const body = detail ? splitTitleBody(detail.description ?? '').body : '';
+  const displayedDescription = translatedDescription ?? detail?.description ?? '';
+  const title = detail ? splitTitleBody(displayedDescription).title : '';
+  const body = detail ? splitTitleBody(displayedDescription).body : '';
 
   // Открыть отдельной страницей: на поддомене доски роут /t/:taskId, на апексе — /p/:slug/t/:taskId.
   const expandPath = boardSlugFromHost() ? `/t/${taskId}` : `/p/${slug}/t/${taskId}`;
@@ -181,6 +225,28 @@ export function PublicTaskPanel({
                     {fmtDate(detail.deadline)}
                   </span>
                 )}
+                {translatedDescription !== null && (
+                  <span className={CHIP_CLS}>
+                    <Languages className="size-3" />
+                    Переведено
+                  </span>
+                )}
+                {(detail.description ?? '').trim().length > 0 && (
+                  <TranslateToggleButton
+                    compact
+                    sourceText={detail.description ?? ''}
+                    showingTranslated={translatedDescription !== null}
+                    onTranslatedChange={setTranslatedDescription}
+                    onTranslate={(targetLocale) =>
+                      translationRepository.translatePublicTaskContent({
+                        slug,
+                        taskId,
+                        targetLocale,
+                      })
+                    }
+                    className="ms-auto"
+                  />
+                )}
               </div>
 
               {/* Тело задачи (абзацы + фото), read-only. */}
@@ -195,7 +261,7 @@ export function PublicTaskPanel({
                   </h3>
                   <ul className="space-y-4">
                     {detail.comments.map((c) => (
-                      <CommentRow key={c.id} c={c} />
+                      <CommentRow key={c.id} slug={slug} taskId={taskId} c={c} />
                     ))}
                   </ul>
                 </div>

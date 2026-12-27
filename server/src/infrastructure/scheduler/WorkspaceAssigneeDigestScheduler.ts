@@ -28,6 +28,7 @@ export class WorkspaceAssigneeDigestScheduler {
         console.warn('[workspace-assignee-digest] tick failed', error),
       );
     }, 60_000);
+    this.timer.unref();
     void this.tick().catch((error) =>
       console.warn('[workspace-assignee-digest] tick failed', error),
     );

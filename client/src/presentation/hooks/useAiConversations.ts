@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { AiConversation } from '@/domain/ai-chat/AiConversation';
 import { useContainer } from '@/infrastructure/di/container';
+import { onTabReturn } from '@/lib/tabReturn';
 
 export const AI_CONVERSATIONS_CHANGED_EVENT = 'pf:ai-conversations-changed';
 
@@ -43,14 +44,11 @@ export function useAiConversations(options: { archived?: boolean; projectId?: st
   useEffect(() => {
     void refresh();
     const onChanged = (): void => void refresh();
-    const onVisible = (): void => {
-      if (document.visibilityState === 'visible') void refresh();
-    };
     window.addEventListener(AI_CONVERSATIONS_CHANGED_EVENT, onChanged);
-    document.addEventListener('visibilitychange', onVisible);
+    const stopTabReturn = onTabReturn(onChanged);
     return () => {
       window.removeEventListener(AI_CONVERSATIONS_CHANGED_EVENT, onChanged);
-      document.removeEventListener('visibilitychange', onVisible);
+      stopTabReturn();
     };
   }, [refresh]);
 

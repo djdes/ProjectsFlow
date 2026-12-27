@@ -740,6 +740,7 @@ export const activityEvents = mysqlTable(
     index('idx_ae_ws_created').on(t.workspaceId, t.createdAt),
     index('idx_ae_project_created').on(t.projectId, t.createdAt),
     index('idx_ae_created').on(t.createdAt),
+    index('idx_ae_actor_kind_created').on(t.actorUserId, t.kind, t.createdAt),
   ],
 );
 
@@ -838,6 +839,7 @@ export const notifications = mysqlTable(
   (t) => [
     index('idx_notifications_user_created').on(t.userId, t.createdAt),
     index('idx_notifications_user_unread').on(t.userId, t.readAt),
+    index('idx_notifications_user_read_ws_type_created').on(t.userId, t.readAt, t.workspaceId, t.type, t.createdAt),
   ],
 );
 
@@ -952,6 +954,8 @@ export const tasks = mysqlTable(
     // Следующий повтор, поставленный при выполнении этой задачи (db/185) — защита от
     // второй копии при «выполнить → вернуть → выполнить». NULL = ещё не ставили.
     recurrenceNextTaskId: char('recurrence_next_task_id', { length: 36 }),
+    // Автозапуск воркера после снятия всех зависимостей-блокеров (db/200).
+    autoStartOnUnblock: boolean('auto_start_on_unblock').notNull().default(false),
     // Мягкое удаление (db/134). NULL = живая задача. Заполнено = задача в корзине:
     // скрыта из ВСЕХ выборок, но строка и все её child-таблицы целы, поэтому
     // восстановление возвращает задачу с ТЕМ ЖЕ id.
@@ -969,6 +973,10 @@ export const tasks = mysqlTable(
     index('idx_tasks_assignee_deleted').on(t.assigneeUserId, t.deletedAt),
     index('idx_tasks_project_origin').on(t.projectId, t.originWorkspaceId),
     index('idx_tasks_project_milestone').on(t.projectId, t.milestoneId),
+    index('idx_tasks_project_deleted_status_pos').on(t.projectId, t.deletedAt, t.status, t.position),
+    index('idx_tasks_assignee_deleted_project_status').on(t.assigneeUserId, t.deletedAt, t.projectId, t.status),
+    index('idx_tasks_parent').on(t.parentTaskId),
+    index('idx_tasks_deleted').on(t.deletedAt),
   ],
 );
 
@@ -1044,7 +1052,10 @@ export const taskComments = mysqlTable(
     createdAt: timestamp('created_at', { fsp: 3 }).notNull().default(sql`CURRENT_TIMESTAMP(3)`),
     updatedAt: updatedAtCol(),
   },
-  (t) => [index('idx_task_comments_task_created').on(t.taskId, t.createdAt)],
+  (t) => [
+    index('idx_task_comments_task_created').on(t.taskId, t.createdAt),
+    index('idx_task_comments_created').on(t.createdAt),
+  ],
 );
 
 export type TaskCommentRow = typeof taskComments.$inferSelect;
@@ -1070,6 +1081,7 @@ export const commentNotifications = mysqlTable(
   (t) => [
     uniqueIndex('uq_comment_notif').on(t.commentId, t.recipientUserId, t.channel),
     index('idx_comment_notif_comment').on(t.commentId),
+    index('idx_comment_notif_recipient_comment').on(t.recipientUserId, t.commentId),
   ],
 );
 
@@ -1476,6 +1488,8 @@ export const aiConversationRuns = mysqlTable(
     index('idx_ai_conversation_runs_dispatcher').on(t.dispatcherUserId, t.status, t.createdAt),
     index('idx_ai_conversation_runs_project').on(t.projectId, t.status, t.createdAt),
     index('idx_ai_conversation_runs_conversation').on(t.conversationId, t.createdAt),
+    index('idx_ai_conversation_runs_status_created').on(t.status, t.createdAt),
+    index('idx_ai_conversation_runs_status_lease').on(t.status, t.leaseExpiresAt),
   ],
 );
 
@@ -2371,6 +2385,7 @@ export const taskProgressEvents = mysqlTable(
   (t) => [
     uniqueIndex('uq_tpe_task_seq').on(t.taskId, t.seq),
     index('idx_tpe_task').on(t.taskId),
+    index('idx_tpe_project').on(t.projectId),
     index('idx_tpe_created').on(t.createdAt),
     index('idx_tpe_session').on(t.sessionId, t.seq),
   ],
@@ -2416,6 +2431,8 @@ export const liveSessions = mysqlTable(
     index('idx_ls_task').on(t.taskId, t.startedAt),
     index('idx_ls_status').on(t.status),
     index('idx_ls_expires').on(t.expiresAt),
+    index('idx_ls_project_status_task').on(t.projectId, t.status, t.taskId),
+    index('idx_ls_project_started').on(t.projectId, t.startedAt),
   ],
 );
 export type LiveSessionRow = typeof liveSessions.$inferSelect;
@@ -2438,6 +2455,7 @@ export const recentTaskViews = mysqlTable(
   (t) => [
     primaryKey({ columns: [t.userId, t.taskId] }),
     index('idx_recent_views_user_viewed').on(t.userId, t.viewedAt),
+    index('idx_recent_views_task').on(t.taskId),
   ],
 );
 
@@ -2639,6 +2657,7 @@ export const emailActionTokens = mysqlTable(
   (t) => [
     uniqueIndex('uq_email_action_token').on(t.token),
     index('idx_email_action_expires').on(t.expiresAt),
+    index('idx_email_action_task').on(t.taskId),
   ],
 );
 
@@ -2831,16 +2850,127 @@ export const urgentTaskReminders = mysqlTable(
   (t) => [primaryKey({ columns: [t.taskId, t.slotKey] })],
 );
 
-// ИИ-сводки «что сделано» полки «На утверждении» (db/186): одна строка на задачу, хэш входа
-// для модели решает, можно ли отдать сводку из кэша.
+// ИИ-сводки «что сделано» полки «На утверждении» (db/186, db/201): одна строка на задачу,
+// хэш входа для модели решает, можно ли отдать сводку и чек-лист из кэша.
 export const approvalSummaries = mysqlTable('approval_summaries', {
   taskId: char('task_id', { length: 36 }).notNull().primaryKey(),
   inputHash: char('input_hash', { length: 64 }).notNull(),
   summary: text('summary').notNull(),
+  checklistJson: mediumtext('checklist_json'),
+  screenshotsJson: mediumtext('screenshots_json'),
+  prNumber: int('pr_number', { unsigned: true }),
+  prUrl: varchar('pr_url', { length: 512 }),
+  prBranch: varchar('pr_branch', { length: 255 }),
   generatedAt: timestamp('generated_at').notNull().defaultNow(),
 });
 
-// Спринты и релизы проекта (db/204): группировка задач на таймлайне и публичная дорожная карта.
+// Editorial publications and immutable period keys for SEO reports (db/200).
+export const seoArticles = mysqlTable('seo_articles', {
+  slug: varchar('slug', {length: 96}).notNull(),
+  locale: char('locale', {length: 2}).notNull(),
+  revision: int('revision', {unsigned:true}).notNull(),
+  content: json('content').notNull(),
+  editorId: char('editor_id', {length: 36}).notNull(),
+  updatedMs: bigint('updated_ms', {mode:'number', unsigned:true}).notNull(),
+}, t => [primaryKey({columns:[t.slug, t.locale]}), index('idx_seo_articles_updated').on(t.updatedMs)]);
+
+export const seoObservations = mysqlTable('seo_observations', {
+  kind: varchar('kind', {length: 16}).notNull(),
+  observationId: char('observation_id', {length: 64}).notNull(),
+  provider: varchar('provider', {length: 24}).notNull(),
+  observedOn: date('observed_on').notNull(),
+  payload: json('payload').notNull(),
+  editorId: char('editor_id', {length: 36}).notNull(),
+  updatedMs: bigint('updated_ms', {mode:'number', unsigned:true}).notNull(),
+}, t => [primaryKey({columns:[t.kind, t.observationId]}), index('idx_seo_observations_date').on(t.kind, t.observedOn, t.updatedMs)]);
+
+// Кэш автоперевода описаний задач и комментариев по SHA-256 хэшу и целевому языку (db/201).
+export const contentTranslations = mysqlTable(
+  'content_translations',
+  {
+    contentHash: char('content_hash', { length: 64 }).notNull(),
+    targetLocale: varchar('target_locale', { length: 8 }).notNull(),
+    translatedText: mediumtext('translated_text').notNull(),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.contentHash, t.targetLocale] })],
+);
+
+export type ContentTranslationRow = typeof contentTranslations.$inferSelect;
+export type NewContentTranslationRow = typeof contentTranslations.$inferInsert;
+
+// Зависимости между задачами (blocked_by, db/202): task_id зависит от depends_on_task_id.
+export const taskDependencies = mysqlTable(
+  'task_dependencies',
+  {
+    taskId: char('task_id', { length: 36 }).notNull(),
+    dependsOnTaskId: char('depends_on_task_id', { length: 36 }).notNull(),
+    createdBy: char('created_by', { length: 36 }),
+    createdAt: createdAtCol(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.taskId, t.dependsOnTaskId] }),
+    index('idx_task_dependencies_depends_on').on(t.dependsOnTaskId),
+  ],
+);
+
+export type TaskDependencyRow = typeof taskDependencies.$inferSelect;
+export type NewTaskDependencyRow = typeof taskDependencies.$inferInsert;
+
+// Лимиты бюджета воркера, авто-стоп и маршрутизация моделей по проекту (db/204).
+export const projectWorkerBudgets = mysqlTable('project_worker_budgets', {
+  projectId: char('project_id', { length: 36 }).notNull().primaryKey(),
+  maxCostPerTaskUsd: decimal('max_cost_per_task_usd', { precision: 10, scale: 4 }),
+  maxAttemptsPerTask: int('max_attempts_per_task', { unsigned: true }),
+  dailyBudgetUsd: decimal('daily_budget_usd', { precision: 10, scale: 4 }),
+  autoStopAction: varchar('auto_stop_action', { length: 32 }).notNull().default('awaiting_clarification'),
+  modelRoutingJson: text('model_routing_json'),
+  updatedAt: updatedAtCol(),
+});
+
+export type ProjectWorkerBudgetRow = typeof projectWorkerBudgets.$inferSelect;
+export type NewProjectWorkerBudgetRow = typeof projectWorkerBudgets.$inferInsert;
+
+// Автореакция на инциденты (db/205): per-project политика автосоздания задач-багов
+// по алертам мониторинга и всплескам ошибок приложений, плюс опциональная отправка воркеру.
+export const projectIncidentPolicies = mysqlTable('project_incident_policies', {
+  projectId: char('project_id', { length: 36 }).notNull().primaryKey(),
+  enabled: boolean('enabled').notNull().default(false),
+  autoAssignWorker: boolean('auto_assign_worker').notNull().default(false),
+  errorSpikeThreshold: int('error_spike_threshold', { unsigned: true }).notNull().default(5),
+  errorSpikeWindowMinutes: int('error_spike_window_minutes', { unsigned: true }).notNull().default(15),
+  minAlertSeverity: varchar('min_alert_severity', { length: 16 }).notNull().default('critical'),
+  updatedAt: updatedAtCol(),
+});
+
+export type ProjectIncidentPolicyRow = typeof projectIncidentPolicies.$inferSelect;
+export type NewProjectIncidentPolicyRow = typeof projectIncidentPolicies.$inferInsert;
+
+// Дедупликация инцидентов (db/205): одна запись на (project_id, source_kind, fingerprint),
+// указывает на открытую (или последнюю созданную) задачу-инцидент и счётчик повторов.
+export const incidentTaskLinks = mysqlTable(
+  'incident_task_links',
+  {
+    id: id(),
+    projectId: char('project_id', { length: 36 }).notNull(),
+    sourceKind: varchar('source_kind', { length: 24 }).notNull(),
+    fingerprint: varchar('fingerprint', { length: 128 }).notNull(),
+    taskId: char('task_id', { length: 36 }).notNull(),
+    occurrenceCount: int('occurrence_count', { unsigned: true }).notNull().default(1),
+    lastSeenAt: timestamp('last_seen_at').notNull().default(sql`CURRENT_TIMESTAMP`),
+    createdAt: createdAtCol(),
+  },
+  (t) => [
+    uniqueIndex('uq_incident_link_source').on(t.projectId, t.sourceKind, t.fingerprint),
+    index('idx_incident_links_project_last').on(t.projectId, t.lastSeenAt),
+    index('idx_incident_links_task').on(t.taskId),
+  ],
+);
+
+export type IncidentTaskLinkRow = typeof incidentTaskLinks.$inferSelect;
+export type NewIncidentTaskLinkRow = typeof incidentTaskLinks.$inferInsert;
+
+// Спринты и релизы проекта (db/206): группировка задач на таймлайне и публичная дорожная карта.
 export const projectMilestones = mysqlTable(
   'project_milestones',
   {

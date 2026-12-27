@@ -1,5 +1,6 @@
 // Зависимости HTTP-слоя для createApp (см. index.ts): approvalSummary, workspaceTaskTemplates, push, desktopNotes, projectSharing, workspaces, activity, notifications, recentTaskViews, projectAnalytics, help, invites, public, site, appBackend, appTraffic.
 import type { AppDeps } from '../../presentation/http.js';
+import { AcceptAndMergeTaskPr } from '../../application/approval-summary/AcceptAndMergeTaskPr.js';
 import { AcceptProjectInvite } from '../../application/project/AcceptProjectInvite.js';
 import { AcceptWorkspaceInvite } from '../../application/workspace/AcceptWorkspaceInvite.js';
 import { BulkManageWorkspaceKanbanColumns } from '../../application/kanban/BulkManageWorkspaceKanbanColumns.js';
@@ -10,10 +11,18 @@ import { CreateTask } from '../../application/task/CreateTask.js';
 import { DeleteWorkspaceInvite } from '../../application/workspace/DeleteWorkspaceInvite.js';
 import { DesktopNotesService } from '../../application/desktop-notes/DesktopNotesService.js';
 import { DrizzleApprovalSummaryRepository } from '../../infrastructure/repositories/DrizzleApprovalSummaryRepository.js';
+import { DrizzleContentTranslationRepository } from '../../infrastructure/repositories/DrizzleContentTranslationRepository.js';
 import { DrizzleDesktopNoteRepository } from '../../infrastructure/repositories/DrizzleDesktopNoteRepository.js';
 import { DrizzleMilestoneRepository } from '../../infrastructure/repositories/DrizzleMilestoneRepository.js';
 import { DrizzleWorkspaceTaskTemplateRepository } from '../../infrastructure/repositories/DrizzleWorkspaceTaskTemplateRepository.js';
 import { GetApprovalSummary } from '../../application/approval-summary/GetApprovalSummary.js';
+import { GetWorkerAnalytics } from '../../application/worker-budget/GetWorkerAnalytics.js';
+import { ManageWorkerBudget } from '../../application/worker-budget/ManageWorkerBudget.js';
+import { TranslateContent } from '../../application/translation/TranslateContent.js';
+import { ApplyIdeaPlan } from '../../application/ai-planner/ApplyIdeaPlan.js';
+import { PlanIdeaIntoGraph } from '../../application/ai-planner/PlanIdeaIntoGraph.js';
+import { GetKbDocument } from '../../application/kb/GetKbDocument.js';
+import { ListKbDocuments } from '../../application/kb/ListKbDocuments.js';
 import { GetInviteByToken } from '../../application/project/GetInviteByToken.js';
 import { GetProjectActivity } from '../../application/project/GetProjectActivity.js';
 import { GetProjectViewsAnalytics } from '../../application/project/GetProjectViewsAnalytics.js';
@@ -44,15 +53,41 @@ import { RecordTaskView } from '../../application/task/RecordTaskView.js';
 import { db } from '../../infrastructure/db/index.js';
 import { idGenerator } from '../../infrastructure/id/idGenerator.js';
 import { now, projectInviteRepo, projectMemberRepo, projectRepo, projectSharingRepo, projectViewRepo, recentTaskViewRepo, resolveActiveWorkspace, resolveWorkspaceId, userRepo, workerPolicy, workspaceInviteRepo, workspaceProjectAccessRepo, workspaceRepo, workspaceService } from '../core.js';
-import { activityRecorder, activityRepo, getActivityFeed, notificationActionStates, notificationAlerts, notificationHub, notificationRepo, notifyProjectChanged, notifyStatusChanged, notifyTaskChanged, pushNotificationDispatcher, pushSubscriptionRepo, realtimeHub, vapidKeys } from '../notifications.js';
-import { agentRateLimiter, appBaseUrl, attachmentStorage, automationRepo, commentAcknowledgementRepo, createWorkspaceInvite, deliverWorkspaceInvites, hiddenTaskIds, llmTextGenerator, projectNotifier, resolveDefaultDispatcher, resolveTaskOrigin, taskApprovalService, taskAttachmentRepo, taskCommentRepo, taskCommitRepo, taskRepo, taskVersionRepo, telegramGroupMembers, telegramWorkGroups, workspaceNeighborsRepo, mayEmailInvite } from '../taskServices.js';
-import { submitSupportTicket } from '../messaging.js';
+import { activityRecorder, activityRepo, getActivityFeed, notificationActionStates, notificationAlerts, notificationHub, notificationRepo, notifyCommentAdded, notifyProjectChanged, notifyStatusChanged, notifyTaskChanged, pushNotificationDispatcher, pushSubscriptionRepo, realtimeHub, vapidKeys } from '../notifications.js';
+import { advanceUnblockedDependents, agentRateLimiter, aiPromptLlm, appBaseUrl, attachmentStorage, automationRepo, commentAcknowledgementRepo, createWorkspaceInvite, deliverWorkspaceInvites, gitTokenDelegationRepo, githubApi, githubTokenRepo, hiddenTaskIds, kbStore, llmTextGenerator, manageProjectRepositoryCode, projectNotifier, resolveDefaultDispatcher, resolveTaskOrigin, taskApprovalService, taskAttachmentRepo, taskCommentRepo, taskCommitRepo, taskRepo, taskVersionRepo, telegramGroupMembers, telegramWorkGroups, workspaceNeighborsRepo, mayEmailInvite } from '../taskServices.js';
+import { createTaskCommentUseCase, submitSupportTicket } from '../messaging.js';
 import { telegramGroupOnboarding } from '../telegramComposer.js';
 import { MAX_SITE_BYTES, SITE_BASE_DOMAIN, appAnalyticsRuntime, appBackendRepo, appDashboardSettingsRepo, appRuntime, getAppBackendStatus, getAppTraffic, manageAppAuthProviders, provisionAppBackend, siteArtifactRepo, siteArtifactStorage } from '../sitesAndApps.js';
-import { liveRepo, queryAppLogs } from '../liveAndChat.js';
+import { liveRepo, queryAppLogs, workerBudgetRepo } from '../liveAndChat.js';
 import { manageAppBackendData, manageAppDashboardSettings } from '../automationJobs.js';
 import { bulkSetWorkspaceCommitSync, listWorkspaceCommitSyncProjects, manageWorkspaceAssigneeDigest, setWorkspaceCommitSyncProjects } from '../digests.js';
 import { createdPublicBoardSnapshotCache } from '../aiActions.js';
+
+const approvalSummaryRepo = new DrizzleApprovalSummaryRepository(db);
+
+export const acceptAndMergeTaskPrUseCase = new AcceptAndMergeTaskPr({
+  projects: projectRepo,
+  members: projectMemberRepo,
+  tasks: taskRepo,
+  approval: taskApprovalService,
+  summaries: approvalSummaryRepo,
+  comments: taskCommentRepo,
+  taskCommits: taskCommitRepo,
+  live: liveRepo,
+  tokens: githubTokenRepo,
+  delegations: gitTokenDelegationRepo,
+  users: userRepo,
+  githubApi,
+  moveTask: new MoveTask({
+    projects: projectRepo,
+    approval: taskApprovalService,
+    workerPolicy,
+    members: projectMemberRepo,
+    tasks: taskRepo,
+    activityRecorder,
+  }),
+  createComment: createTaskCommentUseCase,
+});
 
 export const approvalSummaryHttpDeps: AppDeps['approvalSummary'] = {
   get: new GetApprovalSummary({
@@ -62,10 +97,83 @@ export const approvalSummaryHttpDeps: AppDeps['approvalSummary'] = {
     live: liveRepo,
     taskCommits: taskCommitRepo,
     comments: taskCommentRepo,
-    summaries: new DrizzleApprovalSummaryRepository(db),
+    attachments: taskAttachmentRepo,
+    summaries: approvalSummaryRepo,
     // Только подписка платформы, без запасной модели: недоступна — карточка без сводки.
     llm: llmTextGenerator,
+    githubApi,
+    tokens: githubTokenRepo,
+    delegations: gitTokenDelegationRepo,
+    users: userRepo,
     log: (message) => console.warn(message),
+  }),
+  acceptAndMerge: acceptAndMergeTaskPrUseCase,
+  notifyTaskChanged,
+  notifyCommentAdded,
+  notifyStatusChanged,
+};
+
+export const translationHttpDeps: AppDeps['translation'] = {
+  translate: new TranslateContent({
+    translations: new DrizzleContentTranslationRepository(db),
+    llm: aiPromptLlm,
+    now,
+    log: (message) => console.warn(message),
+  }),
+  projects: projectRepo,
+  members: projectMemberRepo,
+  tasks: taskRepo,
+  comments: taskCommentRepo,
+  rateLimiter: agentRateLimiter,
+};
+
+export const aiPlannerHttpDeps: AppDeps['aiPlanner'] = {
+  planIdea: new PlanIdeaIntoGraph({
+    projects: projectRepo,
+    members: projectMemberRepo,
+    llm: aiPromptLlm,
+    repositoryCode: manageProjectRepositoryCode,
+    listKbDocuments: new ListKbDocuments({
+      projects: projectRepo,
+      members: projectMemberRepo,
+      kb: kbStore,
+    }),
+    getKbDocument: new GetKbDocument({
+      projects: projectRepo,
+      members: projectMemberRepo,
+      kb: kbStore,
+    }),
+  }),
+  applyPlan: new ApplyIdeaPlan({
+    projects: projectRepo,
+    members: projectMemberRepo,
+    createTask: new CreateTask({
+      resolveOrigin: resolveTaskOrigin,
+      approval: taskApprovalService,
+      workerPolicy,
+      projects: projectRepo,
+      members: projectMemberRepo,
+      tasks: taskRepo,
+      idGen: idGenerator,
+      activityRecorder,
+    }),
+    notifyTaskChanged,
+  }),
+  rateLimiter: agentRateLimiter,
+};
+
+export const workerBudgetHttpDeps: AppDeps['workerBudget'] = {
+  manage: new ManageWorkerBudget({
+    projects: projectRepo,
+    members: projectMemberRepo,
+    budgets: workerBudgetRepo,
+  }),
+  getAnalytics: new GetWorkerAnalytics({
+    projects: projectRepo,
+    members: projectMemberRepo,
+    tasks: taskRepo,
+    budgets: workerBudgetRepo,
+    now,
   }),
 };
 
@@ -94,6 +202,7 @@ export const desktopNotesHttpDeps: AppDeps['desktopNotes'] = new DesktopNotesSer
     members: projectMemberRepo,
     tasks: taskRepo,
     activityRecorder,
+    advanceUnblockedDependents,
   }),
   workerPolicy,
   notify: { taskChanged: notifyTaskChanged, statusChanged: notifyStatusChanged },
@@ -140,7 +249,7 @@ export const workspacesHttpDeps: AppDeps['workspaces'] = {
     access: workspaceProjectAccessRepo,
     changed: async (workspaceId, projectId) => {
       for (const member of await workspaceRepo.listMembers(workspaceId)) {
-        realtimeHub.publish(member.userId, { kind: 'project_changed', projectId });
+        realtimeHub.publish(member.userId, { kind: 'project_changed', projectId, workspaceId });
       }
     },
   }),

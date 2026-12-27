@@ -1,7 +1,9 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { useDroppable } from '@dnd-kit/core';
-import { ChevronRight, ShieldCheck } from 'lucide-react';
+import { ChevronRight, GitMerge, Loader2, ShieldCheck } from 'lucide-react';
 import { toast } from '@/components/ui/sonner';
+import type { ApprovalPrInfo, ApprovalSummary as ApprovalSummaryData } from '@/domain/approval/ApprovalSummary';
+import { useContainer } from '@/infrastructure/di/container';
 import { cn } from '@/lib/utils';
 import { playTaskExit } from '@/lib/taskExitFx';
 import { useCompletedToday } from '@/presentation/hooks/CompletedTodayProvider';
@@ -197,12 +199,18 @@ function ApprovalItemCard({
   onSelectToggle?: (taskId: string, mods: SelectModifiers) => void;
 }): React.ReactElement {
   const { celebrate, forget } = useCompletedToday();
+  const { acceptAndMergeTaskPr } = useContainer();
+  const [linkedPr, setLinkedPr] = useState<ApprovalPrInfo | null>(null);
+  const handleSummaryData = useCallback((summary: ApprovalSummaryData) => {
+    setLinkedPr(summary.pr);
+  }, []);
   // «Принять»: галка штампуется на кнопке, карточка заливается зелёным и уходит вправо, место
   // на полке схлопывается (lib/taskExitFx) — и только потом сеть. Раньше конфетти/тост
   // стреляли сразу после ответа сервера, а карточка висела до конца refresh().
   const [accepting, setAccepting] = useState(false);
+  const [mergingPr, setMergingPr] = useState(false);
   const startAccept = async (origin: Element | null = null): Promise<void> => {
-    if (accepting) return;
+    if (accepting || mergingPr) return;
     setAccepting(true);
     // Конфетти — в момент нажатия, не после сети: это и есть мгновенный отклик. Если move
     // всё же упадёт, forget() ниже откатит счётчик.
@@ -222,26 +230,65 @@ function ApprovalItemCard({
     }
   };
 
+  const startAcceptAndMerge = async (): Promise<void> => {
+    if (accepting || mergingPr || !linkedPr) return;
+    setMergingPr(true);
+    try {
+      const result = await acceptAndMergeTaskPr.execute({
+        projectId: item.projectId,
+        taskId: item.id,
+        prNumber: linkedPr.number,
+      });
+      celebrate(item.id);
+      toast.success(`Задача принята, PR #${result.pr.number} смержен`);
+      onChanged();
+    } catch (err) {
+      toast.error((err as Error).message || 'Не удалось смержить PR');
+    } finally {
+      setMergingPr(false);
+    }
+  };
+
+  const canMergeLinkedPr =
+    linkedPr !== null && linkedPr.state !== 'closed' && linkedPr.state !== 'merged' && linkedPr.mergeable !== false;
+  const busy = accepting || mergingPr;
+
   // Явные кнопки внутри карточки, а не только чекбокс: приёмка — решение, а не отметка.
   // В режиме выделения их прячем: решение принимают по одной задаче, а не пачкой.
   const footer = selecting ? null : isApprover ? (
     // Решение — справа, под большой палец: «Вернуть» левее, «Принять» у самого края.
-    <div className="flex justify-end gap-1.5">
+    <div className="flex flex-wrap justify-end gap-1.5">
       <button
         type="button"
         onClick={onReject}
-        disabled={accepting}
+        disabled={busy}
         className="inline-flex h-11 items-center rounded-[10px] px-3 text-meta text-muted-foreground transition-colors hover:bg-hover hover:text-foreground active:bg-active disabled:cursor-not-allowed disabled:opacity-50 sm:h-[26px] sm:rounded-md sm:px-2.5"
       >
         Вернуть
       </button>
+      {canMergeLinkedPr && linkedPr && (
+        <button
+          type="button"
+          onClick={() => void startAcceptAndMerge()}
+          disabled={busy}
+          title={`Принять задачу и смержить PR #${linkedPr.number}`}
+          className="inline-flex h-11 items-center gap-1 rounded-[10px] bg-primary ps-2.5 pe-3 text-meta font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-70 sm:h-[26px] sm:rounded-md sm:ps-2 sm:pe-2.5"
+        >
+          {mergingPr ? (
+            <Loader2 aria-hidden className="size-3.5 motion-safe:animate-spin" />
+          ) : (
+            <GitMerge aria-hidden className="size-3.5" />
+          )}
+          <span>Смержить #{linkedPr.number}</span>
+        </button>
+      )}
       {/* Высота — тач-минимум 44px на телефоне, 26px на десктопе; галка — тот же глиф, что
           у «выполнено» на карточках, и так же прорисовывается при наведении. */}
       <button
         type="button"
         // Штамп галки ложится на галку самой кнопки.
         onClick={(e) => void startAccept(e.currentTarget.querySelector('svg') ?? e.currentTarget)}
-        disabled={accepting}
+        disabled={busy}
         className="pf-ai-hover inline-flex h-11 items-center gap-1.5 rounded-[10px] bg-done-soft ps-3 pe-3.5 text-meta font-semibold text-done-ink transition-[background-color,transform] duration-150 hover:bg-done-soft-hover disabled:cursor-not-allowed disabled:opacity-70 motion-safe:active:scale-95 sm:h-[26px] sm:rounded-md sm:ps-2 sm:pe-2.5"
       >
         <TaskActionIcon name="check" className="size-[18px] [stroke-width:2.4] sm:size-3.5" />
@@ -285,7 +332,7 @@ function ApprovalItemCard({
               onDelete={onReject}
               hideQuickActions
               showAssignee
-              footer={footer && isApprover ? <><ApprovalSummary projectId={item.projectId} taskId={item.id} revision={item.updatedAt} className="mbe-1.5" />{footer}</> : footer}
+              footer={footer && isApprover ? <><ApprovalSummary projectId={item.projectId} taskId={item.id} revision={item.updatedAt} onData={handleSummaryData} className="mbe-1.5" />{footer}</> : footer}
               selecting={selecting}
               selected={selected}
               {...(onSelectToggle ? { onSelectToggle } : {})}

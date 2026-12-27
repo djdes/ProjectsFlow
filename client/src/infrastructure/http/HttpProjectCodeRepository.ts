@@ -5,20 +5,22 @@ import type {
   SaveProjectCodeFileInput,
   SaveProjectCodeFileResult,
 } from '@/application/project-code/ProjectCodeRepository';
-import { httpClient } from './httpClient';
+import { httpClient, type HttpClient } from './httpClient';
 
 export class HttpProjectCodeRepository implements ProjectCodeRepository {
+  constructor(private readonly client: HttpClient = httpClient) {}
+
   getTree(projectId: string): Promise<ProjectCodeTree> {
-    return httpClient.get(`/projects/${encodeURIComponent(projectId)}/repository/tree`);
+    return this.client.get(`/projects/${encodeURIComponent(projectId)}/repository/tree`);
   }
 
   getFile(projectId: string, path: string): Promise<ProjectCodeFile> {
-    return httpClient.get(
+    return this.client.get(
       `/projects/${encodeURIComponent(projectId)}/repository/file?path=${encodeURIComponent(path)}`,
     );
   }
 
   saveFile(projectId: string, input: SaveProjectCodeFileInput): Promise<SaveProjectCodeFileResult> {
-    return httpClient.put(`/projects/${encodeURIComponent(projectId)}/repository/file`, input);
+    return this.client.put(`/projects/${encodeURIComponent(projectId)}/repository/file`, input);
   }
 }

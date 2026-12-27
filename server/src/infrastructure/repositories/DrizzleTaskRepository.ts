@@ -2,6 +2,7 @@ import { aliasedTable, and, asc, desc, eq, inArray, lt, max, min, ne, sql, or } 
 import type { Database } from '../db/index.js';
 import {
   taskDelegations,
+  taskDependencies,
   tasks,
   projects,
   users,
@@ -115,6 +116,7 @@ function toTask(row: TaskRowJoined): Task {
     // VARCHAR в БД (db/185): битая строка читается как «не повторяется».
     recurrence: parseTaskRecurrence(row.recurrence),
     recurrenceNextTaskId: row.recurrenceNextTaskId ?? null,
+    autoStartOnUnblock: Boolean(row.autoStartOnUnblock),
     deletedAt: row.deletedAt ?? null,
     deletedBy: row.deletedBy ?? null,
     createdAt: row.createdAt,
@@ -170,6 +172,7 @@ export class DrizzleTaskRepository implements TaskRepository, TaskRecurrenceLedg
         originGroupAuthorName: tasks.originGroupAuthorName,
         recurrence: tasks.recurrence,
         recurrenceNextTaskId: tasks.recurrenceNextTaskId,
+        autoStartOnUnblock: tasks.autoStartOnUnblock,
         deletedAt: tasks.deletedAt,
         deletedBy: tasks.deletedBy,
         createdAt: tasks.createdAt,
@@ -207,6 +210,29 @@ export class DrizzleTaskRepository implements TaskRepository, TaskRecurrenceLedg
       .where(activeTasks(cond))
       .orderBy(asc(tasks.projectId), asc(tasks.status), asc(tasks.position), asc(tasks.id));
     return rows.map((r) => toTask(r as TaskRowJoined));
+  }
+
+  async countOpenByProjectIds(projectIds: readonly string[]): Promise<Map<string, number>> {
+    const counts = new Map<string, number>();
+    const uniqueIds = [...new Set(projectIds)];
+    if (uniqueIds.length === 0) return counts;
+    const rows = await this.db
+      .select({
+        projectId: tasks.projectId,
+        n: sql<number>`COUNT(*)`,
+      })
+      .from(tasks)
+      .where(
+        activeTasks(
+          inArray(tasks.projectId, uniqueIds),
+          inArray(tasks.status, ['todo', 'in_progress', 'awaiting_clarification']),
+        ),
+      )
+      .groupBy(tasks.projectId);
+    for (const row of rows) {
+      counts.set(row.projectId, Number(row.n));
+    }
+    return counts;
   }
 
   async listAssignedTo(userId: string): Promise<Task[]> {
@@ -371,6 +397,7 @@ export class DrizzleTaskRepository implements TaskRepository, TaskRecurrenceLedg
         | 'priority'
         | 'taskType'
         | 'recurrence'
+        | 'autoStartOnUnblock'
         | 'ralphCancelRequestedAt'
         | 'ralphCancelRequestedBy'
       >
@@ -400,6 +427,7 @@ export class DrizzleTaskRepository implements TaskRepository, TaskRecurrenceLedg
     if (patch.priority !== undefined) set.priority = patch.priority;
     if (patch.taskType !== undefined) set.taskType = patch.taskType;
     if (patch.recurrence !== undefined) set.recurrence = serializeTaskRecurrence(patch.recurrence);
+    if (patch.autoStartOnUnblock !== undefined) set.autoStartOnUnblock = patch.autoStartOnUnblock;
 
     if (Object.keys(set).length > 0) {
       const result = await this.db.update(tasks).set(set).where(activeTasks(
@@ -474,6 +502,9 @@ export class DrizzleTaskRepository implements TaskRepository, TaskRecurrenceLedg
       await tx.delete(taskCommits).where(eq(taskCommits.taskId, taskId));
       await tx.delete(taskVersions).where(eq(taskVersions.taskId, taskId));
       await tx.delete(taskDelegations).where(eq(taskDelegations.taskId, taskId));
+      await tx
+        .delete(taskDependencies)
+        .where(or(eq(taskDependencies.taskId, taskId), eq(taskDependencies.dependsOnTaskId, taskId)));
       await tx.delete(taskProgressEvents).where(eq(taskProgressEvents.taskId, taskId));
       await tx.delete(liveSessions).where(eq(liveSessions.taskId, taskId));
       await tx.delete(recentTaskViews).where(eq(recentTaskViews.taskId, taskId));
@@ -634,6 +665,10 @@ export class DrizzleTaskRepository implements TaskRepository, TaskRecurrenceLedg
         .update(recentTaskViews)
         .set({ projectId: targetProjectId })
         .where(eq(recentTaskViews.taskId, taskId));
+      // Зависимости действуют только в пределах одного проекта — при переносе задачи очищаем рёбра.
+      await tx
+        .delete(taskDependencies)
+        .where(or(eq(taskDependencies.taskId, taskId), eq(taskDependencies.dependsOnTaskId, taskId)));
     });
     const updated = await this.getById(taskId);
     if (updated && before) await this.history?.record(updated, actorUserId, before);

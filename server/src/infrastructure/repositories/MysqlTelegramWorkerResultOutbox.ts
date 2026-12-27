@@ -42,6 +42,11 @@ export class MysqlTelegramWorkerResultOutbox implements TelegramWorkerResultOutb
       `SELECT t.id FROM tasks t JOIN projects p ON p.id=t.project_id
        JOIN activity_events a ON a.project_id=p.id WHERE t.deleted_at IS NULL
        AND t.status IN ('done','pending_approval') AND a.created_at>=? AND ${completionEvent}
+       AND NOT EXISTS (
+         SELECT 1 FROM telegram_worker_result_deliveries d
+         WHERE d.task_id=t.id AND d.project_id=t.project_id
+           AND (d.requested_at>=a.created_at OR d.completion_key=CONCAT('event:',a.id))
+       )
        GROUP BY t.id ORDER BY MAX(a.created_at) DESC,t.id LIMIT ?`, [new Date(now.getTime() - 86_400_000), limit]);
     return rows.map((r) => r.id);
   }

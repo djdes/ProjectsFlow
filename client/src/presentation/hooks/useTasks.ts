@@ -96,36 +96,21 @@ export function useTasks(projectId: string): UseTasks {
       latestInFlight.current = 0;
     };
   }, [projectId]);
-  const apply = (change: (current: State) => State): void => {
+  const apply = useCallback((change: (current: State) => State): void => {
     if (scope.current !== projectId) return;
     setState((current) =>
       current.projectId === projectId
         ? { ...change(current), projectId }
         : current,
     );
-  };
-  const beginMutation = (): void => {
+  }, [projectId]);
+  const beginMutation = useCallback((): void => {
     if (scope.current === projectId) requests.current += 1;
     mutations.current.set(
       projectId,
       (mutations.current.get(projectId) ?? 0) + 1,
     );
-  };
-  const endMutation = (): void => {
-    if (scope.current === projectId) requests.current += 1;
-    const remaining = (mutations.current.get(projectId) ?? 1) - 1;
-    if (remaining) mutations.current.set(projectId, remaining);
-    else mutations.current.delete(projectId);
-    // Returning to this board while its earlier mutation is pending must not leave
-    // its first list response discarded and the skeleton stuck indefinitely.
-    if (
-      !remaining &&
-      scope.current === projectId &&
-      (latestState.current.loading ||
-        latestState.current.projectId !== projectId)
-    )
-      void load();
-  };
+  }, [projectId]);
 
   // Задачу адресуем ЕЁ projectId, а не projectId доски: они совпадают почти всегда, но в
   // момент передачи владения (личная задача уезжает в inbox нового ответственного, см.
@@ -135,8 +120,11 @@ export function useTasks(projectId: string): UseTasks {
   useEffect(() => {
     tasksRef.current = state.projectId === projectId ? state.tasks : [];
   }, [state.tasks, state.projectId, projectId]);
-  const projectIdOf = (taskId: string): string =>
-    tasksRef.current.find((t) => t.id === taskId)?.projectId ?? projectId;
+  const projectIdOf = useCallback(
+    (taskId: string): string =>
+      tasksRef.current.find((t) => t.id === taskId)?.projectId ?? projectId,
+    [projectId],
+  );
 
   // refetch() НЕ сбрасывает loading=true и НЕ обнуляет tasks. Это критично для
   // SSE-обновлений: каждое SSE-событие вызывает refetch, и если бы тут стояло
@@ -160,7 +148,14 @@ export function useTasks(projectId: string): UseTasks {
           request === requests.current &&
           !mutations.current.has(projectId)
         )
-          setState({ projectId, tasks, loading: false, error: null });
+          setState((current) =>
+            current.projectId === projectId &&
+            current.tasks === tasks &&
+            current.loading === false &&
+            current.error === null
+              ? current
+              : { projectId, tasks, loading: false, error: null },
+          );
       } catch (e) {
         if (
           scope.current === projectId &&
@@ -179,6 +174,21 @@ export function useTasks(projectId: string): UseTasks {
     },
     [taskRepository, projectId],
   );
+  const endMutation = useCallback((): void => {
+    if (scope.current === projectId) requests.current += 1;
+    const remaining = (mutations.current.get(projectId) ?? 1) - 1;
+    if (remaining) mutations.current.set(projectId, remaining);
+    else mutations.current.delete(projectId);
+    // Returning to this board while its earlier mutation is pending must not leave
+    // its first list response discarded and the skeleton stuck indefinitely.
+    if (
+      !remaining &&
+      scope.current === projectId &&
+      (latestState.current.loading ||
+        latestState.current.projectId !== projectId)
+    )
+      void load();
+  }, [load, projectId]);
   const refetch = useCallback(() => load(), [load]);
   usePageRefresh(() => load(true), Boolean(projectId));
 
@@ -201,7 +211,7 @@ export function useTasks(projectId: string): UseTasks {
   useRealtimeTaskRefresh(projectId, () => void refetch());
 
   // Событие «в проекте что-то поменялось» → мгновенно обновить «Изменено …» и ленту активности.
-  const notifyChanged = (): void => {
+  const notifyChanged = useCallback((): void => {
     try {
       window.dispatchEvent(
         new CustomEvent('pf:project-activity-changed', {
@@ -211,7 +221,7 @@ export function useTasks(projectId: string): UseTasks {
     } catch {
       /* среда без window — no-op */
     }
-  };
+  }, [projectId]);
 
   const create: UseTasks['create'] = async (input) => {
     const startedAt = performance.now();
@@ -274,7 +284,7 @@ export function useTasks(projectId: string): UseTasks {
     }
   };
 
-  const move: UseTasks['move'] = async (taskId, input, onSuccess) => {
+  const move: UseTasks['move'] = useCallback(async (taskId, input, onSuccess) => {
     const original = tasksRef.current.find((t) => t.id === taskId);
     const version = (moveVersions.current.get(taskId) ?? 0) + 1;
     moveVersions.current.set(taskId, version);
@@ -336,7 +346,7 @@ export function useTasks(projectId: string): UseTasks {
     } finally {
       endMutation();
     }
-  };
+  }, [apply, beginMutation, endMutation, notifyChanged, projectIdOf, taskRepository]);
 
   const remove: UseTasks['remove'] = async (taskId) => {
     beginMutation();

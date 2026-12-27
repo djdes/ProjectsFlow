@@ -20,7 +20,32 @@ export class NotificationAlerts {
   async listSince(userId: string, since: Date): Promise<Notification[]> {
     const recent = await this.deps.repo.listByUser(userId, { unreadOnly: true, limit: 200 });
     const candidates = recent.filter((notification) => notification.createdAt >= since);
-    const allowed = await Promise.all(candidates.map((notification) => this.canReceive(userId, notification)));
-    return candidates.filter((_notification, index) => allowed[index]);
+    // Deduplicate workspace membership checks across replayed alerts instead of up to 200 parallel queries.
+    const workspaceIds = [
+      ...new Set(
+        candidates
+          .filter(
+            (n) =>
+              n.userId === userId &&
+              !PERSONAL_NOTIFICATION_TYPES.includes(n.payload.type) &&
+              typeof n.workspaceId === 'string' &&
+              n.workspaceId.length > 0,
+          )
+          .map((n) => n.workspaceId as string),
+      ),
+    ];
+    const membershipByWorkspace = new Map<string, boolean>(
+      await Promise.all(
+        workspaceIds.map(async (workspaceId) => [
+          workspaceId,
+          Boolean(await this.deps.workspaces.getMembership(workspaceId, userId)),
+        ] as const),
+      ),
+    );
+    return candidates.filter((notification) => {
+      if (notification.userId !== userId) return false;
+      if (PERSONAL_NOTIFICATION_TYPES.includes(notification.payload.type)) return true;
+      return !!notification.workspaceId && membershipByWorkspace.get(notification.workspaceId) === true;
+    });
   }
 }

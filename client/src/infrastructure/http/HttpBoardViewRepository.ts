@@ -1,6 +1,6 @@
 import type { BoardView, BoardViewType } from '@/domain/project/BoardView';
 import type { BoardViewRepository } from '@/application/project/BoardViewRepository';
-import { httpClient } from './httpClient';
+import { httpClient, type HttpClient } from './httpClient';
 
 type BoardViewDto = {
   id: string;
@@ -25,13 +25,15 @@ function fromDto(dto: BoardViewDto): BoardView {
 }
 
 export class HttpBoardViewRepository implements BoardViewRepository {
+  constructor(private readonly client: HttpClient = httpClient) {}
+
   async list(projectId: string): Promise<BoardView[]> {
-    const res = await httpClient.get<{ views: BoardViewDto[] }>(`/projects/${projectId}/views`);
+    const res = await this.client.get<{ views: BoardViewDto[] }>(`/projects/${projectId}/views`);
     return res.views.map(fromDto);
   }
 
   async create(projectId: string, name: string, type: BoardViewType): Promise<BoardView> {
-    const res = await httpClient.post<{ view: BoardViewDto }>(`/projects/${projectId}/views`, {
+    const res = await this.client.post<{ view: BoardViewDto }>(`/projects/${projectId}/views`, {
       name,
       type,
     });
@@ -48,7 +50,7 @@ export class HttpBoardViewRepository implements BoardViewRepository {
       config?: Record<string, unknown> | null;
     },
   ): Promise<BoardView> {
-    const res = await httpClient.patch<{ view: BoardViewDto }>(
+    const res = await this.client.patch<{ view: BoardViewDto }>(
       `/projects/${projectId}/views/${viewId}`,
       patch,
     );
@@ -56,7 +58,7 @@ export class HttpBoardViewRepository implements BoardViewRepository {
   }
 
   async duplicate(projectId: string, viewId: string): Promise<BoardView> {
-    const res = await httpClient.post<{ view: BoardViewDto }>(
+    const res = await this.client.post<{ view: BoardViewDto }>(
       `/projects/${projectId}/views/${viewId}/duplicate`,
       {},
     );
@@ -64,6 +66,6 @@ export class HttpBoardViewRepository implements BoardViewRepository {
   }
 
   async remove(projectId: string, viewId: string): Promise<void> {
-    await httpClient.delete<void>(`/projects/${projectId}/views/${viewId}`);
+    await this.client.delete<void>(`/projects/${projectId}/views/${viewId}`);
   }
 }

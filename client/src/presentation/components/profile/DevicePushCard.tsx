@@ -6,6 +6,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import { toast } from '@/components/ui/sonner';
 import { actionErrorMessage } from '@/lib/actionFeedback';
+import { onTabReturn } from '@/lib/tabReturn';
 import { DevicePushError } from '@/application/push/DevicePushNotifications';
 import type { DevicePushState } from '@/domain/push/DevicePush';
 import { useContainer } from '@/infrastructure/di/container';
@@ -51,11 +52,10 @@ export function DevicePushCard(): React.ReactElement {
     };
     load();
     // The permission may have changed in the phone settings while the app was in the background.
-    const onVisible = (): void => { if (document.visibilityState === 'visible') load(); };
-    document.addEventListener('visibilitychange', onVisible);
+    const stopTabReturn = onTabReturn(load, 0);
     return () => {
       cancelled = true;
-      document.removeEventListener('visibilitychange', onVisible);
+      stopTabReturn();
     };
   }, [push]);
 
