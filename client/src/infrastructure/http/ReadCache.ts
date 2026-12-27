@@ -81,6 +81,7 @@ const WRITE_SCOPES: ReadonlyArray<readonly [RegExp, (match: RegExpMatchArray) =>
   [/^\/workspaces\/[^/]+\/chat(\/|$)/, () => null],
   [/^\/push\//, () => null],
   [/^\/me\/(notification-prefs|telegram)(\/|$)/, () => null],
+  [/^\/projects\/[^/]+\/worker-budget$/, () => null],
   [/^\/projects\/[^/]+\/tasks\/[^/]+\/translate$/, () => null],
   [/^\/public\/boards\/[^/]+\/tasks\/[^/]+\/translate$/, () => null],
   // Own preferences and saved board views change only themselves.

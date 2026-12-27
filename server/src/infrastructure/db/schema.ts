@@ -2912,3 +2912,17 @@ export const taskDependencies = mysqlTable(
 
 export type TaskDependencyRow = typeof taskDependencies.$inferSelect;
 export type NewTaskDependencyRow = typeof taskDependencies.$inferInsert;
+
+// Лимиты бюджета воркера, авто-стоп и маршрутизация моделей по проекту (db/204).
+export const projectWorkerBudgets = mysqlTable('project_worker_budgets', {
+  projectId: char('project_id', { length: 36 }).notNull().primaryKey(),
+  maxCostPerTaskUsd: decimal('max_cost_per_task_usd', { precision: 10, scale: 4 }),
+  maxAttemptsPerTask: int('max_attempts_per_task', { unsigned: true }),
+  dailyBudgetUsd: decimal('daily_budget_usd', { precision: 10, scale: 4 }),
+  autoStopAction: varchar('auto_stop_action', { length: 32 }).notNull().default('awaiting_clarification'),
+  modelRoutingJson: text('model_routing_json'),
+  updatedAt: updatedAtCol(),
+});
+
+export type ProjectWorkerBudgetRow = typeof projectWorkerBudgets.$inferSelect;
+export type NewProjectWorkerBudgetRow = typeof projectWorkerBudgets.$inferInsert;

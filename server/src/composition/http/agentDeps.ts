@@ -68,7 +68,7 @@ import { advanceUnblockedDependents, agentRateLimiter, agentTokenRepo, aiPromptJ
 import { createTaskCommentUseCase, dispatchCommentNotifications } from '../messaging.js';
 import { authorizeAgentNotification } from '../../application/telegram/authorizeAgentNotification.js';
 import { broadcastTelegramByTask, enqueueAiPromptJob, notifyIncidentGroup, waitForAiPromptJob } from '../telegramComposer.js';
-import { agentDeviceCodeStore, agentTokenHasher } from '../liveAndChat.js';
+import { agentDeviceCodeStore, agentTokenHasher, evaluateWorkerBudgetGuard } from '../liveAndChat.js';
 import { claimMonitoringAnalysisJob, completeMonitoringAnalysisJob, ingestAgentSnapshot, listMonitoredServers, listPendingMonitoringAnalysisJobs } from '../monitoring.js';
 import { claimCommitSyncJob, commitSyncJobRepo, completeCommitSyncJob, enqueueCommitSyncJob, listPendingCommitSyncJobs } from '../automationJobs.js';
 
@@ -239,6 +239,7 @@ export const agentHttpDeps: AppDeps['agent'] = {
     legacyAttribution: taskBillingAttributionRepo,
     checkBudget,
   }),
+  evaluateWorkerBudgetGuard,
   getAiPromptKbBundle: new GetAiPromptKbBundle({
     aiPromptJobs: aiPromptJobRepo,
     projects: projectRepo,
