@@ -630,6 +630,39 @@ html:has(.pf) .skip-link {
   gap: 8px;
 }
 
+.lang-switch {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px;
+  border: 1px solid oklch(var(--white) / 0.14);
+  border-radius: 999px;
+  background: oklch(var(--white) / 0.03);
+}
+
+.pf a.lang-switch__item {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 28px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  color: oklch(var(--white) / 0.62);
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.pf a.lang-switch__item:hover {
+  color: oklch(var(--white));
+}
+
+.pf a.lang-switch__item--active {
+  background: oklch(var(--white) / 0.16);
+  color: oklch(var(--white));
+}
+
 .pf a.nav__login {
   display: inline-flex;
   align-items: center;
@@ -2956,12 +2989,20 @@ html:not(.js) .pf .hero {
 .foot__bottom {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
   padding-block: 24px;
   border-block-start: 1px solid oklch(var(--white) / 0.08);
   font-size: 13.5px;
   color: oklch(var(--white) / 0.5);
+}
+
+.foot__right {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
 }
 
 .foot__legal {
@@ -3244,6 +3285,10 @@ html:not(.js) .pf .hero {
   .pf a.nav__cta {
     padding: 8px 12px;
     font-size: 13.5px;
+  }
+
+  .nav__lang {
+    display: none;
   }
 
   .nav__more {

@@ -60,6 +60,10 @@ const appBase = (import.meta.env.PUBLIC_APP_URL ?? import.meta.env.PUBLIC_APP_OR
         </nav>
 
         <div class="flex items-center gap-2.5">
+          <div class="inline-flex items-center p-0.5 rounded-full bg-white/[0.06] border border-white/15" role="group" aria-label="Выбор языка">
+            <a href="/blog/" hreflang="ru" lang="ru" aria-current="page" data-lang-switch="ru" class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-white/20 text-white">RU</a>
+            <a href="/en/blog/" hreflang="en" lang="en" data-lang-switch="en" class="px-2.5 py-1 rounded-full text-[11px] font-bold text-white/70 hover:text-white transition-colors">EN</a>
+          </div>
           <a
             href="/"
             class="hidden sm:inline-flex items-center px-4 py-2.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.14] border border-white/15 text-xs font-bold text-white transition-all"

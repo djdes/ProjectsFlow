@@ -1,48 +1,74 @@
 ---
 // Подвал выезжает из-под страницы (--r у .foot). В колонке «Журнал» — свежие статьи.
+import { getLandingBundle, type LandingLocale } from '@/data/i18n';
 import HomeLogo from './HomeLogo.astro';
 
 interface Props {
   appBase: string;
   posts: readonly { slug: string; title: string }[];
+  locale?: LandingLocale;
 }
-const { appBase, posts } = Astro.props;
+const { appBase, posts, locale = 'ru' } = Astro.props;
+const { ui } = getLandingBundle(locale);
+const ft = ui.footer;
 const year = new Date().getFullYear();
+const ruHref = locale === 'ru' ? '/' : '/?lang=ru';
+const enHref = '/en/';
 ---
 
 <footer class="foot">
   <div class="foot__inner">
     <div class="wrap foot__grid">
       <div class="foot__brand">
-        <a class="brand" href="/" aria-label="ProjectsFlow, на главную"><HomeLogo class="brand__mark" /><span>ProjectsFlow</span></a>
-        <p>Платформа для тех, кто строит с AI.</p>
+        <a class="brand" href={ui.homeHref} aria-label={ft.brandAria}><HomeLogo class="brand__mark" /><span>ProjectsFlow</span></a>
+        <p>{ft.tagline}</p>
       </div>
-      <nav class="foot__col" aria-label="Продукт">
-        <p class="foot__h">Продукт</p>
-        <a href="#features">Возможности</a>
-        <a href="#how">Как это работает</a>
-        <a href="#platforms">Где работает</a>
-        <a href="#pricing">Тарифы</a>
-        <a href="#faq">Вопросы</a>
+      <nav class="foot__col" aria-label={ft.productCol}>
+        <p class="foot__h">{ft.productCol}</p>
+        <a href="#features">{ft.features}</a>
+        <a href="#how">{ft.how}</a>
+        <a href="#platforms">{ft.platforms}</a>
+        <a href="#pricing">{ft.pricing}</a>
+        <a href="#faq">{ft.faq}</a>
       </nav>
-      <nav class="foot__col" aria-label="Журнал">
-        <p class="foot__h">Журнал</p>
-        <a href="/blog/">Все статьи</a>
-        <a href="/resources/">Библиотека и шаблоны</a>
+      <nav class="foot__col" aria-label={ft.blogCol}>
+        <p class="foot__h">{ft.blogCol}</p>
+        <a href={ui.blogHref}>{ft.allPosts}</a>
+        <a href="/resources/">{locale === 'en' ? 'Library & templates' : 'Библиотека и шаблоны'}</a>
         {posts.map((post) => <a href={`/blog/${post.slug}/`}>{post.title}</a>)}
       </nav>
-      <nav class="foot__col" aria-label="Аккаунт">
-        <p class="foot__h">Аккаунт</p>
-        <a href={`${appBase}/login`} data-auth-anon>Войти</a>
-        <a href={`${appBase}/register`} data-auth-anon>Зарегистрироваться</a>
-        <a href={`${appBase}/`} data-auth-authed>Открыть приложение</a>
+      <nav class="foot__col" aria-label={ft.accountCol}>
+        <p class="foot__h">{ft.accountCol}</p>
+        <a href={`${appBase}/login`} data-auth-anon>{ft.login}</a>
+        <a href={`${appBase}/register`} data-auth-anon>{ft.register}</a>
+        <a href={`${appBase}/`} data-auth-authed>{ft.openApp}</a>
       </nav>
     </div>
     <div class="wrap foot__base">
       <div class="foot__bottom">
         <span>© {year} ProjectsFlow</span>
-        <span class="foot__legal"><a href="/terms">Соглашение</a><a href="/privacy">Конфиденциальность</a></span>
-        <span>Цены в рублях</span>
+        <span class="foot__legal"><a href="/terms">{ft.terms}</a><a href="/privacy">{ft.privacy}</a></span>
+        <span class="foot__right">
+          <span>{ft.currencyNote}</span>
+          <span class="lang-switch foot__lang" role="group" aria-label={ui.nav.langSwitchAria}>
+            <a
+              class:list={['lang-switch__item', { 'lang-switch__item--active': locale === 'ru' }]}
+              href={ruHref}
+              hreflang="ru"
+              lang="ru"
+              aria-current={locale === 'ru' ? 'page' : undefined}
+              data-lang-switch="ru"
+            >RU</a>
+            <a
+              class:list={['lang-switch__item', { 'lang-switch__item--active': locale === 'en' }]}
+              href={enHref}
+              hreflang="en"
+              lang="en"
+              aria-current={locale === 'en' ? 'page' : undefined}
+              data-lang-switch="en"
+            >EN</a>
+          </span>
+        </span>
       </div>
     </div>
   </div>

@@ -26,7 +26,11 @@ export function topicTone(topic: string): string {
   return TOPIC_TONE[topic] ?? 'pf-tone-gray';
 }
 
-/** Формат даты «1 июля 2026». */
-export function formatDate(date: Date): string {
-  return date.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
+/** Формат даты «1 июля 2026» (ru) или «July 1, 2026» (en). */
+export function formatDate(date: Date, locale: 'ru' | 'en' = 'ru'): string {
+  return date.toLocaleDateString(locale === 'en' ? 'en-US' : 'ru-RU', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
 }
