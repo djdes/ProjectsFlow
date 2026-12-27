@@ -30,7 +30,7 @@ import { deploymentHttpDeps, appErrorsHttpDeps, imageGenerationHttpDeps, workspa
 import { projectsHttpDeps } from './composition/http/projectsDeps.js';
 import { approvalSummaryHttpDeps, workspaceTaskTemplatesHttpDeps, pushHttpDeps, desktopNotesHttpDeps, projectSharingHttpDeps, workspacesHttpDeps, activityHttpDeps, notificationsHttpDeps, recentTaskViewsHttpDeps, projectAnalyticsHttpDeps, helpHttpDeps, invitesHttpDeps, publicHttpDeps, siteHttpDeps, appBackendHttpDeps, appTrafficHttpDeps } from './composition/http/workspaceDeps.js';
 import { integrationsHttpDeps, automationHttpDeps, siteEditorHttpDeps, searchHttpDeps, telegramHttpDeps, llmHttpDeps, adminHttpDeps, financeHttpDeps, secretsHttpDeps, monitoringHttpDeps, kbHttpDeps } from './composition/http/integrationsDeps.js';
-import { tasksHttpDeps } from './composition/http/tasksDeps.js';
+import { taskDependenciesHttpDeps, tasksHttpDeps } from './composition/http/tasksDeps.js';
 import { digestHttpDeps, telemetryHttpDeps, meStatsHttpDeps, assigneesHttpDeps } from './composition/http/assigneesDeps.js';
 import { agentHttpDeps, githubHttpDeps } from './composition/http/agentDeps.js';
 
@@ -83,6 +83,7 @@ const { app, devProxyUpgrade } = createApp({
   monitoring: monitoringHttpDeps,
   kb: kbHttpDeps,
   tasks: tasksHttpDeps,
+  taskDependencies: taskDependenciesHttpDeps,
   digest: digestHttpDeps,
   telemetry: telemetryHttpDeps,
   meStats: meStatsHttpDeps,

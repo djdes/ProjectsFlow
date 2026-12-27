@@ -68,6 +68,7 @@ import type { RichTextEditorHandle } from '@/presentation/components/editor/Rich
 import { useMotion } from '@/presentation/components/motion/MotionProvider';
 import { ProjectPublishedBanner } from '@/presentation/components/project/ProjectPublishedBanner';
 import { TaskVersionsDialog } from './TaskVersionsDialog';
+import { TaskDependenciesSection } from './TaskDependenciesSection';
 import { TaskCreatedValue } from './TaskCreatedValue';
 import { TaskGroupOriginBadge } from './TaskGroupOriginBadge';
 import { useAfterFirstFrame } from '@/presentation/hooks/useAfterFirstFrame';
@@ -1457,6 +1458,14 @@ export function TaskDrawer({
                   return <TaskProperties taskId={task.id} items={props} />;
                 })()}
               </div>
+              {/* === ЗАВИСИМОСТИ (db/200) === Блокеры, зависимые задачи и автозапуск воркера. */}
+              <TaskDependenciesSection
+                projectId={task.projectId}
+                taskId={task.id}
+                taskStatus={task.status}
+                canEdit={canEdit}
+                onChanged={notifyChanged}
+              />
             </div>
 
             {/* === РАЗДЕЛИТЕЛЬ (split) === Вертикальная серая линия между колонками. */}

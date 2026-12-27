@@ -950,6 +950,8 @@ export const tasks = mysqlTable(
     // Следующий повтор, поставленный при выполнении этой задачи (db/185) — защита от
     // второй копии при «выполнить → вернуть → выполнить». NULL = ещё не ставили.
     recurrenceNextTaskId: char('recurrence_next_task_id', { length: 36 }),
+    // Автозапуск воркера после снятия всех зависимостей-блокеров (db/200).
+    autoStartOnUnblock: boolean('auto_start_on_unblock').notNull().default(false),
     // Мягкое удаление (db/134). NULL = живая задача. Заполнено = задача в корзине:
     // скрыта из ВСЕХ выборок, но строка и все её child-таблицы целы, поэтому
     // восстановление возвращает задачу с ТЕМ ЖЕ id.
@@ -2835,3 +2837,21 @@ export const approvalSummaries = mysqlTable('approval_summaries', {
   summary: text('summary').notNull(),
   generatedAt: timestamp('generated_at').notNull().defaultNow(),
 });
+
+// Зависимости между задачами (blocked_by, db/200): task_id зависит от depends_on_task_id.
+export const taskDependencies = mysqlTable(
+  'task_dependencies',
+  {
+    taskId: char('task_id', { length: 36 }).notNull(),
+    dependsOnTaskId: char('depends_on_task_id', { length: 36 }).notNull(),
+    createdBy: char('created_by', { length: 36 }),
+    createdAt: createdAtCol(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.taskId, t.dependsOnTaskId] }),
+    index('idx_task_dependencies_depends_on').on(t.dependsOnTaskId),
+  ],
+);
+
+export type TaskDependencyRow = typeof taskDependencies.$inferSelect;
+export type NewTaskDependencyRow = typeof taskDependencies.$inferInsert;

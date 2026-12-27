@@ -95,6 +95,7 @@ import {
   AssigneeNotSharedMemberError,
   TaskNotFoundError,
   TaskMergeError,
+  TaskDependencyError,
   TaskTemplateNotFoundError,
   InboxOwnerRequiredError,
 } from '../../domain/task/errors.js';
@@ -560,6 +561,10 @@ export function errorHandler(
   }
 
   if (err instanceof TaskMergeError) {
+    res.status(err.status).json({ error: err.code, message: err.message });
+    return;
+  }
+  if (err instanceof TaskDependencyError) {
     res.status(err.status).json({ error: err.code, message: err.message });
     return;
   }

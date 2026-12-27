@@ -276,6 +276,10 @@ import { githubRouter } from './integrations/github/routes.js';
 import { secretsRouter } from './secrets/routes.js';
 import { kbRouter } from './kb/routes.js';
 import { tasksRouter } from './tasks/routes.js';
+import {
+  taskDependenciesRouter,
+  type TaskDependenciesRouterDeps,
+} from './tasks/dependencyRoutes.js';
 import { searchRouter } from './search/routes.js';
 import type { EmailSender } from '../application/notifications/EmailSender.js';
 import { adminRouter } from './admin/routes.js';
@@ -549,6 +553,8 @@ export type AppDeps = {
   readonly desktopNotes?: DesktopNotesService;
   // ИИ-сводка «что сделано» на карточках полки «На утверждении» (db/186).
   readonly approvalSummary?: ApprovalSummaryRouterDeps;
+  // Зависимости задач (blocked_by) + автозапуск DAG-пайплайна (db/200).
+  readonly taskDependencies?: TaskDependenciesRouterDeps;
   // "Notifications on this device", Web Push (db/184). Optional: tests do not need it.
   readonly push?: {
     readonly manage: ManagePushSubscriptions;
@@ -1147,6 +1153,8 @@ export function createApp(deps: AppDeps): CreatedApp {
   );
   // ИИ-сводка «что сделано» для полки «На утверждении»: /:projectId/tasks/:taskId/approval-summary.
   if (deps.approvalSummary) app.use('/api/projects', approvalSummaryRouter(deps.approvalSummary));
+  // Зависимости задач (db/200): /:projectId/dependencies и /:projectId/tasks/:taskId/dependencies/*.
+  if (deps.taskDependencies) app.use('/api/projects', taskDependenciesRouter(deps.taskDependencies));
   // Настройки дайджеста проекта: Telegram-группа + ежедневная сводка.
   app.use('/api/projects', digestRouter(deps.digest));
   // «Доступ пространств» проекта (db/182).

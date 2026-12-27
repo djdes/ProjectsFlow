@@ -11,6 +11,7 @@ import { HttpGithubRepository } from "@/infrastructure/http/HttpGithubRepository
 import { HttpKbRepository } from "@/infrastructure/http/HttpKbRepository";
 import { HttpSecretsRepository } from "@/infrastructure/http/HttpSecretsRepository";
 import { HttpTaskRepository } from "@/infrastructure/http/HttpTaskRepository";
+import { HttpTaskDependencyRepository } from "@/infrastructure/http/HttpTaskDependencyRepository";
 import { HttpTaskAssigneeRepository } from "@/infrastructure/http/HttpTaskAssigneeRepository";
 import { HttpStatsRepository } from "@/infrastructure/http/HttpStatsRepository";
 import { HttpDigestSettingsRepository } from "@/infrastructure/http/HttpDigestSettingsRepository";
@@ -75,6 +76,7 @@ import type { GithubRepository } from "@/application/github/GithubRepository";
 import type { KbRepository } from "@/application/kb/KbRepository";
 import type { SecretsRepository } from "@/application/secrets/SecretsRepository";
 import type { TaskRepository } from "@/application/task/TaskRepository";
+import type { TaskDependencyRepository } from "@/application/task/TaskDependencyRepository";
 import type { TaskAssigneeRepository } from "@/application/task/TaskAssigneeRepository";
 import type { StatsRepository } from "@/application/stats/StatsRepository";
 import type { DigestSettingsRepository } from "@/application/digest/DigestSettingsRepository";
@@ -144,6 +146,7 @@ type Container = {
   kbRepository: KbRepository;
   secretsRepository: SecretsRepository;
   taskRepository: TaskRepository;
+  taskDependencyRepository: TaskDependencyRepository;
   taskAssigneeRepository: TaskAssigneeRepository;
   statsRepository: StatsRepository;
   digestSettingsRepository: DigestSettingsRepository;
@@ -211,6 +214,7 @@ function buildContainer(): Container {
   const kbRepo = new HttpKbRepository();
   const secretsRepo = new HttpSecretsRepository();
   const taskRepo = new HttpTaskRepository();
+  const taskDependencyRepo = new HttpTaskDependencyRepository();
   const taskAssigneeRepo = new HttpTaskAssigneeRepository();
   const statsRepo = new HttpStatsRepository();
   const digestSettingsRepo = new HttpDigestSettingsRepository();
@@ -261,6 +265,7 @@ function buildContainer(): Container {
     kbRepository: kbRepo,
     secretsRepository: secretsRepo,
     taskRepository: taskRepo,
+    taskDependencyRepository: taskDependencyRepo,
     taskAssigneeRepository: taskAssigneeRepo,
     statsRepository: statsRepo,
     digestSettingsRepository: digestSettingsRepo,
@@ -344,9 +349,10 @@ export function WorkspaceContainerProvider({ workspaceId, children }: { workspac
     const client = workspaceHttpClient(workspaceId);
     const projectRepository = new HttpProjectRepository(client);
     const taskRepository = new HttpTaskRepository(client);
+    const taskDependencyRepository = new HttpTaskDependencyRepository(client);
     const taskAssigneeRepository = new HttpTaskAssigneeRepository(client);
     return {
-      ...parent, projectRepository, taskRepository, taskAssigneeRepository,
+      ...parent, projectRepository, taskRepository, taskDependencyRepository, taskAssigneeRepository,
       statsRepository: new HttpStatsRepository(client),
       recordTaskView: new RecordTaskView(new HttpRecentTaskViewRepository(client)),
       listProjects: new ListProjects(projectRepository),

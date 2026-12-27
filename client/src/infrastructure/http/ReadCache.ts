@@ -32,6 +32,7 @@ const POLICIES: ReadonlyArray<readonly [RegExp, ReadPolicy]> = [
   [/^\/assignees\/overview(\?excludeDone=1)?$/, { fresh: 15 * SECOND, keep: DAY }],
   [/^\/assignees\/(mine|others|personal|approvals|awaiting-reply)$/, { fresh: 15 * SECOND, keep: DAY }],
   [/^\/projects\/[^/]+\/tasks$/, { fresh: 15 * SECOND, keep: DAY }],
+  [/^\/projects\/[^/]+\/dependencies$/, { fresh: 15 * SECOND, keep: DAY }],
   // The workspace's inbox project (read for its id and name) and the user's own preferences
   // practically never change.
   [/^\/inbox$/, { fresh: 10 * MINUTE, keep: 30 * DAY }],
@@ -64,8 +65,10 @@ function taskLists(projectId: string | null): PathMatch {
     path === '/projects' ||
     path.startsWith('/assignees/') ||
     (projectId === null
-      ? /^\/projects\/[^/]+(\/tasks)?$/.test(path)
-      : path === `/projects/${projectId}` || path === `/projects/${projectId}/tasks`);
+      ? /^\/projects\/[^/]+(\/tasks|\/dependencies)?$/.test(path)
+      : path === `/projects/${projectId}` ||
+        path === `/projects/${projectId}/tasks` ||
+        path === `/projects/${projectId}/dependencies`);
 }
 
 // What an own write may change. A write not listed here may change anything.
