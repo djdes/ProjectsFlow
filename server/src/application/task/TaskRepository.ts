@@ -65,6 +65,8 @@ export type UpdateTaskPatch = {
   readonly taskType?: TaskType | null;
   // null = больше не повторять. undefined = не менять. См. db/185.
   readonly recurrence?: TaskRecurrence | null;
+  // Автозапуск воркера после снятия всех зависимостей-блокеров (db/200).
+  readonly autoStartOnUnblock?: boolean;
 };
 
 /**

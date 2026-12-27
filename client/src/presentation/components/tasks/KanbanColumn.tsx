@@ -9,6 +9,7 @@ const noReflowStrategy: SortingStrategy = () => null;
 import { ListChecks, Plus, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import type { RalphMode, RunMode, Task, TaskPriority, TaskStatus } from '@/domain/task/Task';
+import type { TaskBlockedState } from '@/domain/task/TaskDependency';
 import type { AwaitingReplyTask } from '@/domain/task/AwaitingReplyTask';
 import type { MoveTaskInput } from '@/application/task/TaskRepository';
 import { cn } from '@/lib/utils';
@@ -145,6 +146,8 @@ type Props = {
   dropTarget?: { status: TaskStatus; overId: string; after?: boolean } | null;
   // taskId'ы с активной LIVE-сессией воркера — карточка рисует 🔴 точку.
   liveTaskIds?: ReadonlySet<string>;
+  // Состояния блокировки задач по зависимостям (db/200).
+  blockedByTaskId?: Readonly<Record<string, TaskBlockedState>>;
   // Цвета колонки (пилюля заголовка + мягкая тонировка тела). Notion-стиль.
   colorClasses?: KanbanColumnColorClasses;
   // Меню колонки (троеточие): переименование / цвет / скрытие. Рендерится в шапке.
@@ -236,6 +239,7 @@ export function KanbanColumn({
   recentlyMovedId = null,
   dropTarget = null,
   liveTaskIds,
+  blockedByTaskId,
   colorClasses,
   columnMenu,
   headerBadge,
@@ -471,6 +475,7 @@ export function KanbanColumn({
       onMove={onMove}
       currentUserId={currentUserId}
       liveRunning={liveTaskIds?.has(t.id) ?? false}
+      blocked={blockedByTaskId?.[t.id] ?? null}
       open={t.id === openTaskId}
       recentlyMoved={t.id === recentlyMovedId}
       selectionMode={selectionMode}
