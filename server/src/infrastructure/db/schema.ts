@@ -2926,3 +2926,42 @@ export const projectWorkerBudgets = mysqlTable('project_worker_budgets', {
 
 export type ProjectWorkerBudgetRow = typeof projectWorkerBudgets.$inferSelect;
 export type NewProjectWorkerBudgetRow = typeof projectWorkerBudgets.$inferInsert;
+
+// Автореакция на инциденты (db/205): per-project политика автосоздания задач-багов
+// по алертам мониторинга и всплескам ошибок приложений, плюс опциональная отправка воркеру.
+export const projectIncidentPolicies = mysqlTable('project_incident_policies', {
+  projectId: char('project_id', { length: 36 }).notNull().primaryKey(),
+  enabled: boolean('enabled').notNull().default(false),
+  autoAssignWorker: boolean('auto_assign_worker').notNull().default(false),
+  errorSpikeThreshold: int('error_spike_threshold', { unsigned: true }).notNull().default(5),
+  errorSpikeWindowMinutes: int('error_spike_window_minutes', { unsigned: true }).notNull().default(15),
+  minAlertSeverity: varchar('min_alert_severity', { length: 16 }).notNull().default('critical'),
+  updatedAt: updatedAtCol(),
+});
+
+export type ProjectIncidentPolicyRow = typeof projectIncidentPolicies.$inferSelect;
+export type NewProjectIncidentPolicyRow = typeof projectIncidentPolicies.$inferInsert;
+
+// Дедупликация инцидентов (db/205): одна запись на (project_id, source_kind, fingerprint),
+// указывает на открытую (или последнюю созданную) задачу-инцидент и счётчик повторов.
+export const incidentTaskLinks = mysqlTable(
+  'incident_task_links',
+  {
+    id: id(),
+    projectId: char('project_id', { length: 36 }).notNull(),
+    sourceKind: varchar('source_kind', { length: 24 }).notNull(),
+    fingerprint: varchar('fingerprint', { length: 128 }).notNull(),
+    taskId: char('task_id', { length: 36 }).notNull(),
+    occurrenceCount: int('occurrence_count', { unsigned: true }).notNull().default(1),
+    lastSeenAt: timestamp('last_seen_at').notNull().default(sql`CURRENT_TIMESTAMP`),
+    createdAt: createdAtCol(),
+  },
+  (t) => [
+    uniqueIndex('uq_incident_link_source').on(t.projectId, t.sourceKind, t.fingerprint),
+    index('idx_incident_links_project_last').on(t.projectId, t.lastSeenAt),
+    index('idx_incident_links_task').on(t.taskId),
+  ],
+);
+
+export type IncidentTaskLinkRow = typeof incidentTaskLinks.$inferSelect;
+export type NewIncidentTaskLinkRow = typeof incidentTaskLinks.$inferInsert;

@@ -366,6 +366,8 @@ import type { RunCommitSyncNow } from '../application/commit-sync/RunCommitSyncN
 import type { GetAutomationForDispatcher } from '../application/automation/GetAutomationForDispatcher.js';
 import type { RecordAutomationTask } from '../application/automation/RecordAutomationTask.js';
 import { monitoringRouter, monitoringOverviewRouter } from './monitoring/routes.js';
+import { incidentsRouter } from './incidents/routes.js';
+import type { ManageIncidentPolicy } from '../application/incidents/ManageIncidentPolicy.js';
 import type { ListServers } from '../application/monitoring/ListServers.js';
 import type { ManageServers } from '../application/monitoring/ManageServers.js';
 import type { MonitoringQueries } from '../application/monitoring/MonitoringQueries.js';
@@ -732,6 +734,9 @@ export type AppDeps = {
     readonly analysisEnqueue: EnqueueMonitoringAnalysisJob;
     readonly analysisWaitFor: WaitForMonitoringAnalysisJob;
     readonly analysisHistory: ListServerAnalysisHistory;
+  };
+  readonly incidents?: {
+    readonly manage: ManageIncidentPolicy;
   };
   readonly kb: {
     readonly initKbRepo: InitKbRepo;
@@ -1157,6 +1162,9 @@ export function createApp(deps: AppDeps): CreatedApp {
   app.use('/api/integrations/github', githubRouter(deps.github));
   app.use('/api/projects/:projectId/secrets', secretsRouter(deps.secrets));
   app.use('/api/projects/:projectId/monitoring', monitoringRouter(deps.monitoring));
+  if (deps.incidents) {
+    app.use('/api/projects', incidentsRouter(deps.incidents));
+  }
   app.use(
     '/api/monitoring',
     monitoringOverviewRouter({ overview: deps.monitoring.overview, alertCenter: deps.monitoring.alertCenter }),

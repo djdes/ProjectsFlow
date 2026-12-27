@@ -33,6 +33,7 @@ import { HttpEmployeeRepository } from "@/infrastructure/http/HttpEmployeeReposi
 import { HttpProjectFinanceRepository } from "@/infrastructure/http/HttpProjectFinanceRepository";
 import { HttpTelegramRepository } from "@/infrastructure/http/HttpTelegramRepository";
 import { HttpMonitoringRepository } from "@/infrastructure/http/HttpMonitoringRepository";
+import { HttpIncidentPolicyRepository } from "@/infrastructure/http/HttpIncidentPolicyRepository";
 import { HttpLiveRepository } from "@/infrastructure/http/HttpLiveRepository";
 import { HttpWorkerBudgetRepository } from "@/infrastructure/http/HttpWorkerBudgetRepository";
 import { HttpChatRepository } from "@/infrastructure/http/HttpChatRepository";
@@ -97,6 +98,7 @@ import type {
 } from "@/application/finance/FinanceRepository";
 import type { TelegramRepository } from "@/application/telegram/TelegramRepository";
 import type { MonitoringRepository } from "@/application/monitoring/MonitoringRepository";
+import type { IncidentPolicyRepository } from "@/application/incidents/IncidentPolicyRepository";
 import type { LiveRepository } from "@/application/live/LiveRepository";
 import type { WorkerBudgetRepository } from "@/application/worker-budget/WorkerBudgetRepository";
 import type { ChatRepository } from "@/application/chat/ChatRepository";
@@ -173,6 +175,7 @@ type Container = {
   projectFinanceRepository: ProjectFinanceRepository;
   telegramRepository: TelegramRepository;
   monitoringRepository: MonitoringRepository;
+  incidentPolicyRepository: IncidentPolicyRepository;
   liveRepository: LiveRepository;
   workerBudgetRepository: WorkerBudgetRepository;
   chatRepository: ChatRepository;
@@ -248,6 +251,7 @@ function buildContainer(client: HttpClient = httpClient): Container {
   const projectFinanceRepo = new HttpProjectFinanceRepository(client);
   const telegramRepo = new HttpTelegramRepository(client);
   const monitoringRepo = new HttpMonitoringRepository(client);
+  const incidentPolicyRepo = new HttpIncidentPolicyRepository(client);
   const liveRepo = new HttpLiveRepository(client);
   const workerBudgetRepo = new HttpWorkerBudgetRepository(client);
   const chatRepo = new HttpChatRepository(client);
@@ -300,6 +304,7 @@ function buildContainer(client: HttpClient = httpClient): Container {
     projectFinanceRepository: projectFinanceRepo,
     telegramRepository: telegramRepo,
     monitoringRepository: monitoringRepo,
+    incidentPolicyRepository: incidentPolicyRepo,
     liveRepository: liveRepo,
     workerBudgetRepository: workerBudgetRepo,
     chatRepository: chatRepo,
