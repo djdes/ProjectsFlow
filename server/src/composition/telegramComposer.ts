@@ -1,5 +1,6 @@
 // Telegram-конструктор задач, предложения закрыть задачу, рабочие группы.
 // Часть composition root сервера (порядок модулей = порядок инициализации, см. index.ts).
+import { AcceptAndMergeTaskPr } from '../application/approval-summary/AcceptAndMergeTaskPr.js';
 import { BroadcastTelegramNotificationByTask } from '../application/telegram/BroadcastTelegramNotificationByTask.js';
 import { CompleteAiPromptJob } from '../application/ai-prompt/CompleteAiPromptJob.js';
 import { ConfirmCloseProposal } from '../application/close-proposal/ConfirmCloseProposal.js';
@@ -7,6 +8,7 @@ import { CreateCloseProposals } from '../application/close-proposal/CreateCloseP
 import { CreateTask } from '../application/task/CreateTask.js';
 import { DeleteTask } from '../application/task/DeleteTask.js';
 import { DismissCloseProposal } from '../application/close-proposal/DismissCloseProposal.js';
+import { DrizzleApprovalSummaryRepository } from '../infrastructure/repositories/DrizzleApprovalSummaryRepository.js';
 import { DrizzleCloseProposalRepository } from '../infrastructure/repositories/DrizzleCloseProposalRepository.js';
 import { DrizzleTelegramChatWorkspaceRepository } from '../infrastructure/repositories/DrizzleTelegramChatWorkspaceRepository.js';
 import { DrizzleTelegramGroupOnboardingRepository } from '../infrastructure/repositories/DrizzleTelegramGroupOnboardingRepository.js';
@@ -379,6 +381,29 @@ export const handleTelegramWebhook = new HandleTelegramWebhook({
     members: projectMemberRepo,
     tasks: taskRepo,
     activityRecorder,
+  }),
+  // Инлайн «Принять и смержить PR» на задачах на утверждении (am: callback, db/201).
+  acceptAndMergeTaskPr: new AcceptAndMergeTaskPr({
+    projects: projectRepo,
+    members: projectMemberRepo,
+    tasks: taskRepo,
+    approval: taskApprovalService,
+    summaries: new DrizzleApprovalSummaryRepository(db),
+    comments: taskCommentRepo,
+    taskCommits: taskCommitRepo,
+    tokens: githubTokenRepo,
+    delegations: gitTokenDelegationRepo,
+    users: userRepo,
+    githubApi,
+    moveTask: new MoveTask({
+      projects: projectRepo,
+      approval: taskApprovalService,
+      workerPolicy,
+      members: projectMemberRepo,
+      tasks: taskRepo,
+      activityRecorder,
+    }),
+    createComment: createTaskCommentUseCase,
   }),
   // Инлайн «✅ Закрыть» / «✕ Не она» на предложениях закрыть (pd:/px:, db/101).
   confirmCloseProposal,

@@ -22,7 +22,8 @@ export type GitTokenAccessContext =
   | 'sync_commits'
   | 'deployment_status'
   | 'live_diff'
-  | 'kb_write';
+  | 'kb_write'
+  | 'merge_pr';
 
 export type LogGitTokenAccessInput = {
   readonly projectId: string;

@@ -119,6 +119,7 @@ import { HttpDeploymentRepository } from '@/infrastructure/http/HttpDeploymentRe
 import type { DeploymentRepository } from '@/application/deployment/DeploymentRepository';
 import { HttpApprovalSummaryRepository } from '@/infrastructure/http/HttpApprovalSummaryRepository';
 import { LoadApprovalSummary } from '@/application/approval/LoadApprovalSummary';
+import { AcceptAndMergeTaskPr } from '@/application/approval/AcceptAndMergeTaskPr';
 import { HttpPushSubscriptionRepository } from '@/infrastructure/http/HttpPushSubscriptionRepository';
 import { BrowserDevicePush } from '@/infrastructure/browser/BrowserDevicePush';
 import { DevicePushNotifications } from '@/application/push/DevicePushNotifications';
@@ -195,8 +196,9 @@ type Container = {
   openSiteEditorSession: OpenSiteEditorSession;
   applySiteEditorPatch: ApplySiteEditorPatch;
   startSiteEditorAiJob: StartSiteEditorAiJob;
-  // ИИ-сводка «что сделано» на карточках полки «На утверждении» (общий кэш на вкладку).
+  // ИИ-сводка, чек-лист, скриншоты и 1-клик «Принять и смержить PR» (db/186, db/201).
   loadApprovalSummary: LoadApprovalSummary;
+  acceptAndMergeTaskPr: AcceptAndMergeTaskPr;
   // "Notifications on this device" (Web Push): profile card, sync on start, sign-out.
   devicePushNotifications: DevicePushNotifications;
 };
@@ -241,6 +243,8 @@ function buildContainer(): Container {
   const taskTemplateRepo = new HttpTaskTemplateRepository();
   const taskPropertyRepo = new HttpTaskPropertyRepository();
   const siteEditorRepo = new HttpSiteEditorRepository();
+  const approvalSummaryRepo = new HttpApprovalSummaryRepository();
+  const loadApprovalSummary = new LoadApprovalSummary(approvalSummaryRepo);
   return {
     listProjects: new ListProjects(projectRepo),
     getProject: new GetProject(projectRepo),
@@ -311,7 +315,8 @@ function buildContainer(): Container {
     openSiteEditorSession: new OpenSiteEditorSession(siteEditorRepo),
     applySiteEditorPatch: new ApplySiteEditorPatch(siteEditorRepo),
     startSiteEditorAiJob: new StartSiteEditorAiJob(siteEditorRepo),
-    loadApprovalSummary: new LoadApprovalSummary(new HttpApprovalSummaryRepository()),
+    loadApprovalSummary,
+    acceptAndMergeTaskPr: new AcceptAndMergeTaskPr(approvalSummaryRepo, loadApprovalSummary),
     devicePushNotifications: new DevicePushNotifications(new BrowserDevicePush(), new HttpPushSubscriptionRepository()),
   };
 }
@@ -345,8 +350,12 @@ export function WorkspaceContainerProvider({ workspaceId, children }: { workspac
     const projectRepository = new HttpProjectRepository(client);
     const taskRepository = new HttpTaskRepository(client);
     const taskAssigneeRepository = new HttpTaskAssigneeRepository(client);
+    const approvalSummaryRepository = new HttpApprovalSummaryRepository(client);
+    const loadApprovalSummary = new LoadApprovalSummary(approvalSummaryRepository);
     return {
       ...parent, projectRepository, taskRepository, taskAssigneeRepository,
+      loadApprovalSummary,
+      acceptAndMergeTaskPr: new AcceptAndMergeTaskPr(approvalSummaryRepository, loadApprovalSummary),
       statsRepository: new HttpStatsRepository(client),
       recordTaskView: new RecordTaskView(new HttpRecentTaskViewRepository(client)),
       listProjects: new ListProjects(projectRepository),

@@ -97,7 +97,7 @@ type AttachmentDto = Omit<TaskAttachment, 'uploadedAt'> & {
 };
 
 type AcknowledgementDto = Omit<CommentAcknowledgement, 'acknowledgedAt'> & { acknowledgedAt: string };
-type CommentDto = Omit<TaskComment, 'createdAt' | 'updatedAt' | 'attachments' | 'acknowledgements'> & {
+export type CommentDto = Omit<TaskComment, 'createdAt' | 'updatedAt' | 'attachments' | 'acknowledgements'> & {
   createdAt: string;
   updatedAt: string;
   attachments?: AttachmentDto[];
@@ -204,7 +204,7 @@ function uploadFile(
   });
 }
 
-function commentFromDto(dto: CommentDto): TaskComment {
+export function commentFromDto(dto: CommentDto): TaskComment {
   return {
     ...dto,
     createdAt: new Date(dto.createdAt),

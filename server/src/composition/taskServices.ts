@@ -19,6 +19,7 @@ import { DrizzleAdminRepository } from '../infrastructure/repositories/DrizzleAd
 import { DrizzleAgentTokenRepository } from '../infrastructure/repositories/DrizzleAgentTokenRepository.js';
 import { DrizzleAiConversationRepository } from '../infrastructure/repositories/DrizzleAiConversationRepository.js';
 import { DrizzleAiPromptJobRepository } from '../infrastructure/repositories/DrizzleAiPromptJobRepository.js';
+import { DrizzleApprovalSummaryRepository } from '../infrastructure/repositories/DrizzleApprovalSummaryRepository.js';
 import { DrizzleAutomationRepository } from '../infrastructure/repositories/DrizzleAutomationRepository.js';
 import { DrizzleDigestSettingsRepository } from '../infrastructure/repositories/DrizzleDigestSettingsRepository.js';
 import { DrizzleEmployeeRepository } from '../infrastructure/repositories/DrizzleEmployeeRepository.js';
@@ -635,6 +636,7 @@ export const sendAgentTelegramNotification = new SendAgentTelegramNotification({
   ralphQuestionMessages: telegramRalphQuestionRepo,
   taskMessages: telegramTaskMessageRepo,
   tasks: taskRepo,
+  approvalSummaries: new DrizzleApprovalSummaryRepository(db),
   idGen: idGenerator,
   kindToPref: TG_KIND_TO_PREF,
 });

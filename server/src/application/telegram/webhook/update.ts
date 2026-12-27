@@ -49,6 +49,7 @@ import {
   handleCloseProposalDismiss,
   handleDigestTaskDone,
   handlePersonalDigestPage,
+  handleTaskAcceptAndMerge,
   handleTaskCommentPrompt,
   handleTaskDelete,
   handleTaskDone,
@@ -64,8 +65,9 @@ export async function executeUpdate(c: Ctx, update: TelegramUpdate): Promise<voi
   if (update.callback_query) {
     const cq = update.callback_query;
     const data = cq.data ?? '';
-    // Действия задачных уведомлений (nd/nc/nu) — до фолбэка на композер.
+    // Действия задачных уведомлений (nd/nc/nu/am) — до фолбэка на композер.
     if (data.startsWith('nd:')) return handleTaskDone(c, cq, data.slice(3));
+    if (data.startsWith('am:')) return handleTaskAcceptAndMerge(c, cq, data.slice(3));
     if (data.startsWith('nw:')) return handleTaskWork(c, cq, data.slice(3));
     if (data.startsWith('nx:')) return handleTaskDelete(c, cq, data.slice(3));
     if (data.startsWith('np:')) return handlePersonalDigestPage(c, cq, data.slice(3));
