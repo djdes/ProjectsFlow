@@ -46,17 +46,28 @@ const jsonLd = {
     '@type': 'Organization',
     name: 'ProjectsFlow',
     url: 'https://projectsflow.ru',
-    logo: { '@type': 'ImageObject', url: 'https://projectsflow.ru/og.png' },
+    logo: { '@type': 'ImageObject', url: 'https://projectsflow.ru/logo-512.png', width: 512, height: 512 },
   },
   mainEntityOfPage: { '@type': 'WebPage', '@id': canonical },
   image: 'https://projectsflow.ru/og.png',
   inLanguage: 'ru-RU',
+};
+// Хлебные крошки в выдаче: «projectsflow.ru › Журнал › …» вместо голого адреса.
+const breadcrumbLd = {
+  '@context': 'https://schema.org',
+  '@type': 'BreadcrumbList',
+  itemListElement: [
+    { '@type': 'ListItem', position: 1, name: 'ProjectsFlow', item: 'https://projectsflow.ru/' },
+    { '@type': 'ListItem', position: 2, name: 'Журнал', item: 'https://projectsflow.ru/blog/' },
+    { '@type': 'ListItem', position: 3, name: post.data.title, item: canonical },
+  ],
 };
 ---
 
 <BaseLayout title={`${post.data.title} — Журнал ProjectsFlow`} description={post.data.description}>
   <div class="read-progress" aria-hidden="true"><span data-read-bar></span></div>
   <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} is:inline />
+  <script type="application/ld+json" set:html={JSON.stringify(breadcrumbLd)} is:inline />
 
   <div
     class="min-h-screen w-full text-white relative overflow-x-clip bg-[#0b0414]"
