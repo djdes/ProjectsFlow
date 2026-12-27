@@ -200,12 +200,15 @@ function alertCenterItemToDto(a: AlertCenterItem): Record<string, unknown> {
     serverId: a.serverId,
     serverName: a.serverName,
     ruleKind: a.ruleKind,
+    dedupKey: a.dedupKey,
     severity: a.severity,
     status: a.status,
     message: a.message,
     firstSeenAt: a.firstSeenAt.toISOString(),
     lastSeenAt: a.lastSeenAt.toISOString(),
     resolvedAt: a.resolvedAt ? a.resolvedAt.toISOString() : null,
+    incidentTaskId: a.incidentTaskId ?? null,
+    incidentOccurrenceCount: a.incidentOccurrenceCount ?? null,
   };
 }
 

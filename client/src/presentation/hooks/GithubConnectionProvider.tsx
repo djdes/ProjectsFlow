@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { GithubConnection } from '@/domain/github/GithubConnection';
 import { useContainer } from '@/infrastructure/di/container';
 
@@ -35,12 +35,13 @@ export function GithubConnectionProvider({ children }: { children: ReactNode }):
     };
   }, [githubRepository]);
 
-  const value: GithubConnectionContextValue = {
-    connection,
-    loading,
-    applySet: (c) => setConnection(c),
-    applyClear: () => setConnection(null),
-  };
+  const applySet = useCallback((c: GithubConnection): void => setConnection(c), []);
+  const applyClear = useCallback((): void => setConnection(null), []);
+
+  const value = useMemo<GithubConnectionContextValue>(
+    () => ({ connection, loading, applySet, applyClear }),
+    [connection, loading, applySet, applyClear],
+  );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

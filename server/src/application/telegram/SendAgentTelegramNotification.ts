@@ -1,10 +1,16 @@
+import type { ApprovalSummaryRepository } from '../approval-summary/ApprovalSummaryRepository.js';
 import type { TelegramClient } from './TelegramClient.js';
 import type { TelegramOutboundRepository } from './TelegramOutboundRepository.js';
 import type { TelegramRalphQuestionRepository } from './TelegramRalphQuestionRepository.js';
 import type { TelegramTaskMessageRepository } from './TelegramTaskMessageRepository.js';
 import type { UserRepository } from '../user/UserRepository.js';
 import type { TaskRepository } from '../task/TaskRepository.js';
-import { TASK_ACTION_KINDS, taskActionKeyboard, taskViewKeyboard } from './taskActionKeyboard.js';
+import {
+  TASK_ACTION_KINDS,
+  taskActionKeyboard,
+  taskApprovalPrKeyboard,
+  taskViewKeyboard,
+} from './taskActionKeyboard.js';
 import {
   resolveTgPref,
   type TelegramNotifKind,
@@ -64,6 +70,9 @@ type Deps = {
   readonly taskMessages: TelegramTaskMessageRepository;
   // Для задачных уведомлений: если задача уже done — вместо «Завершить» показываем «Посмотреть».
   readonly tasks: TaskRepository;
+  // Опциональный кэш сводок приёмки (db/201): если для задачи на утверждении известен PR,
+  // руководителю добавляем кнопку «Принять и смержить PR #N».
+  readonly approvalSummaries?: Pick<ApprovalSummaryRepository, 'find'>;
   readonly idGen: () => string;
   // Знакомые kinds мапятся в pref-toggle; остальные шлются без pref-чека.
   readonly kindToPref: Partial<Record<string, TelegramNotifKind>>;
@@ -109,15 +118,27 @@ export class SendAgentTelegramNotification {
     let autoKeyboard: unknown = undefined;
     if (taskActions && !cmd.replyMarkup) {
       // Уже завершённую задачу (напр. уведомление «статус → Готово») незачем «Завершать» —
-      // показываем «Посмотреть». Сбой чтения статуса не критичен → обычные действия.
+      // показываем «Посмотреть». Для задачи на утверждении с известным PR руководителю
+      // показываем кнопку 1-клик «Принять и смержить PR #N».
       let done = false;
+      let pendingApproval = false;
       try {
         const t = await this.deps.tasks.getById(cmd.taskId!);
         done = t?.status === 'done';
+        pendingApproval = t?.status === 'pending_approval';
       } catch {
         done = false;
       }
-      autoKeyboard = done ? taskViewKeyboard(cmd.taskId!) : taskActionKeyboard(cmd.taskId!);
+      if (done) {
+        autoKeyboard = taskViewKeyboard(cmd.taskId!);
+      } else if (pendingApproval && cmd.kind === 'team_task_changed' && this.deps.approvalSummaries) {
+        const cached = await this.deps.approvalSummaries.find(cmd.taskId!).catch(() => null);
+        autoKeyboard = cached?.pr
+          ? taskApprovalPrKeyboard(cmd.taskId!, cached.pr.number)
+          : taskActionKeyboard(cmd.taskId!);
+      } else {
+        autoKeyboard = taskActionKeyboard(cmd.taskId!);
+      }
     }
     const replyMarkup = cmd.replyMarkup ?? autoKeyboard;
 

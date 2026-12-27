@@ -6,10 +6,15 @@ import type {
   DeviceCodeResponse,
   DevicePollResult,
   GetCommitInput,
+  GetPullRequestInput,
   GithubApiClient,
+  GithubPullRequest,
   GithubUserInfo,
   ImportRepoFile,
+  ListCommitPullRequestsInput,
   ListCommitsInput,
+  MergePullRequestInput,
+  MergePullRequestResult,
   PutFileInput,
   RepoFileContent,
   RepoFileSummary,
@@ -556,4 +561,111 @@ export class FetchGithubApiClient implements GithubApiClient {
     });
     if (!res.ok) throw new GithubApiError(res.status, `deleteRepoFile failed: ${await res.text()}`);
   }
+
+  async getPullRequest(accessToken: string, input: GetPullRequestInput): Promise<GithubPullRequest | null> {
+    const url = `https://api.github.com/repos/${encodeURIComponent(input.owner)}/${encodeURIComponent(input.repo)}/pulls/${input.pullNumber}`;
+    const res = await fetch(url, {
+      signal: AbortSignal.timeout(10_000),
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        Accept: 'application/vnd.github+json',
+      },
+    });
+    if (res.status === 404) return null;
+    if (!res.ok) throw new GithubApiError(res.status, await parseGithubErrorMessage(res, 'get pull request failed'));
+    const data = (await res.json()) as PullRequestRawResponse;
+    return mapPullRequest(data);
+  }
+
+  async listPullRequestsForCommit(
+    accessToken: string,
+    input: ListCommitPullRequestsInput,
+  ): Promise<GithubPullRequest[]> {
+    const url = `https://api.github.com/repos/${encodeURIComponent(input.owner)}/${encodeURIComponent(input.repo)}/commits/${encodeURIComponent(input.sha)}/pulls`;
+    const res = await fetch(url, {
+      signal: AbortSignal.timeout(10_000),
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        Accept: 'application/vnd.github+json',
+      },
+    });
+    if (res.status === 404 || res.status === 422) return [];
+    if (!res.ok) throw new GithubApiError(res.status, await parseGithubErrorMessage(res, 'list commit pulls failed'));
+    const data = (await res.json()) as PullRequestRawResponse[];
+    return Array.isArray(data) ? data.map(mapPullRequest) : [];
+  }
+
+  async mergePullRequest(
+    accessToken: string,
+    input: MergePullRequestInput,
+  ): Promise<MergePullRequestResult> {
+    const url = `https://api.github.com/repos/${encodeURIComponent(input.owner)}/${encodeURIComponent(input.repo)}/pulls/${input.pullNumber}/merge`;
+    const body: Record<string, unknown> = {
+      merge_method: input.mergeMethod ?? 'squash',
+    };
+    if (input.commitTitle) body.commit_title = input.commitTitle;
+    if (input.sha) body.sha = input.sha;
+    const res = await fetch(url, {
+      method: 'PUT',
+      signal: AbortSignal.timeout(15_000),
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        Accept: 'application/vnd.github+json',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) {
+      throw new GithubApiError(res.status, await parseGithubErrorMessage(res, 'merge pull request failed'));
+    }
+    const data = (await res.json()) as { merged?: boolean; sha?: string; message?: string };
+    return {
+      merged: data.merged === true,
+      sha: typeof data.sha === 'string' ? data.sha : null,
+      message: typeof data.message === 'string' ? data.message : '',
+    };
+  }
+}
+
+type PullRequestRawResponse = {
+  number: number;
+  html_url: string;
+  state: string;
+  merged?: boolean;
+  merged_at?: string | null;
+  mergeable?: boolean | null;
+  mergeable_state?: string | null;
+  head?: { ref?: string; sha?: string };
+  title?: string;
+};
+
+function mapPullRequest(data: PullRequestRawResponse): GithubPullRequest {
+  const isMerged = data.merged === true || Boolean(data.merged_at);
+  const state: GithubPullRequest['state'] = isMerged
+    ? 'merged'
+    : data.state === 'closed'
+      ? 'closed'
+      : 'open';
+  return {
+    number: data.number,
+    htmlUrl: data.html_url,
+    state,
+    mergeable: typeof data.mergeable === 'boolean' ? data.mergeable : null,
+    mergeableState: typeof data.mergeable_state === 'string' ? data.mergeable_state : null,
+    headRef: data.head?.ref ?? '',
+    headSha: data.head?.sha ?? '',
+    title: data.title ?? '',
+  };
+}
+
+async function parseGithubErrorMessage(res: Response, fallback: string): Promise<string> {
+  const raw = await res.text().catch(() => '');
+  if (!raw) return fallback;
+  try {
+    const parsed = JSON.parse(raw) as { message?: unknown };
+    if (typeof parsed.message === 'string' && parsed.message.trim()) return parsed.message.trim();
+  } catch {
+    // Plain text body
+  }
+  return `${fallback}: ${raw.slice(0, 300)}`;
 }

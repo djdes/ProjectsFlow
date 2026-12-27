@@ -14,9 +14,11 @@ import { KbSection } from '@/presentation/components/kb/KbSection';
 import { EditableProjectTitle } from '@/presentation/components/project/EditableProjectTitle';
 import { TeamSection } from '@/presentation/components/project/TeamSection';
 import { DispatcherSection } from '@/presentation/components/project/DispatcherSection';
+import { WorkerBudgetAndAnalyticsPanel } from '@/presentation/components/project/WorkerBudgetAndAnalyticsPanel';
 import { DeleteProjectDialog } from '@/presentation/components/project/DeleteProjectDialog';
 import { ProjectStatusSelect } from '@/presentation/components/project/ProjectStatusSelect';
 import { NotificationPrefsCard } from '@/presentation/components/project/NotificationPrefsCard';
+import { IntakeFormsSettingsCard } from '@/presentation/components/project/IntakeFormsSettingsCard';
 import { hasOwnerRights } from '@/domain/project/ProjectMembership';
 
 export function ProjectPage(): React.ReactElement {
@@ -93,6 +95,16 @@ export function ProjectPage(): React.ReactElement {
           {/* Ralph-диспетчер — не для inbox-проекта (он персональный, нет команды). */}
           {!data.isInbox && !data.guest && (
             <DispatcherSection project={data} onChanged={(p) => applyReplace(p)} />
+          )}
+
+          {/* Портал обращений клиентов — владельцам и руководителям, не для inbox/гостя. */}
+          {hasOwnerRights(data.role) && !data.isInbox && !data.guest && (
+            <IntakeFormsSettingsCard projectId={data.id} />
+          )}
+
+          {/* Лимиты бюджета воркера, маршрутизация моделей и аналитика эффективности. */}
+          {!data.isInbox && !data.guest && (
+            <WorkerBudgetAndAnalyticsPanel project={data} />
           )}
 
           {/* Личная настройка юзера — отдельным блоком, не внутри «Команды». */}

@@ -29,15 +29,16 @@ import { requireLate } from './late.js';
 export const passwordHasher = new Argon2PasswordHasher();
 export const now = (): Date => new Date();
 
-export const userRepo = new DrizzleUserRepository(db);
-export const sessionRepo = new DrizzleSessionRepository(db);
-export const passwordResetTokenRepo = new DrizzlePasswordResetTokenRepository(db);
-export const projectRepo = new DrizzleProjectRepository(db);
-export const productTelemetryRepo = new DrizzleProductTelemetryRepository(db);
 // Read-only permission lookups (admin flag, hidden project, membership, approvers, shared-project
 // rules) are memoized for the duration of one GET request (requestMemoScope): a task list asks
 // them once per task. Nothing is cached across requests.
 export const requestMemo = new RequestMemo();
+
+export const userRepo = new DrizzleUserRepository(db, requestMemo);
+export const sessionRepo = new DrizzleSessionRepository(db);
+export const passwordResetTokenRepo = new DrizzlePasswordResetTokenRepository(db);
+export const projectRepo = new DrizzleProjectRepository(db);
+export const productTelemetryRepo = new DrizzleProductTelemetryRepository(db);
 // Один проект в нескольких пространствах (db/182): правила видимости задач. Пространство
 // запроса берём из контекста X-Workspace-Id (объявлен ниже, читается только во время запроса).
 export const projectSharingRepo = new DrizzleProjectSharingRepository(db, requestMemo);
@@ -53,7 +54,7 @@ export const recentTaskViewRepo = new DrizzleRecentTaskViewRepository(db, projec
 export const projectViewRepo = new DrizzleProjectViewRepository(db);
 
 // === Пространства (workspaces) ===
-export const workspaceRepo = new DrizzleWorkspaceRepository(db);
+export const workspaceRepo = new DrizzleWorkspaceRepository(db, requestMemo);
 export const workspaceProjectAccessRepo = new DrizzleWorkspaceProjectAccessRepository(db);
 export const workspaceService = new WorkspaceService({
   repo: workspaceRepo,

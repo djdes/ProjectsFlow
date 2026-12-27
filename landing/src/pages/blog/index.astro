@@ -1,11 +1,10 @@
 ---
-import { getCollection } from 'astro:content';
+import { publishedPosts } from '@/lib/posts';
 import BaseLayout from '@/layouts/BaseLayout.astro';
+import { breadcrumbs } from '@/lib/seo';
 import { formatDate, readingMinutes } from '@/lib/blog';
 
-const posts = (await getCollection('blog', ({ data }) => !data.draft)).sort(
-  (a, b) => b.data.date.valueOf() - a.data.date.valueOf(),
-);
+const posts = await publishedPosts();
 
 const cards = posts.map((post) => ({
   slug: post.id,
@@ -19,10 +18,11 @@ const topics = Array.from(new Set(cards.map((c) => c.topic))).map((t) => ({
   count: cards.filter((c) => c.topic === t).length,
 }));
 
-const appBase = (import.meta.env.PUBLIC_APP_ORIGIN ?? '').replace(/\/$/, '');
+const appBase = (import.meta.env.PUBLIC_APP_URL ?? import.meta.env.PUBLIC_APP_ORIGIN ?? '').replace(/\/$/, '');
 ---
 
 <BaseLayout
+  jsonLd={breadcrumbs([['Журнал', '/blog/']])}
   title="Журнал ProjectsFlow — как строить продукты с AI"
   description="Практика, архитектура, экономика и ИИ-агенты для тех, кто запускает цифровые продукты. Инженерный журнал команды ProjectsFlow."
 >
@@ -60,6 +60,10 @@ const appBase = (import.meta.env.PUBLIC_APP_ORIGIN ?? '').replace(/\/$/, '');
         </nav>
 
         <div class="flex items-center gap-2.5">
+          <div class="inline-flex items-center p-0.5 rounded-full bg-white/[0.06] border border-white/15" role="group" aria-label="Выбор языка">
+            <a href="/blog/" hreflang="ru" lang="ru" aria-current="page" data-lang-switch="ru" class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-white/20 text-white">RU</a>
+            <a href="/en/blog/" hreflang="en" lang="en" data-lang-switch="en" class="px-2.5 py-1 rounded-full text-[11px] font-bold text-white/70 hover:text-white transition-colors">EN</a>
+          </div>
           <a
             href="/"
             class="hidden sm:inline-flex items-center px-4 py-2.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.14] border border-white/15 text-xs font-bold text-white transition-all"
@@ -74,11 +78,11 @@ const appBase = (import.meta.env.PUBLIC_APP_ORIGIN ?? '').replace(/\/$/, '');
             <span>1 час Прайма бесплатно</span>
           </a>
           <a
-            href={`${appBase}/projects`}
+            href={`${appBase}/`}
             data-auth-authed=""
             class="inline-flex items-center gap-1.5 px-4 sm:px-5 py-2.5 rounded-xl bg-white text-[#12061c] font-extrabold text-xs hover:bg-rose-50 transition-all shadow-md"
           >
-            <span>В проекты</span>
+            <span>Открыть приложение</span>
           </a>
         </div>
       </div>
@@ -88,7 +92,7 @@ const appBase = (import.meta.env.PUBLIC_APP_ORIGIN ?? '').replace(/\/$/, '');
       <!-- Header Banner -->
       <div class="glass-stage-card rounded-[28px] p-8 sm:p-12 border border-white/20 mb-10 relative overflow-hidden">
         <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/10 border border-white/20 text-xs font-mono uppercase tracking-widest text-rose-200 mb-4">
-          ИНЖЕНЕРНЫЙ ЖУРНАЛ PROJECTSFLOW · {cards.length} СТАТЕЙ
+          ИНЖЕНЕРНЫЙ ЖУРНАЛ PROJECTSFLOW · МАТЕРИАЛОВ <span data-blog-total>{cards.length}</span>
         </div>
         <h1 class="font-display font-black text-3xl sm:text-5xl tracking-tight text-white max-w-3xl leading-[1.06]">
           Как строить и масштабировать продукты с ИИ-агентами
@@ -105,7 +109,7 @@ const appBase = (import.meta.env.PUBLIC_APP_ORIGIN ?? '').replace(/\/$/, '');
             data-topic-filter="Все"
             aria-pressed="true"
           >
-            Все <span class="ml-1 opacity-70">{cards.length}</span>
+            Все <span class="ml-1 opacity-70" data-blog-total>{cards.length}</span>
           </button>
           {
             topics.map((t) => (
@@ -122,6 +126,7 @@ const appBase = (import.meta.env.PUBLIC_APP_ORIGIN ?? '').replace(/\/$/, '');
         </div>
       </div>
 
+      <div id="editorial-posts"></div>
       <!-- Cards Grid -->
       <ul class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 list-none p-0 m-0">
         {
@@ -171,6 +176,8 @@ const appBase = (import.meta.env.PUBLIC_APP_ORIGIN ?? '').replace(/\/$/, '');
           <span>© {new Date().getFullYear()} · Все расчёты в ₽ · Код принадлежит вам</span>
         </div>
         <div class="flex flex-wrap items-center gap-5">
+          <a href="/resources/">Библиотека</a>
+          <a href="/rss.xml">RSS</a>
           <a href="/" class="hover:text-white transition-colors">На главную</a>
           <a href="/#pricing" class="hover:text-white transition-colors">Тарифы</a>
           <a href="/#faq" class="hover:text-white transition-colors">FAQ</a>
@@ -184,8 +191,10 @@ const appBase = (import.meta.env.PUBLIC_APP_ORIGIN ?? '').replace(/\/$/, '');
   const filters = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-topic-filter]'));
   const items = Array.from(document.querySelectorAll<HTMLElement>('.blog__item'));
   const empty = document.querySelector<HTMLElement>('[data-blog-empty]');
+  const editorial = document.getElementById('editorial-posts');
 
   const apply = (topic: string): void => {
+    if (editorial) editorial.hidden = topic !== 'Все';
     let shown = 0;
     for (const el of items) {
       const match = topic === 'Все' || el.dataset.topic === topic;
@@ -212,3 +221,10 @@ const appBase = (import.meta.env.PUBLIC_APP_ORIGIN ?? '').replace(/\/$/, '');
     });
   }
 </script>
+
+<style is:global>
+  #editorial-posts { margin-block-end: 2rem; }
+  #editorial-posts h2 { font-size: 1.5rem; font-weight: 650; }
+  #editorial-posts li { padding-block: .75rem; border-block-end: 1px solid oklch(100% 0 0 / .2); display: flex; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
+  #editorial-posts a { text-decoration: underline; overflow-wrap: anywhere; }
+</style>

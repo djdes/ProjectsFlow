@@ -6,6 +6,8 @@ import { DEFAULT_TRASH_RETENTION_DAYS, PurgeTrashedTasks } from '../application/
 import { DispatchChatMentionNotifications } from '../application/chat/DispatchChatMentionNotifications.js';
 import { DrizzleChatRepository } from '../infrastructure/repositories/DrizzleChatRepository.js';
 import { DrizzleLiveRepository } from '../infrastructure/repositories/DrizzleLiveRepository.js';
+import { DrizzleWorkerBudgetRepository } from '../infrastructure/repositories/DrizzleWorkerBudgetRepository.js';
+import { EvaluateWorkerBudgetGuard } from '../application/worker-budget/EvaluateWorkerBudgetGuard.js';
 import { GetTaskRunDiffs } from '../application/live/GetTaskRunDiffs.js';
 import { InMemoryAgentDeviceCodeStore } from '../application/agent/AgentDeviceCodeStore.js';
 import { LiveEventHub } from '../infrastructure/realtime/LiveEventHub.js';
@@ -17,8 +19,8 @@ import { db } from '../infrastructure/db/index.js';
 import { idGenerator } from '../infrastructure/id/idGenerator.js';
 import { taskMergeAccess } from '../application/task/taskMergeAccess.js';
 import { now, projectMemberRepo, projectRepo, userRepo, workspaceRepo } from './core.js';
-import { notificationRepo, projectEventBroadcaster, realtimeHub } from './notifications.js';
-import { checkBudget, gitTokenDelegationRepo, githubApi, githubTokenRepo, recordUsage, taskBillingAttributionRepo, taskCommitRepo, taskRepo } from './taskServices.js';
+import { notificationRepo, notifyCommentAdded, notifyStatusChanged, notifyTaskChanged, projectEventBroadcaster, realtimeHub } from './notifications.js';
+import { checkBudget, gitTokenDelegationRepo, githubApi, githubTokenRepo, recordUsage, taskBillingAttributionRepo, taskCommentRepo, taskCommitRepo, taskRepo } from './taskServices.js';
 import { reportTelegramWorkerResult } from './telegramComposer.js';
 import { appAdminAuditRepo, appBackendRepo, appDatabaseStore, siteEditorService } from './sitesAndApps.js';
 
@@ -26,6 +28,19 @@ import { appAdminAuditRepo, appBackendRepo, appDatabaseStore, siteEditorService 
 // Task-scoped firehose live-событий (только для открытых SSE-вкладок; НЕ per-user bus).
 export const liveEventHub = new LiveEventHub();
 export const liveRepo = new DrizzleLiveRepository(db);
+export const workerBudgetRepo = new DrizzleWorkerBudgetRepository(db);
+export const evaluateWorkerBudgetGuard = new EvaluateWorkerBudgetGuard({
+  projects: projectRepo,
+  members: projectMemberRepo,
+  tasks: taskRepo,
+  comments: taskCommentRepo,
+  budgets: workerBudgetRepo,
+  idGen: idGenerator,
+  now,
+  notifyTaskChanged,
+  notifyStatusChanged,
+  notifyCommentAdded,
+});
 export const taskMergeAccessCheck = taskMergeAccess({ projects: projectRepo, members: projectMemberRepo, tasks: taskRepo });
 // Единая лента логов дашборда (срез 2): сливает административный аудит (MariaDB, db/136),
 // рантайм-аудит приложения (per-project SQLite) и события воркера (live-сессии) в одну
@@ -54,6 +69,7 @@ export const liveService = new LiveService({
   checkBudget,
   legacyAttribution: taskBillingAttributionRepo,
   tasks: taskRepo,
+  budgetGuard: evaluateWorkerBudgetGuard,
 });
 // Startup-sweep: зависшие running-сессии (процесс упал, finish не доехал) → timeout.
 // Best-effort: ошибка не должна мешать старту сервера.

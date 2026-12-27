@@ -129,15 +129,31 @@ export function ChatMessageList(props: Props): React.ReactElement {
 
   // Drag-выделение: зажать в области рядом с сообщением и протянуть мышью → сообщения под
   // протяжкой выделяются (для массового удаления). На пузыре/кнопке/ссылке не начинаем —
-  // там работает выделение текста / клик.
-  const dragStart = useRef<{ y: number; base: Set<string> } | null>(null);
+  // там работает выделение текста / клик. Границы строк кешируем на mousedown (не вызываем
+  // getBoundingClientRect() для каждого сообщения на каждом mousemove).
+  const dragStart = useRef<{
+    y: number;
+    base: Set<string>;
+    scrollTop: number;
+    rowMids: Array<{ id: string; mid: number }>;
+  } | null>(null);
   const [dragging, setDragging] = useState(false);
 
   const onSelMouseDown = (e: React.MouseEvent): void => {
     if (e.button !== 0) return;
     const t = e.target as HTMLElement;
     if (t.closest('[data-chat-bubble]') || t.closest('button') || t.closest('a')) return;
-    dragStart.current = { y: e.clientY, base: new Set(props.selectedIds) };
+    const rowMids: Array<{ id: string; mid: number }> = [];
+    for (const [id, node] of rowRefs.current) {
+      const r = node.getBoundingClientRect();
+      rowMids.push({ id, mid: (r.top + r.bottom) / 2 });
+    }
+    dragStart.current = {
+      y: e.clientY,
+      base: new Set(props.selectedIds),
+      scrollTop: scrollRef.current?.scrollTop ?? 0,
+      rowMids,
+    };
   };
   const onSelMouseMove = (e: React.MouseEvent): void => {
     const d = dragStart.current;
@@ -146,11 +162,11 @@ export function ChatMessageList(props: Props): React.ReactElement {
     const hi = Math.max(d.y, e.clientY);
     if (hi - lo < 5) return;
     if (!dragging) setDragging(true);
+    const scrollDelta = (scrollRef.current?.scrollTop ?? 0) - d.scrollTop;
     const next = new Set(d.base);
-    for (const [id, node] of rowRefs.current) {
-      const r = node.getBoundingClientRect();
-      const mid = (r.top + r.bottom) / 2;
-      if (mid >= lo && mid <= hi) next.add(id);
+    for (const row of d.rowMids) {
+      const mid = row.mid - scrollDelta;
+      if (mid >= lo && mid <= hi) next.add(row.id);
     }
     props.onSelectionChange(next);
     window.getSelection()?.removeAllRanges();

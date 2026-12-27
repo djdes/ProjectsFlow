@@ -32,23 +32,42 @@ export class ListMyDispatchedProjects {
 
   async execute(currentUserId: string): Promise<DispatchedProject[]> {
     const projects = await this.deps.projects.listDispatchedByUser(currentUserId);
-    // Заранее считаем AI-prompt-job'ы одним запросом для всех проектов, чтобы не
-    // делать N+1. Map: projectId → count. Inbox-job'ы (projectId=null) не показываются
-    // в per-project счётчиках — Ralph поллит их через pf_list_pending_ai_prompt_jobs.
-    const aiCountRows = await this.deps.aiPromptJobs.countPendingByProjectForDispatcher(
-      currentUserId,
-    );
+    if (projects.length === 0) return [];
+
+    const projectIds = projects.map((p) => p.id);
+
+    // Считаем AI-prompt-job'ы, автоматизацию и открытые задачи батчами (параллельно, без N+1).
+    // Inbox-job'ы (projectId=null) не показываются в per-project счётчиках — Ralph поллит их
+    // через pf_list_pending_ai_prompt_jobs.
+    const [aiCountRows, automationEnabledList, openTaskCounts] = await Promise.all([
+      this.deps.aiPromptJobs.countPendingByProjectForDispatcher(currentUserId),
+      this.deps.automation.listEnabledProjectIds(),
+      typeof this.deps.tasks.countOpenByProjectIds === 'function'
+        ? this.deps.tasks.countOpenByProjectIds(projectIds)
+        : this.countOpenByProjectIdsFallback(projectIds),
+    ]);
+
     const aiCountByProject = new Map<string, number>();
     for (const row of aiCountRows) {
       if (row.projectId !== null) aiCountByProject.set(row.projectId, row.count);
     }
+    const automationEnabledIds = new Set(automationEnabledList);
 
-    // Один запрос на все проекты с включённой автоматизацией.
-    const automationEnabledIds = new Set(await this.deps.automation.listEnabledProjectIds());
+    return projects.map((project) => ({
+      project,
+      openTaskCount: openTaskCounts.get(project.id) ?? 0,
+      pendingAiPromptJobCount: aiCountByProject.get(project.id) ?? 0,
+      automationEnabled: automationEnabledIds.has(project.id),
+    }));
+  }
 
-    const out: DispatchedProject[] = [];
-    for (const p of projects) {
-      const allTasks = await this.deps.tasks.listByProject(p.id);
+  // Fallback для тестовых fake-репозиториев, не реализующих countOpenByProjectIds.
+  private async countOpenByProjectIdsFallback(
+    projectIds: readonly string[],
+  ): Promise<Map<string, number>> {
+    const counts = new Map<string, number>();
+    for (const projectId of projectIds) {
+      const allTasks = await this.deps.tasks.listByProject(projectId);
       // «Открытые» = задачи, которые ждут работы или активно делаются:
       // todo / in_progress / awaiting_clarification. Backlog (триаж), done
       // (закрыта) и manual (отдельная ветка для человека) — исключены.
@@ -58,14 +77,8 @@ export class ListMyDispatchedProjects {
           t.status === 'in_progress' ||
           t.status === 'awaiting_clarification',
       ).length;
-      const pendingAiPromptJobCount = aiCountByProject.get(p.id) ?? 0;
-      out.push({
-        project: p,
-        openTaskCount,
-        pendingAiPromptJobCount,
-        automationEnabled: automationEnabledIds.has(p.id),
-      });
+      counts.set(projectId, openTaskCount);
     }
-    return out;
+    return counts;
   }
 }

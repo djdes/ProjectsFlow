@@ -12,6 +12,7 @@ import {
 import { Switch } from '@/components/ui/switch';
 import { toast } from '@/components/ui/sonner';
 import { useContainer } from '@/infrastructure/di/container';
+import { onTabReturn } from '@/lib/tabReturn';
 import type {
   TelegramPairing,
   TelegramPrefs,
@@ -92,21 +93,19 @@ export function TelegramSection(): React.ReactElement {
     void refreshStatus();
   }, [refreshStatus]);
 
-  // Poll only while waiting for confirmation. Focus/visibility handles returning from the app.
+  // Poll only while waiting for confirmation. onTabReturn handles returning from Telegram immediately.
   useEffect(() => {
     if (expired || (!pairing && !(status?.connected && !status.tgStarted))) return;
     const until = pairing ? Date.parse(pairing.expiresAt) : Date.now() + 600_000;
     const check = (): void => {
       if (Date.now() >= until) { void refreshStatus(); setExpired(true); return; }
-      if (document.visibilityState !== 'hidden') void refreshStatus();
+      if (!document.hidden) void refreshStatus();
     };
     const timer = window.setInterval(check, 3000);
-    window.addEventListener('focus', check);
-    document.addEventListener('visibilitychange', check);
+    const stopTabReturn = onTabReturn(check, 0);
     return () => {
       window.clearInterval(timer);
-      window.removeEventListener('focus', check);
-      document.removeEventListener('visibilitychange', check);
+      stopTabReturn();
     };
   }, [pairing, expired, status?.connected, status?.tgStarted, refreshStatus]);
 

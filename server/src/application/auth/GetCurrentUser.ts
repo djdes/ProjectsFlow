@@ -9,6 +9,8 @@ type Deps = {
   readonly now: () => Date;
   // Marks the user as active (admin users console). A session «от имени» does not count.
   readonly lastSeen?: LastSeenTracker;
+  // Optional per-request memo seeder (e.g. users.isAdmin + currentWorkspaceId on GET/HEAD).
+  readonly onUserResolved?: (user: User, currentWorkspaceId?: string | null) => void;
 };
 
 export class GetCurrentUser {
@@ -20,14 +22,28 @@ export class GetCurrentUser {
   async execute(
     sessionId: string,
   ): Promise<{ user: User; sessionId: string; impersonatedBy: { id: string; displayName: string } | null } | null> {
-    const session = await this.deps.sessions.getById(sessionId);
-    if (!session) return null;
+    let session;
+    let user: User | null;
+    let currentWorkspaceId: string | null | undefined;
+    if (this.deps.sessions.getWithUserById) {
+      const joined = await this.deps.sessions.getWithUserById(sessionId);
+      if (!joined) return null;
+      session = joined.session;
+      user = joined.user;
+      currentWorkspaceId = joined.currentWorkspaceId;
+    } else {
+      session = await this.deps.sessions.getById(sessionId);
+      if (!session) return null;
+      user = undefined as unknown as User | null;
+    }
     if (session.expiresAt.getTime() <= this.deps.now().getTime()) {
       // Истёкшую сессию подчищаем
       await this.deps.sessions.delete(session.id);
       return null;
     }
-    const user = await this.deps.users.getById(session.userId);
+    if (user === undefined) {
+      user = await this.deps.users.getById(session.userId);
+    }
     if (!user) {
       // Юзер удалён, сессия осиротела — чистим
       await this.deps.sessions.delete(session.id);
@@ -35,19 +51,28 @@ export class GetCurrentUser {
     }
     if (!session.impersonatorSessionId) {
       this.deps.lastSeen?.touch(user.id, this.deps.now());
+      this.deps.onUserResolved?.(user, currentWorkspaceId);
       return { user, sessionId: session.id, impersonatedBy: null };
     }
     // Вход «от имени» живёт, только пока жива сессия администратора и он всё ещё администратор:
     // иначе по забытой вкладке можно было бы остаться в чужой учётной записи.
-    const adminSession = await this.deps.sessions.getById(session.impersonatorSessionId);
-    const admin =
-      adminSession && adminSession.expiresAt.getTime() > this.deps.now().getTime()
-        ? await this.deps.users.getById(adminSession.userId)
-        : null;
+    let admin: User | null = null;
+    if (this.deps.sessions.getWithUserById) {
+      const adminJoined = await this.deps.sessions.getWithUserById(session.impersonatorSessionId);
+      if (adminJoined && adminJoined.session.expiresAt.getTime() > this.deps.now().getTime()) {
+        admin = adminJoined.user;
+      }
+    } else {
+      const adminSession = await this.deps.sessions.getById(session.impersonatorSessionId);
+      if (adminSession && adminSession.expiresAt.getTime() > this.deps.now().getTime()) {
+        admin = await this.deps.users.getById(adminSession.userId);
+      }
+    }
     if (!admin?.isAdmin) {
       await this.deps.sessions.delete(session.id);
       return null;
     }
+    this.deps.onUserResolved?.(user, currentWorkspaceId);
     return { user, sessionId: session.id, impersonatedBy: { id: admin.id, displayName: admin.displayName } };
   }
 }

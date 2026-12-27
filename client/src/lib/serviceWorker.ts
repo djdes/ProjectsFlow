@@ -38,6 +38,30 @@ function saveData(): boolean {
   return (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData === true;
 }
 
+function scheduleWarmCache(send: () => void): void {
+  const kick = (): void => {
+    window.setTimeout(() => {
+      if (typeof window.requestIdleCallback === 'function') {
+        window.requestIdleCallback(() => send(), { timeout: 5000 });
+      } else {
+        send();
+      }
+    }, 7000);
+  };
+  if (document.readyState === 'complete') {
+    kick();
+  } else {
+    let scheduled = false;
+    const once = (): void => {
+      if (scheduled) return;
+      scheduled = true;
+      kick();
+    };
+    window.addEventListener('pf:app-ready', once, { once: true });
+    window.addEventListener('load', once, { once: true });
+  }
+}
+
 export function registerServiceWorker(): void {
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
   navigator.serviceWorker.addEventListener('message', onMessage);
@@ -47,9 +71,13 @@ export function registerServiceWorker(): void {
       .then(async () => {
         if (saveData()) return;
         const registration = await navigator.serviceWorker.ready;
-        // The catalog of the interface language loads before the worker controls the first page.
-        const catalog = document.querySelector('script[src^="/assets/i18n-"]')?.getAttribute('src');
-        registration.active?.postMessage({ type: 'pf:warm-cache', catalog });
+        // Delay warm-cache until the app is genuinely idle so background asset downloads
+        // never compete with initial API fetches and critical lazy route chunks.
+        scheduleWarmCache(() => {
+          // The catalog of the interface language loads before the worker controls the first page.
+          const catalog = document.querySelector('script[src^="/assets/i18n-"]')?.getAttribute('src');
+          registration.active?.postMessage({ type: 'pf:warm-cache', catalog });
+        });
       })
       .catch((error: unknown) => {
         console.warn('[pwa] service worker registration failed', error);

@@ -3,7 +3,7 @@ import type { LiveSession } from '@/domain/live/LiveSession';
 import type { LiveEvent } from '@/domain/live/LiveEvent';
 import type { LiveFileDiff } from '@/domain/live/LiveFileDiff';
 import type { TaskWorkerActivity } from '@/domain/live/TaskWorkerActivity';
-import { httpClient } from './httpClient';
+import { httpClient, type HttpClient } from './httpClient';
 
 // Wire-DTO: даты — ISO-строки (как в HttpTaskRepository). Поля nullable graceful.
 type LiveSessionDto = Omit<LiveSession, 'startedAt' | 'endedAt'> & {
@@ -30,20 +30,22 @@ function eventFromDto(dto: LiveEventDto): LiveEvent {
 }
 
 export class HttpLiveRepository implements LiveRepository {
+  constructor(private readonly client: HttpClient = httpClient) {}
+
   async listTaskActivity(projectId: string): Promise<TaskWorkerActivity[]> {
-    const { activities } = await httpClient.get<{ activities: TaskWorkerActivity[] }>(`/projects/${projectId}/live/activity`);
+    const { activities } = await this.client.get<{ activities: TaskWorkerActivity[] }>(`/projects/${projectId}/live/activity`);
     return activities;
   }
   async listRunningTaskIds(projectId: string): Promise<string[]> {
-    const { taskIds } = await httpClient.get<{ taskIds: string[] }>(`/projects/${projectId}/live/running`);
+    const { taskIds } = await this.client.get<{ taskIds: string[] }>(`/projects/${projectId}/live/running`);
     return taskIds;
   }
   prefetchSessions(projectId: string, taskId: string): void {
-    httpClient.prefetch(`/projects/${projectId}/tasks/${taskId}/live/sessions`);
+    this.client.prefetch(`/projects/${projectId}/tasks/${taskId}/live/sessions`);
   }
 
   async listSessions(projectId: string, taskId: string): Promise<LiveSession[]> {
-    const { sessions } = await httpClient.get<{ sessions: LiveSessionDto[] }>(
+    const { sessions } = await this.client.get<{ sessions: LiveSessionDto[] }>(
       `/projects/${projectId}/tasks/${taskId}/live/sessions`,
     );
     return sessions.map(sessionFromDto);
@@ -60,7 +62,7 @@ export class HttpLiveRepository implements LiveRepository {
     if (afterSeq !== undefined) qs.set('afterSeq', String(afterSeq));
     if (limit !== undefined) qs.set('limit', String(limit));
     const suffix = qs.toString() ? `?${qs.toString()}` : '';
-    const { events } = await httpClient.get<{ events: LiveEventDto[] }>(
+    const { events } = await this.client.get<{ events: LiveEventDto[] }>(
       `/projects/${projectId}/tasks/${taskId}/live/sessions/${sessionId}/events${suffix}`,
     );
     return events.map(eventFromDto);
@@ -71,7 +73,7 @@ export class HttpLiveRepository implements LiveRepository {
     taskId: string,
     sessionId: string,
   ): Promise<LiveFileDiff[]> {
-    const { files } = await httpClient.get<{ files: LiveFileDiffDto[] }>(
+    const { files } = await this.client.get<{ files: LiveFileDiffDto[] }>(
       `/projects/${projectId}/tasks/${taskId}/live/sessions/${sessionId}/file-diffs`,
     );
     return files;

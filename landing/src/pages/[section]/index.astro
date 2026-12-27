@@ -1,0 +1,42 @@
+---
+import Library from '@/layouts/Library.astro';
+import { sections, type Section } from '@/data/library';
+export function getStaticPaths() {
+  return sections.map(section => ({params: {section: section.id}, props:{section}}));
+}
+interface Props { section: Section }
+const { section: s } = Astro.props;
+---
+<Library title={s.title} description={s.description} trail={[[s.name, Astro.url.pathname]]}>
+  <h1>{s.title}</h1>
+  <p class="lead">{s.description}</p>
+  <label class="filter" hidden>Поиск в разделе
+    <input type="search" placeholder="Название или ключевое слово" autocomplete="off" />
+    <output aria-live="polite"></output>
+  </label>
+  <div class="shelf">
+    {s.entries.map((entry, i) => <a href={`/${s.id}/${entry.slug}/`}>
+      <span class="marker">{String(i+1).padStart(2,'0')}</span>
+      <h2>{entry.title}</h2><p>{entry.description}</p><span class="arrow" aria-hidden="true">↗</span>
+    </a>)}
+  </div>
+</Library>
+<script>
+  const label = document.querySelector<HTMLElement>('.filter')!;
+  const input = label.querySelector('input')!;
+  const cards = [...document.querySelectorAll<HTMLElement>('.shelf a')];
+  const clean = (s: string) => s.toLowerCase().replaceAll('ё', 'е').trim();
+  const copy = cards.map(card => clean(card.textContent ?? ''));
+  label.hidden = false;
+  function filter() {
+    const words = clean(input.value).split(/\s+/);
+    let shown = 0;
+    cards.forEach((card, i) => {
+      card.hidden = !words.every(word => copy[i].includes(word));
+      if (!card.hidden) shown++;
+    });
+    label.querySelector('output')!.value = shown ? `${shown} из ${cards.length}` : 'Совпадений нет. Измените запрос.';
+  }
+  input.addEventListener('input', filter);
+  filter();
+</script>

@@ -6,7 +6,7 @@ import { boardSlugFromHost } from '@/lib/publicBoardUrl';
 import { ProtectedRoute } from '@/presentation/auth/ProtectedRoute';
 import { useCurrentUser } from '@/presentation/hooks/useCurrentUser';
 import { AppShellSkeleton, RouteSkeleton } from '@/presentation/components/loading/LoadingLayouts';
-import { sharedTaskSearch } from '@/presentation/components/forms/AddTaskDialogProvider';
+import { sharedTaskSearch } from '@/lib/sharedTaskText';
 
 // Code-splitting (A4): каждая страница уезжает в свой chunk и грузится по требованию.
 // Раньше весь SPA (dnd-kit, motion, admin, monitoring, finance, tiptap) шёл одним
@@ -77,6 +77,11 @@ const PublicTaskGatePage = page(
   () => import('@/presentation/pages/PublicTaskGatePage'),
   'PublicTaskGatePage',
 );
+const IntakeFormPage = page(() => import('@/presentation/pages/IntakeFormPage'), 'IntakeFormPage');
+const IntakeTrackPage = page(
+  () => import('@/presentation/pages/IntakeTrackPage'),
+  'IntakeTrackPage',
+);
 const DuplicatePage = page(() => import('@/presentation/pages/DuplicatePage'), 'DuplicatePage');
 const TermsPage = page(() => import('@/presentation/pages/legal/TermsPage'), 'TermsPage');
 const PrivacyPage = page(() => import('@/presentation/pages/legal/PrivacyPage'), 'PrivacyPage');
@@ -124,6 +129,9 @@ export const router = createBrowserRouter(
   { path: '/p/:slug', element: el(<PublicBoardPage />) },
   // /p/:slug/t/:taskId — гейт отдельной страницы задачи (регистрация / редирект участника / отказ).
   { path: '/p/:slug/t/:taskId', element: el(<PublicTaskGatePage />) },
+  // /f/:slug — публичная форма обращений клиентов + read-only трекинг статуса. Anon-доступ.
+  { path: '/f/:slug', element: el(<IntakeFormPage />) },
+  { path: '/f/:slug/track/:token', element: el(<IntakeTrackPage />) },
   {
     path: '/device',
     element: (
@@ -171,6 +179,10 @@ export const router = createBrowserRouter(
       { path: 'share', element: <ShareTargetRedirect /> },
       { path: 'desktop-notes', element: el(<DesktopNotesPage />) },
       { path: 'workspaces/:workspaceId/settings', element: el(<WorkspaceSettingsPage />) },
+      {
+        path: 'admin/seo',
+        element: <AdminOnly><Navigate to="/admin?tab=seo" replace /></AdminOnly>,
+      },
       {
         path: 'admin',
         element: (

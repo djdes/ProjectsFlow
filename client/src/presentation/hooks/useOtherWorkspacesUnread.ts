@@ -26,7 +26,19 @@ export function useOtherWorkspacesUnread(): {
   const refresh = useCallback((): void => {
     notificationRepository
       .countUnreadInOtherWorkspaces()
-      .then(setCounts)
+      .then((next) =>
+        setCounts((prev) => {
+          const prevKeys = Object.keys(prev);
+          const nextKeys = Object.keys(next);
+          if (
+            prevKeys.length === nextKeys.length &&
+            nextKeys.every((k) => prev[k] === next[k])
+          ) {
+            return prev;
+          }
+          return next;
+        }),
+      )
       .catch(() => {
         /* тихо — счётчик не критичен, остаётся прежним */
       });
@@ -35,12 +47,24 @@ export function useOtherWorkspacesUnread(): {
   useEffect(() => {
     if (!currentId) return undefined;
     refresh();
-    const id = window.setInterval(refresh, POLL_MS);
-    window.addEventListener(NOTIFICATIONS_CHANGED_EVENT, refresh);
+    let debounceTimer: number | undefined;
+    const scheduleRefresh = (): void => {
+      window.clearTimeout(debounceTimer);
+      debounceTimer = window.setTimeout(() => {
+        debounceTimer = undefined;
+        refresh();
+      }, 250);
+    };
+    const onPoll = (): void => {
+      if (!document.hidden) refresh();
+    };
+    const id = window.setInterval(onPoll, POLL_MS);
+    window.addEventListener(NOTIFICATIONS_CHANGED_EVENT, scheduleRefresh);
     const offTabReturn = onTabReturn(refresh);
     return () => {
+      window.clearTimeout(debounceTimer);
       window.clearInterval(id);
-      window.removeEventListener(NOTIFICATIONS_CHANGED_EVENT, refresh);
+      window.removeEventListener(NOTIFICATIONS_CHANGED_EVENT, scheduleRefresh);
       offTabReturn();
     };
   }, [refresh, currentId]);

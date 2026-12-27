@@ -37,23 +37,35 @@ export class SearchTasks {
       if (!ws) return [];
       workspaceId = ws.id;
     }
-    const batches = await Promise.all(
-      keyboardLayoutQueryVariants(query).map((variant) => this.deps.search.search({
+    const variants = keyboardLayoutQueryVariants(query);
+    const includeAllProjects = !this.deps.resolveActiveWorkspace && (opts?.isAdmin ?? false);
+    let found: TaskSearchResult[];
+    if (this.deps.search.searchVariants) {
+      found = await this.deps.search.searchVariants({
         userId,
-        query: variant,
-        includeAllProjects: !this.deps.resolveActiveWorkspace && (opts?.isAdmin ?? false),
+        queries: variants,
+        includeAllProjects,
         workspaceId,
         limit: DEFAULT_LIMIT,
-      })),
-    );
-
-    const seen = new Set<string>();
-    const found: TaskSearchResult[] = [];
-    for (const batch of batches) {
-      for (const result of batch) {
-        if (seen.has(result.taskId)) continue;
-        seen.add(result.taskId);
-        found.push(result);
+      });
+    } else {
+      const batches = await Promise.all(
+        variants.map((variant) => this.deps.search.search({
+          userId,
+          query: variant,
+          includeAllProjects,
+          workspaceId,
+          limit: DEFAULT_LIMIT,
+        })),
+      );
+      const seen = new Set<string>();
+      found = [];
+      for (const batch of batches) {
+        for (const result of batch) {
+          if (seen.has(result.taskId)) continue;
+          seen.add(result.taskId);
+          found.push(result);
+        }
       }
     }
     // Задачи общих проектов, скрытые от человека правилами, в выдачу не попадают.

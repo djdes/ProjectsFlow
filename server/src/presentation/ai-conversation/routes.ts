@@ -14,8 +14,11 @@ import {
   AiConversationValidationError,
   AiConversationVersionConflictError,
 } from '../../domain/ai-conversation/errors.js';
-import type { AiConversationEventHub } from '../../infrastructure/realtime/AiConversationEventHub.js';
+import type { AiConversationEventSubscriber } from '../../application/ai-conversation/AiConversationEventPublisher.js';
 import { requireAuth } from '../middleware/requireAuth.js';
+import { sseConnections } from '../sseConnections.js';
+
+const MAX_BUFFERED_AI_EVENTS = 2000;
 import {
   createConversationSchema,
   listConversationsQuerySchema,
@@ -28,7 +31,7 @@ import {
 
 export type AiConversationRouterDeps = {
   readonly service: AiConversationService;
-  readonly eventHub: AiConversationEventHub;
+  readonly eventHub: AiConversationEventSubscriber;
 };
 
 // Mount under /api/ai. Project convenience routes are exported separately so the
@@ -201,45 +204,76 @@ async function streamConversation(
   res.write('retry: 5000\n\n');
 
   let closed = false;
-  let replaying = true;
+  let heartbeat: ReturnType<typeof setInterval> | null = null;
+  let unsubscribe = (): void => {};
   const buffered: AiConversationEvent[] = [];
-  const writeEvent = (event: AiConversationEvent): void => {
-    res.write(`id: ${event.eventSeq}\nevent: ai-conversation\ndata: ${JSON.stringify(eventDto(event))}\n\n`);
+  const untrack = sseConnections.track(res);
+  const cleanup = (): void => {
+    if (closed) return;
+    closed = true;
+    if (heartbeat) {
+      clearInterval(heartbeat);
+      heartbeat = null;
+    }
+    untrack();
+    unsubscribe();
+    buffered.length = 0;
   };
-  const unsubscribe = deps.eventHub.subscribe(conversationId, (event) => {
-    if (replaying) buffered.push(event);
-    else writeEvent(event);
+  res.on('close', cleanup);
+
+  const safeWrite = (chunk: string): void => {
+    if (closed || res.writableEnded) return;
+    res.write(chunk);
+  };
+  let replaying = true;
+  const writeEvent = (event: AiConversationEvent): void => {
+    safeWrite(`id: ${event.eventSeq}\nevent: ai-conversation\ndata: ${JSON.stringify(eventDto(event))}\n\n`);
+  };
+  unsubscribe = deps.eventHub.subscribe(conversationId, (event) => {
+    if (closed || res.writableEnded) return;
+    if (replaying) {
+      if (buffered.length >= MAX_BUFFERED_AI_EVENTS) {
+        cleanup();
+        if (!res.writableEnded) res.end();
+        return;
+      }
+      buffered.push(event);
+    } else {
+      writeEvent(event);
+    }
   });
 
   let cursor = afterEventSeq;
   try {
     for (;;) {
+      if (closed || res.writableEnded) return;
       const page = await deps.service.listEvents(uid(req), conversationId, cursor, 100);
+      if (closed || res.writableEnded) return;
       if (page.length === 0) break;
       for (const event of page) {
+        if (closed || res.writableEnded) return;
         writeEvent(event);
         cursor = Math.max(cursor, event.eventSeq);
       }
       if (page.length < 100) break;
     }
   } catch {
-    closed = true;
-    unsubscribe();
-    res.end();
+    cleanup();
+    if (!res.writableEnded) res.end();
     return;
   }
 
+  if (closed || res.writableEnded) return;
+
   replaying = false;
-  for (const event of buffered) if (event.eventSeq > cursor) writeEvent(event);
+  for (const event of buffered) {
+    if (closed || res.writableEnded) return;
+    if (event.eventSeq > cursor) writeEvent(event);
+  }
   buffered.length = 0;
 
-  const heartbeat = setInterval(() => res.write(': ping\n\n'), 25_000);
-  req.on('close', () => {
-    if (closed) return;
-    closed = true;
-    clearInterval(heartbeat);
-    unsubscribe();
-  });
+  heartbeat = setInterval(() => safeWrite(': ping\n\n'), 25_000);
+  heartbeat.unref();
 }
 
 function conversationDto(value: AiConversation): unknown {

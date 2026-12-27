@@ -12,7 +12,10 @@ import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu';
 import { useTextFieldFormatting } from '@/presentation/hooks/useTextFieldFormatting';
 import { useAutoGrowTextarea } from '@/presentation/hooks/useAutoGrowTextarea';
 import type { Task, TaskStatus } from '@/domain/task/Task';
+import type { TaskBlockedState } from '@/domain/task/TaskDependency';
 import { useTasks } from '@/presentation/hooks/useTasks';
+import { useProjectDependencies } from '@/presentation/hooks/useProjectDependencies';
+import { BlockedBadge } from './BlockedBadge';
 import { TaskDrawer, type TaskDrawerState } from './TaskDrawer';
 import { ExpandableMarkdown } from './ExpandableMarkdown';
 import { TaskTitleText } from './TaskTitleText';
@@ -58,6 +61,7 @@ type Props = {
 // перечёркиваются. Для аттачей/коммитов — клик по строке открывает диалог.
 export function TaskListView({ projectId, showCommits = true, hideDone = false }: Props): React.ReactElement {
   const { tasks, loading, error, create, update, remove, refetch } = useTasks(projectId);
+  const { blockedByTaskId } = useProjectDependencies(projectId);
   const { user } = useCurrentUser();
   // Открытое окно задачи переживает перезагрузку (sessionStorage пер-проект) — см. KanbanBoard.
   const drawerStoreKey = `pf-open-drawer:${projectId}`;
@@ -232,6 +236,7 @@ export function TaskListView({ projectId, showCommits = true, hideDone = false }
               key={t.id}
               index={i}
               task={t}
+              blocked={blockedByTaskId[t.id] ?? null}
               showCheckbox
               currentUserId={user?.id ?? null}
               lastDoneTaskId={lastDoneTaskId}
@@ -335,6 +340,7 @@ function QuickAddInput({
 
 function TaskListRow({
   task,
+  blocked = null,
   index,
   showCheckbox,
   lastDoneTaskId,
@@ -344,6 +350,7 @@ function TaskListRow({
   onChanged,
 }: {
   task: Task;
+  blocked?: TaskBlockedState | null;
   index: number;
   showCheckbox: boolean;
   currentUserId: string | null;
@@ -357,7 +364,9 @@ function TaskListRow({
   const isDone = task.status === 'done';
   // Заголовок/тело описания (см. I3): заголовок — plain, тело — markdown.
   const { title, body } = splitTitleBody(task.description ?? '');
+  const isBlocked = Boolean(blocked?.isBlocked && !isDone);
   const hasBadges =
+    isBlocked ||
     (task.attachmentCount ?? 0) > 0 ||
     (task.commentCount ?? 0) > 0 ||
     task.ralphMode !== 'normal' ||
@@ -417,7 +426,13 @@ function TaskListRow({
           // Вторичная мета (дедлайн/счётчики/ralph/ответственный/относительная дата) —
           // скрыта по умолчанию, проявляется на hover строки (Notion reveal-on-hover).
           // На таче (max-sm) и при фокусе внутри строки — всегда видна.
-          <div className="mbs-1 flex items-center gap-2 text-2xs text-muted-foreground opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 max-sm:opacity-100">
+          <div
+            className={cn(
+              'mbs-1 flex items-center gap-2 text-2xs text-muted-foreground transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 max-sm:opacity-100',
+              isBlocked ? 'opacity-100' : 'opacity-0',
+            )}
+          >
+            {isBlocked && <BlockedBadge blocked={blocked} taskStatus={task.status} />}
             <AssigneeBadge assignee={task.assignee} />
             {/* Счётчики нейтральные, как на карточке канбана: цвет в C4 — только у смысла статуса. */}
             {(task.commentCount ?? 0) > 0 && (

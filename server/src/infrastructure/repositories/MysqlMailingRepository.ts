@@ -251,6 +251,13 @@ export class MysqlMailingRepository implements MailingRepository {
 
   // --- queue ---
 
+  async hasSendingCampaign(): Promise<boolean> {
+    const [rows] = await this.pool.query<(RowDataPacket & { ok: number })[]>(
+      `SELECT 1 AS ok FROM mailing_campaigns WHERE status='sending' LIMIT 1`,
+    );
+    return rows.length > 0;
+  }
+
   async failStaleClaims(before: Date, error: string): Promise<number> {
     const [r] = await this.pool.query<ResultSetHeader>(
       `UPDATE mailing_recipients SET status='failed', error=?, locked_at=NULL WHERE status='sending' AND locked_at<?`, [error, before]);

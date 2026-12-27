@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { detectBrowserLocale } from './choice';
 import { LOCALES } from './locales';
 import { applyCatalog, INTL_LOCALE, plural, serverText, t, tx } from './runtime';
 
@@ -45,4 +46,23 @@ test('the server knows the same languages', () => {
   const server = readFileSync(new URL('../../../../server/src/domain/user/locales.ts', import.meta.url), 'utf8');
   const list = /LOCALES = \[([\s\S]*?)\]/.exec(server)?.[1]?.match(/[a-z]{2}/g);
   assert.deepEqual(list, LOCALES);
+});
+
+test('detectBrowserLocale matches exact and primary subtags in preference order', () => {
+  assert.equal(detectBrowserLocale(['en-US', 'en'], ['en', 'de', 'uk']), 'en');
+  assert.equal(detectBrowserLocale(['uk-UA', 'en-US'], ['en', 'uk']), 'uk');
+  assert.equal(detectBrowserLocale(['de-DE'], ['en', 'de']), 'de');
+  assert.equal(detectBrowserLocale(['de_AT'], ['en', 'de']), 'de');
+  assert.equal(detectBrowserLocale(['fr-FR', 'de-CH', 'en-US'], ['en', 'de']), 'de');
+  assert.equal(detectBrowserLocale([' EN-gb '], ['en']), 'en');
+});
+
+test('detectBrowserLocale respects Russian priority and handles missing or unsupported languages', () => {
+  assert.equal(detectBrowserLocale(['ru-RU', 'en-US'], ['ru', 'en', 'de']), 'ru');
+  // When offered is window.__PF_LOCALES__ (translated catalogs only, no 'ru'), Russian still stops fallthrough.
+  assert.equal(detectBrowserLocale(['ru-RU', 'en-US'], ['en', 'de']), null);
+  assert.equal(detectBrowserLocale(['ja-JP', 'zh-CN'], ['en', 'de']), null);
+  assert.equal(detectBrowserLocale([], ['en']), null);
+  assert.equal(detectBrowserLocale(null, ['en']), null);
+  assert.equal(detectBrowserLocale(['en-US'], []), null);
 });

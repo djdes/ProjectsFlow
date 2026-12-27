@@ -567,7 +567,7 @@ function PermissionsDialog({ open, onOpenChange, projectId, table, masked, canEd
   };
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto">
+      <DialogContent className="max-h-[85dvh] max-w-2xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Права · {table.name}</DialogTitle>
           <DialogDescription>Кто может выполнять операции через публичный API приложения. Участники проекта с правом редактирования по-прежнему управляют данными через Dashboard.</DialogDescription>

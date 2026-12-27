@@ -694,6 +694,15 @@ function getRoutes(state, workspaceId = WORKSPACE_ID) {
     [/^\/admin\/mailings\/audience\/workspaces$/, () => json({ workspaces: [{ id: WORKSPACE_ID, name: workspaceDto().name, memberCount: PEOPLE.length }] })],
     [/^\/admin\/mailings\/campaigns$/, () => json({ campaigns: mailingState(state).campaigns })],
     // Admin «Пользователи»: the list and the deletion summary of the confirm dialog.
+    [/^\/admin\/seo\/health$/, () => json({ providers: [], builtAt: '2026-12-01T10:00:00.000Z', pages: [
+      { path: '/features/', title: 'Возможности ProjectsFlow', h1: 'Возможности', description:'Тест', schemas:['CollectionPage'], bytes:1234, links:[], warnings:[] },
+      { path: '/blog/', title: 'Журнал ProjectsFlow', h1: 'Журнал', description:'Тест', schemas:['CollectionPage'], bytes:1234, links:[], warnings:['Повтор описания'] },
+    ] })],
+    [/^\/admin\/seo\/articles$/, () => json({ articles: state.seoArticles ?? [], visible: [] })],
+    [/^\/admin\/seo\/records\/([a-z]+)$/, m => json({providers:[],rows:m[1] === 'positions' ? [
+      {kind:'positions',provider:'manual',date:'2026-03-19',region:'Москва',query:'план проекта',position:12,page:'/templates/'},
+      {kind:'positions',provider:'manual',date:'2026-03-13',region:'Москва',query:'план проекта',position:3,page:'/features/'},
+    ] : []})],
     [/^\/admin\/users$/, (_m, query) => json(adminUsersPage(state, query))],
     [/^\/admin\/users\/([^/]+)\/deletion-preview$/, (m) => json(adminDeletionPreview(state, m[1]))],
     [/^\/admin\/users\/([^/]+)\/overview$/, (m) => adminUserOverview(state, m[1])],
@@ -904,6 +913,12 @@ function parseBody(request) {
 function mutate(state, method, path, body) {
   const mailing = mutateMailing(state, method, path, body);
   if (mailing) return mailing;
+  if (method === 'POST' && path === '/admin/seo/articles') {
+    const {slug, locale, title, description, body: text} = body;
+    const saved = { slug, locale, revision:1, draft:{title, description, body:text}, live:null, scheduled:null, updatedMs:Date.now() };
+    state.seoArticles = [saved];
+    return json(saved);
+  }
   const adminUsers = mutateAdminUsers(state, method, path, body);
   if (adminUsers) return adminUsers;
   if (method === 'POST' && /^\/projects\/[^/]+\/tasks\/check-duplicates$/.test(path)) {

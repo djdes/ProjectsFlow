@@ -113,3 +113,19 @@ test('admin в обычном интерфейсе также ограничен
   assert.ok(seen.length > 0);
   assert.ok(seen.every((s) => s.all === false && s.ws === 'ws-team'));
 });
+
+test('объединяет варианты раскладки в один вызов searchVariants, когда репозиторий его поддерживает', async () => {
+  const seenQueries: (readonly string[])[] = [];
+  const repository: TaskSearchRepository = {
+    async search() {
+      throw new Error('search() should not be called when searchVariants() is available');
+    },
+    async searchVariants(q) {
+      seenQueries.push(q.queries);
+      return [result];
+    },
+  };
+  const found = await new SearchTasks({ search: repository }).execute('user-1', 'вщсы');
+  assert.deepEqual(seenQueries, [['вщсы', 'docs']]);
+  assert.deepEqual(found, [result]);
+});

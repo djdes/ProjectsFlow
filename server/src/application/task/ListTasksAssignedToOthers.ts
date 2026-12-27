@@ -27,13 +27,17 @@ export class ListTasksAssignedToOthers {
   async execute(userId: string, options?: { readonly excludeDone?: boolean }): Promise<AssignedTaskView[]> {
     const ws = await this.deps.resolveActiveWorkspace(userId);
     if (!ws) return [];
-    const projects = (await this.deps.members.listProjectsForUserInWorkspace(userId, ws.id))
-      // Проекты пространства, включая подключённые к нему общие проекты (db/182).
-      .filter(
-        (project) =>
-          (project.workspaceId === ws.id || (project.sharedWorkspaces ?? []).some((w) => w.id === ws.id)) &&
-          (!project.isInbox || project.ownerId === userId),
-      );
+    const projects = this.deps.members.listAccessibleProjectsSummaryInWorkspace
+      ? (await this.deps.members.listAccessibleProjectsSummaryInWorkspace(userId, ws.id)).filter(
+          (project) => !project.isInbox || project.ownerId === userId,
+        )
+      : (await this.deps.members.listProjectsForUserInWorkspace(userId, ws.id))
+          // Проекты пространства, включая подключённые к нему общие проекты (db/182).
+          .filter(
+            (project) =>
+              (project.workspaceId === ws.id || (project.sharedWorkspaces ?? []).some((w) => w.id === ws.id)) &&
+              (!project.isInbox || project.ownerId === userId),
+          );
     if (projects.length === 0) return [];
     const projectIds = projects.map((project) => project.id);
     const projectById = new Map(projects.map((project) => [project.id, project]));

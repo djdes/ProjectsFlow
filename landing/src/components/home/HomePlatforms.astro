@@ -2,8 +2,16 @@
 // «Где работает»: веер из пяти карточек платформ (как у fluidvoice). Веер раскрывается, когда
 // въезжает в экран (.fan.is-in ставит scripts/home-motion.ts); без JS и при reduced motion он
 // раскрыт сразу. Крупная иконка видна на верхней (правой) карточке, у остальных её закрывает соседка.
-import { PLATFORMS, type PlatformId } from '@/data/home';
+import type { PlatformId } from '@/data/home';
+import { getLandingBundle, type LandingLocale } from '@/data/i18n';
 import Words from './Words.astro';
+
+interface Props {
+  locale?: LandingLocale;
+}
+const { locale = 'ru' } = Astro.props;
+const { platforms, ui } = getLandingBundle(locale);
+const pl = ui.platforms;
 
 const icon: Record<PlatformId, string> = {
   browser:
@@ -14,21 +22,21 @@ const icon: Record<PlatformId, string> = {
   github:
     '<circle cx="6" cy="5.5" r="2"></circle><circle cx="6" cy="18.5" r="2"></circle><circle cx="18" cy="8" r="2"></circle><path d="M6 7.5v9M18 10c0 4.5-6 4-11 7"></path>',
 };
-const middle = (PLATFORMS.length - 1) / 2;
+const middle = (platforms.length - 1) / 2;
 ---
 
 <section id="platforms" class="section platforms" aria-labelledby="platforms-title">
   <div class="wrap">
     <div class="sec-head sec-head--center">
-      <p class="eyebrow rb">Где работает</p>
-      <h2 id="platforms-title" class="h2 rw"><Words parts={[{ text: 'Работает там,' }, { text: 'где тебе удобно.', dim: true }]} /></h2>
-      <p class="sub rb" style="--d:120ms">Браузер, iPhone, Telegram, Claude Code и GitHub: один проект везде.</p>
+      <p class="eyebrow rb">{pl.eyebrow}</p>
+      <h2 id="platforms-title" class="h2 rw"><Words parts={[{ text: pl.headingA }, { text: pl.headingB, dim: true }]} /></h2>
+      <p class="sub rb" style="--d:120ms">{pl.sub}</p>
     </div>
     <div class="fan-stage">
       <div class="halo fan__glow" aria-hidden="true"></div>
-      <ul class="fan" aria-label="Где работает ProjectsFlow">
+      <ul class="fan" aria-label={pl.listAria}>
         {
-          PLATFORMS.map((p, i) => (
+          platforms.map((p, i) => (
             <li class="pcard" style={`--k:${i - middle}`}>
               <svg class="ico pcard__ic" viewBox="0 0 24 24" aria-hidden="true" set:html={icon[p.id]} />
               <p class="pcard__t">{p.title}</p>

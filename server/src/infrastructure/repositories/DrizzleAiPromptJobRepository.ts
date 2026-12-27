@@ -80,13 +80,41 @@ export class DrizzleAiPromptJobRepository implements AiPromptJobRepository {
     readonly limit: number;
   }): Promise<AiPromptJob[]> {
     if (input.modes.length === 0 || input.limit <= 0) return [];
+    // Omit heavy MEDIUMTEXT blobs (inputText, kbContext, improvedText, error) during queue
+    // polling — claimById() reads the full row only for jobs that are actually claimed.
     const rows = await this.db
-      .select()
+      .select({
+        id: aiPromptJobs.id,
+        createdBy: aiPromptJobs.createdBy,
+        projectId: aiPromptJobs.projectId,
+        dispatcherUserId: aiPromptJobs.dispatcherUserId,
+        status: aiPromptJobs.status,
+        mode: aiPromptJobs.mode,
+        claimedAt: aiPromptJobs.claimedAt,
+        finishedAt: aiPromptJobs.finishedAt,
+        createdAt: aiPromptJobs.createdAt,
+        updatedAt: aiPromptJobs.updatedAt,
+      })
       .from(aiPromptJobs)
       .where(and(eq(aiPromptJobs.status, 'queued'), inArray(aiPromptJobs.mode, [...input.modes])))
       .orderBy(asc(aiPromptJobs.createdAt))
       .limit(input.limit);
-    return rows.map(rowToJob);
+    return rows.map((row) => ({
+      id: row.id,
+      createdBy: row.createdBy,
+      projectId: row.projectId ?? null,
+      dispatcherUserId: row.dispatcherUserId,
+      status: row.status,
+      mode: row.mode,
+      inputText: '',
+      kbContext: null,
+      improvedText: null,
+      error: null,
+      claimedAt: row.claimedAt ?? null,
+      finishedAt: row.finishedAt ?? null,
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+    }));
   }
 
   async countPendingByProjectForDispatcher(userId: string): Promise<AiPromptJobCountByProject> {

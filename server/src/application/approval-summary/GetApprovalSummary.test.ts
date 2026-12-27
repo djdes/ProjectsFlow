@@ -1,12 +1,22 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { GetApprovalSummary } from './GetApprovalSummary.js';
-import { collectApprovalEvidence } from './collectApprovalEvidence.js';
-import { normalizeApprovalSummary, type StoredApprovalSummary } from '../../domain/approval-summary/ApprovalSummary.js';
+import {
+  collectApprovalEvidence,
+  extractApprovalPr,
+  extractApprovalScreenshots,
+} from './collectApprovalEvidence.js';
+import {
+  EMPTY_APPROVAL_SUMMARY,
+  normalizeApprovalSummary,
+  parseApprovalLlmResponse,
+  type StoredApprovalSummary,
+} from '../../domain/approval-summary/ApprovalSummary.js';
 import { ProjectNotFoundError } from '../../domain/project/errors.js';
 import { LlmNotConnectedError, LlmRateLimitedError } from '../../domain/llm/errors.js';
 import type { LiveEvent } from '../../domain/live/LiveEvent.js';
 import type { LiveSession } from '../../domain/live/LiveSession.js';
+import type { TaskAttachment } from '../../domain/task/TaskAttachment.js';
 import type { TaskComment } from '../../domain/task/TaskComment.js';
 import type { TaskCommit } from '../../domain/task/TaskCommit.js';
 import type { GenerateLlmTextInput, GenerateLlmTextResult } from '../llm/LlmTextGenerator.js';
@@ -70,9 +80,22 @@ function commit(sha: string, message: string): TaskCommit {
   };
 }
 
+function attachment(id: string, filename: string, commentId: string | null = null): TaskAttachment {
+  return {
+    id,
+    taskId: 't1',
+    commentId,
+    filename,
+    mimeType: 'image/png',
+    sizeBytes: 12000,
+    storageKey: `att/${id}.png`,
+    uploadedAt: new Date('2026-11-16T10:15:00Z'),
+  };
+}
+
 type Reply = string | Error | Promise<string>;
 
-function harness(options: { status?: string; llm?: 'none' } = {}) {
+function harness(options: { status?: string; llm?: 'none'; gitRepoUrl?: string | null; withGithub?: boolean } = {}) {
   const task = {
     id: 't1',
     projectId: 'p1',
@@ -80,6 +103,13 @@ function harness(options: { status?: string; llm?: 'none' } = {}) {
     status: options.status ?? 'pending_approval',
     assignee: { userId: 'worker', displayName: 'Борис', avatarUrl: null },
     createdBy: 'lead',
+  };
+  const project = {
+    id: 'p1',
+    isInbox: false,
+    ownerId: 'lead',
+    gitRepoUrl: options.gitRepoUrl ?? null,
+    appRepoFullName: null,
   };
   const state = {
     sessions: [session()] as LiveSession[],
@@ -91,14 +121,21 @@ function harness(options: { status?: string; llm?: 'none' } = {}) {
     ] as LiveEvent[],
     commits: [] as TaskCommit[],
     comments: [] as TaskComment[],
+    attachments: [] as TaskAttachment[],
   };
   const stored = new Map<string, StoredApprovalSummary>();
   const saves: StoredApprovalSummary[] = [];
   const calls: GenerateLlmTextInput[] = [];
   const logs: string[] = [];
-  let reply: Reply = '## Итог\n- Страница врачей добавлена, есть фильтр по специальности.\n- **Сборка** прошла.';
+  let reply: Reply = JSON.stringify({
+    summary: '## Итог\n- Страница врачей добавлена, есть фильтр по специальности.\n- **Сборка** прошла.',
+    checklist: [
+      { requirement: 'Сверстать страницу врачей', status: 'met', evidence: 'Добавлен src/doctors.tsx (+120)' },
+      { requirement: 'Фильтр по специальности', status: 'met', evidence: 'Подтверждено отчётом воркера и сборкой' },
+    ],
+  });
   const useCase = new GetApprovalSummary({
-    projects: { getById: async (id: string) => (id === 'p1' ? { id: 'p1', isInbox: false, ownerId: 'lead' } : null) } as never,
+    projects: { getById: async (id: string) => (id === 'p1' ? project : null) } as never,
     members: {
       findForProject: async (_projectId: string, userId: string) =>
         ['lead', 'worker'].includes(userId) ? { projectId: 'p1', userId, role: 'viewer', joinedAt: NOW } : null,
@@ -111,6 +148,7 @@ function harness(options: { status?: string; llm?: 'none' } = {}) {
     },
     taskCommits: { listByTask: async () => state.commits },
     comments: { listByTask: async () => state.comments },
+    attachments: { listAllByTask: async () => state.attachments },
     summaries: {
       find: async (taskId) => stored.get(taskId) ?? null,
       save: async (summary) => {
@@ -118,6 +156,46 @@ function harness(options: { status?: string; llm?: 'none' } = {}) {
         stored.set(summary.taskId, summary);
       },
     },
+    ...(options.withGithub
+      ? {
+          tokens: {
+            getWithTokenByUserId: async () => ({
+              userId: 'lead',
+              githubLogin: 'lead-gh',
+              githubUserId: '1',
+              scopes: ['repo'],
+              connectedAt: NOW,
+              accessToken: 'gho_test',
+            }),
+          } as never,
+          delegations: { listEnabledForProject: async () => [], logAccess: async () => {} } as never,
+          users: { getManyByIds: async () => [] } as never,
+          githubApi: {
+            getPullRequest: async (_token, input) => ({
+              number: input.pullNumber,
+              htmlUrl: `https://github.com/${input.owner}/${input.repo}/pull/${input.pullNumber}`,
+              state: 'open',
+              mergeable: true,
+              mergeableState: 'clean',
+              headRef: 'feat/doctors-page',
+              headSha: 'abc1234',
+              title: 'Doctors page',
+            }),
+            listPullRequestsForCommit: async (_token, input) => [
+              {
+                number: 42,
+                htmlUrl: `https://github.com/${input.owner}/${input.repo}/pull/42`,
+                state: 'open',
+                mergeable: true,
+                mergeableState: 'clean',
+                headRef: 'feat/doctors-page',
+                headSha: input.sha,
+                title: 'Doctors page',
+              },
+            ],
+          },
+        }
+      : {}),
     llm:
       options.llm === 'none'
         ? null
@@ -146,24 +224,33 @@ function harness(options: { status?: string; llm?: 'none' } = {}) {
   };
 }
 
-test('summary is generated once, cleaned of markdown and then served from the cache', async () => {
+test('summary and structured checklist are generated once, cleaned and then served from the cache', async () => {
   const h = harness();
   const first = await h.useCase.execute('p1', 'lead', 't1');
   assert.equal(first.summary, 'Страница врачей добавлена, есть фильтр по специальности.\nСборка прошла.');
   assert.deepEqual(first.generatedAt, NOW);
+  assert.equal(first.checklist.length, 2);
+  assert.deepEqual(first.checklist[0], {
+    requirement: 'Сверстать страницу врачей',
+    status: 'met',
+    evidence: 'Добавлен src/doctors.tsx (+120)',
+  });
   assert.equal(h.calls.length, 1);
   assert.equal(h.calls[0]!.billedUserId, 'lead');
   assert.equal(h.calls[0]!.tier, 'fast');
+  assert.equal(h.calls[0]!.jsonSchema?.name, 'approval_review');
   assert.match(h.calls[0]!.input, /Сверстать страницу врачей/);
   assert.match(h.calls[0]!.input, /Сделал страницу врачей с фильтром/);
   assert.match(h.calls[0]!.input, /build — прошла/);
   assert.match(h.calls[0]!.input, /добавлен src\/doctors\.tsx \(\+120 −0\)/);
   assert.equal(h.saves.length, 1);
   assert.match(h.saves[0]!.inputHash, /^[0-9a-f]{64}$/);
+  assert.equal(h.saves[0]!.checklist.length, 2);
 
   h.setReply('другая сводка');
   const second = await h.useCase.execute('p1', 'worker', 't1');
   assert.equal(second.summary, first.summary);
+  assert.deepEqual(second.checklist, first.checklist);
   assert.equal(h.calls.length, 1, 'повтор с тем же входом не должен звать модель');
 });
 
@@ -217,12 +304,12 @@ test('concurrent requests for the same task share one model call', async () => {
   assert.equal(h.calls.length, 1);
 });
 
-test('unavailable subscription gives null without caching, and the next request retries', async () => {
+test('unavailable subscription gives null summary without caching, and the next request retries', async () => {
   for (const error of [new LlmNotConnectedError(), new LlmRateLimitedError(null)]) {
     const h = harness();
     h.setReply(error);
     const result = await h.useCase.execute('p1', 'lead', 't1');
-    assert.deepEqual(result, { summary: null, generatedAt: null });
+    assert.deepEqual(result, EMPTY_APPROVAL_SUMMARY);
     assert.equal(h.saves.length, 0);
     assert.deepEqual(h.logs, [], 'штатная недоступность подписки — не ошибка в логе');
 
@@ -232,20 +319,45 @@ test('unavailable subscription gives null without caching, and the next request 
   }
 });
 
-test('other model failures and a missing generator also give null instead of an error', async () => {
+test('other model failures and a missing generator also give null summary instead of an error', async () => {
   const failing = harness();
   failing.setReply(new Error('upstream 502'));
-  assert.deepEqual(await failing.useCase.execute('p1', 'lead', 't1'), { summary: null, generatedAt: null });
+  assert.deepEqual(await failing.useCase.execute('p1', 'lead', 't1'), EMPTY_APPROVAL_SUMMARY);
   assert.equal(failing.logs.length, 1);
   assert.match(failing.logs[0]!, /upstream 502/);
 
   const empty = harness();
   empty.setReply('   \n## Итог\n');
-  assert.deepEqual(await empty.useCase.execute('p1', 'lead', 't1'), { summary: null, generatedAt: null });
+  assert.deepEqual(await empty.useCase.execute('p1', 'lead', 't1'), EMPTY_APPROVAL_SUMMARY);
   assert.equal(empty.saves.length, 0);
 
   const none = harness({ llm: 'none' });
-  assert.deepEqual(await none.useCase.execute('p1', 'lead', 't1'), { summary: null, generatedAt: null });
+  assert.deepEqual(await none.useCase.execute('p1', 'lead', 't1'), EMPTY_APPROVAL_SUMMARY);
+});
+
+test('screenshots and enriched PR are returned even when LLM is unavailable', async () => {
+  const h = harness({ llm: 'none', gitRepoUrl: 'https://github.com/acme/site', withGithub: true });
+  h.state.comments.push(comment('c-agent', 'ralph', 'Открыл PR #77: https://github.com/acme/site/pull/77', 'agent'));
+  h.state.attachments.push(
+    attachment('att-before', 'desktop-before.png', null),
+    attachment('att-after', 'desktop-after.png', 'c-agent'),
+  );
+  const res = await h.useCase.execute('p1', 'lead', 't1');
+  assert.equal(res.summary, null);
+  assert.deepEqual(res.pr, {
+    number: 77,
+    url: 'https://github.com/acme/site/pull/77',
+    branch: 'feat/doctors-page',
+    state: 'open',
+    mergeable: true,
+  });
+  assert.equal(res.screenshots.length, 1);
+  assert.deepEqual(res.screenshots[0], {
+    viewport: 'desktop',
+    label: 'desktop',
+    beforeUrl: '/api/attachments/att-before',
+    afterUrl: '/api/attachments/att-after',
+  });
 });
 
 test('a cached summary is still served while the subscription is unavailable if the input is unchanged', async () => {
@@ -254,23 +366,24 @@ test('a cached summary is still served while the subscription is unavailable if 
   h.setReply(new LlmNotConnectedError());
   const result = await h.useCase.execute('p1', 'lead', 't1');
   assert.ok(result.summary);
+  assert.equal(result.checklist.length, 2);
   assert.equal(h.calls.length, 1);
 });
 
 test('task outside the approval queue or without any evidence gets no summary and no model call', async () => {
   const done = harness({ status: 'done' });
-  assert.deepEqual(await done.useCase.execute('p1', 'lead', 't1'), { summary: null, generatedAt: null });
+  assert.deepEqual(await done.useCase.execute('p1', 'lead', 't1'), EMPTY_APPROVAL_SUMMARY);
   assert.equal(done.calls.length, 0);
 
   const bare = harness();
   bare.state.sessions = [];
-  assert.deepEqual(await bare.useCase.execute('p1', 'lead', 't1'), { summary: null, generatedAt: null });
+  assert.deepEqual(await bare.useCase.execute('p1', 'lead', 't1'), EMPTY_APPROVAL_SUMMARY);
   assert.equal(bare.calls.length, 0);
 
   // Запуск без содержательных событий (одни вызовы инструментов) — тоже не данные.
   const toolsOnly = harness();
   toolsOnly.state.events = [event(1, 'tool_use', null, { name: 'read' })];
-  assert.deepEqual(await toolsOnly.useCase.execute('p1', 'lead', 't1'), { summary: null, generatedAt: null });
+  assert.deepEqual(await toolsOnly.useCase.execute('p1', 'lead', 't1'), EMPTY_APPROVAL_SUMMARY);
   assert.equal(toolsOnly.calls.length, 0);
 });
 
@@ -288,6 +401,75 @@ test('normalizeApprovalSummary keeps at most three plain lines', () => {
   );
   assert.equal(normalizeApprovalSummary(' \n\n'), null);
   assert.equal(normalizeApprovalSummary('x'.repeat(400))!.length, 220);
+});
+
+test('parseApprovalLlmResponse parses fenced JSON checklist, deduplicates and falls back to plain text', () => {
+  const fenced = '```json\n{"summary":"- Готово\\n- Тесты зелёные","checklist":[{"requirement":"**Кнопка**","status":"met","evidence":"Добавлена в `App.tsx`"},{"requirement":"Кнопка","status":"missing","evidence":"дубль"},{"requirement":"Мобилка","status":"unknown","evidence":"Частично"}]}\n```';
+  const parsed = parseApprovalLlmResponse(fenced);
+  assert.equal(parsed.summary, 'Готово\nТесты зелёные');
+  assert.deepEqual(parsed.checklist, [
+    { requirement: 'Кнопка', status: 'met', evidence: 'Добавлена в App.tsx' },
+    { requirement: 'Мобилка', status: 'partial', evidence: 'Частично' },
+  ]);
+
+  const plain = parseApprovalLlmResponse('Просто текст без JSON.');
+  assert.equal(plain.summary, 'Просто текст без JSON.');
+  assert.deepEqual(plain.checklist, []);
+});
+
+test('extractApprovalScreenshots pairs desktop and mobile before/after images from task and worker comments', () => {
+  const pairs = extractApprovalScreenshots({
+    taskDescription: 'Сломалась шапка ![desktop before](/api/attachments/a1)',
+    assigneeUserId: 'worker',
+    comments: [
+      comment('c1', 'ralph', 'Починил, вот мобилка и десктоп ![mobile after](/api/attachments/a4)', 'agent'),
+    ],
+    attachments: [
+      attachment('a1', 'header-desktop-before.png', null),
+      attachment('a2', 'header-mobile-before.png', null),
+      attachment('a3', 'header-desktop-after.png', 'c1'),
+      attachment('a4', 'header-mobile-after.png', 'c1'),
+    ],
+  });
+  assert.equal(pairs.length, 2);
+  assert.equal(pairs[0]!.viewport, 'desktop');
+  assert.equal(pairs[0]!.beforeUrl, '/api/attachments/a1');
+  assert.equal(pairs[0]!.afterUrl, '/api/attachments/a3');
+  assert.equal(pairs[1]!.viewport, 'mobile');
+  assert.equal(pairs[1]!.beforeUrl, '/api/attachments/a2');
+  assert.equal(pairs[1]!.afterUrl, '/api/attachments/a4');
+});
+
+test('extractApprovalPr detects PR URLs, short PR references and branch names', () => {
+  const fromUrl = extractApprovalPr({
+    taskDescription: 'Задача',
+    comments: [comment('c1', 'ralph', 'Ветка `feat/approval-ui`, открыл https://github.com/acme/app/pull/128', 'agent')],
+    events: [],
+    commits: [],
+    repo: { owner: 'acme', repo: 'app' },
+  });
+  assert.deepEqual(fromUrl, {
+    number: 128,
+    url: 'https://github.com/acme/app/pull/128',
+    branch: 'feat/approval-ui',
+    state: null,
+    mergeable: null,
+  });
+
+  const fromShort = extractApprovalPr({
+    taskDescription: 'Задача',
+    comments: [comment('c1', 'worker', 'Готово в PR #55 (ветка fix/mobile-header)', 'user')],
+    events: [],
+    commits: [],
+    repo: { owner: 'acme', repo: 'app' },
+  });
+  assert.deepEqual(fromShort, {
+    number: 55,
+    url: 'https://github.com/acme/app/pull/55',
+    branch: 'fix/mobile-header',
+    state: null,
+    mergeable: null,
+  });
 });
 
 test('evidence takes the last worker messages, checks, review, files and diff lines', () => {

@@ -4,7 +4,7 @@ import type {
   NotificationPayload,
 } from '@/domain/notifications/Notification';
 import type { NotificationRepository } from '@/application/notifications/NotificationRepository';
-import { httpClient } from './httpClient';
+import { httpClient, type HttpClient } from './httpClient';
 
 type NotificationDto = {
   id: string;
@@ -35,6 +35,8 @@ function fromDto(dto: NotificationDto): Notification {
 }
 
 export class HttpNotificationRepository implements NotificationRepository {
+  constructor(private readonly client: HttpClient = httpClient) {}
+
   async list(opts: {
     unreadOnly: boolean;
     limit: number;
@@ -47,7 +49,7 @@ export class HttpNotificationRepository implements NotificationRepository {
     if (opts.mineOnly) params.set('mine', '1');
     if (opts.limit) params.set('limit', String(opts.limit));
     const query = params.toString();
-    const { notifications } = await httpClient.get<{ notifications: NotificationDto[] }>(
+    const { notifications } = await this.client.get<{ notifications: NotificationDto[] }>(
       `/notifications${query ? `?${query}` : ''}`,
     );
     return notifications.map(fromDto);
@@ -58,26 +60,26 @@ export class HttpNotificationRepository implements NotificationRepository {
     if (opts?.since) params.set('since', opts.since.toISOString());
     if (opts?.mineOnly) params.set('mine', '1');
     const query = params.toString();
-    const { count } = await httpClient.get<{ count: number }>(`/notifications/unread-count${query ? `?${query}` : ''}`);
+    const { count } = await this.client.get<{ count: number }>(`/notifications/unread-count${query ? `?${query}` : ''}`);
     return count;
   }
 
   async countUnreadInOtherWorkspaces(): Promise<Readonly<Record<string, number>>> {
-    const { counts } = await httpClient.get<{ counts?: Record<string, number> }>('/notifications/unread-by-workspace');
+    const { counts } = await this.client.get<{ counts?: Record<string, number> }>('/notifications/unread-by-workspace');
     return counts ?? {};
   }
 
   async countActionableUnread(): Promise<number> {
-    const { count } = await httpClient.get<{ count: number }>('/notifications/unread-count?actionable=1');
+    const { count } = await this.client.get<{ count: number }>('/notifications/unread-count?actionable=1');
     return count;
   }
 
   async markRead(id: string): Promise<void> {
-    await httpClient.post<void>(`/notifications/${id}/read`);
+    await this.client.post<void>(`/notifications/${id}/read`);
   }
 
   async markAllRead(): Promise<number> {
-    const { updated } = await httpClient.post<{ updated: number }>('/notifications/read-all');
+    const { updated } = await this.client.post<{ updated: number }>('/notifications/read-all');
     return updated;
   }
 }

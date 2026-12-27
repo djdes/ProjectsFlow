@@ -121,6 +121,9 @@ export type Task = {
   readonly startDate: string | null;
   // Подзадачи (db/107): id родительской задачи. null = верхний уровень.
   readonly parentTaskId: string | null;
+  // Релиз / спринт (db/204): id записи из project_milestones. null = без релиза.
+  // Optional — старые fake-репозитории поле не заполняют; Drizzle-репозиторий отдаёт всегда.
+  readonly milestoneId?: string | null;
   // Приоритет 1..4 (1=urgent, 4=low). null = без приоритета. См. db/041.
   readonly priority: TaskPriority | null;
   // Тип задачи: 'feature' | 'bug'. null = не определён. См. db/153.
@@ -138,6 +141,8 @@ export type Task = {
   // Уже поставленный следующий повтор (db/185) — серверная пометка идемпотентности,
   // клиенту не отдаётся. null = ещё не ставили.
   readonly recurrenceNextTaskId?: string | null;
+  // Автозапуск воркера (перевод из backlog/manual в todo) после выполнения всех блокеров (db/200).
+  readonly autoStartOnUnblock?: boolean;
   // Мягкое удаление (db/134). null = живая задача, Date = лежит в корзине.
   // Optional, а не обязательное: обычные выборки задач отдают только живые задачи,
   // поэтому подавляющее большинство мест не должно думать про это поле —
