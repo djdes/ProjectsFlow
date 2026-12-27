@@ -65,3 +65,9 @@ export function isBoardHost(host: string | undefined): boolean {
 export function isSpaNotFound(path: string, host: string | undefined): boolean {
   return !isBoardHost(host) && !isKnownSpaPath(path);
 }
+
+/** The indexability of a published board is controlled by its owner. */
+export function shouldNoindexSpa(path: string, host: string | undefined): boolean {
+  return !isBoardHost(host) && isKnownSpaPath(path)
+    && !/^\/(?:p\/|(?:privacy|terms)\/?$|$)/.test(path);
+}

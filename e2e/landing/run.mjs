@@ -565,13 +565,13 @@ async function desktopStructure({ page, check }) {
       guarantees: document.querySelectorAll('.guar li').length,
       platformCards: document.querySelectorAll('#platforms .fan .pcard').length,
       marquee: document.querySelectorAll('.marquee').length,
-      posts: document.querySelectorAll('.foot a[href^="/blog/"]').length,
+      posts: document.querySelectorAll('.foot a[href^="/blog/"]:not([href="/blog/"])').length,
       font: document.fonts.check('500 32px "Inter Variable"'),
     };
   });
   check('скрипт движения включил .pf--motion', info.root.includes('pf--motion'), info.root);
   check('заголовок «Опиши идею. Получи готовый продукт.»', info.h1.includes('Опиши идею.') && info.h1.includes('Получи готовый продукт.'), info.h1);
-  check('разделы шапки: #features #how #pricing #faq /blog', info.navHrefs.join(' ') === '#features #how #pricing #faq /blog', info.navHrefs.join(' '));
+  check('разделы шапки: #features #how #pricing #faq /blog/', info.navHrefs.join(' ') === '#features #how #pricing #faq /blog/', info.navHrefs.join(' '));
   check('три тарифа из pricing.ts', info.plans.map((p) => p.name).join('|') === 'Бесплатный|Прайм|VIP', info.plans.map((p) => p.name).join('|'));
   check('цены 0 ₽ / 1 900 ₽ / 3 900 ₽', info.plans.map((p) => p.price).join('|') === '0 ₽|1 900 ₽|3 900 ₽', info.plans.map((p) => p.price).join('|'));
   check('у «Прайма» бейдж «Популярный» и пробный час', info.plans[1]?.badge === 'Популярный' && info.plans[1]?.trial === 'Попробовать 1 час бесплатно', JSON.stringify(info.plans[1]));

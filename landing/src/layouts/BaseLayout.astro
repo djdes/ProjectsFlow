@@ -3,6 +3,7 @@ import '@fontsource-variable/unbounded';
 import '@fontsource-variable/golos-text';
 import '@fontsource-variable/jetbrains-mono';
 import '@/styles/globals.css';
+import { SITE_URL } from '@/data/site';
 
 interface Props {
   title?: string;
@@ -15,7 +16,7 @@ interface Props {
   themeColor?: string;
 }
 
-const SITE = 'https://projectsflow.ru/';
+const SITE = SITE_URL;
 const {
   title = 'ProjectsFlow — опиши идею, получи готовый продукт',
   description =
@@ -25,7 +26,8 @@ const {
   markdownPath,
   themeColor = '#0b0414',
 } = Astro.props;
-const ogImage = new URL('/og.png', SITE).href;
+const article = /^\/blog\/[^/]+\/$/.test(Astro.url.pathname);
+const ogImage = new URL(Astro.url.pathname === '/' ? '/og.png' : '/og' + Astro.url.pathname.slice(0, -1) + '.png', SITE).href;
 const canonical = new URL(Astro.url.pathname, SITE).href;
 
 const cleanPath = Astro.url.pathname.replace(/\/+$/, '');
@@ -43,10 +45,11 @@ const markdownHref = new URL(markdownPath ?? defaultMdPath, SITE).href;
     <meta name="color-scheme" content="dark" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="canonical" href={canonical} />
-    <link rel="alternate" type="text/markdown" href={markdownHref} />
+    {(!cleanPath || cleanPath === '/blog' || article || markdownPath) && <link rel="alternate" type="text/markdown" href={markdownHref} />}
+    <link rel="alternate" type="application/rss+xml" title="Журнал ProjectsFlow" href="/rss.xml" />
 
     <!-- Open Graph -->
-    <meta property="og:type" content="website" />
+    <meta property="og:type" content={article ? 'article' : 'website'} />
     <meta property="og:site_name" content="ProjectsFlow" />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
@@ -55,7 +58,7 @@ const markdownHref = new URL(markdownPath ?? defaultMdPath, SITE).href;
     <meta property="og:image" content={ogImage} />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="ProjectsFlow — опиши идею, получи готовый продукт" />
+    <meta property="og:image:alt" content={title} />
 
     <!-- Twitter -->
     <meta name="twitter:card" content="summary_large_image" />
@@ -66,7 +69,7 @@ const markdownHref = new URL(markdownPath ?? defaultMdPath, SITE).href;
     <title>{title}</title>
     {
       jsonLd && (
-        <script type="application/ld+json" is:inline set:html={JSON.stringify(jsonLd)} />
+        <script type="application/ld+json" is:inline set:html={JSON.stringify(jsonLd).replace(/</g, '\\u003c')} />
       )
     }
     <script is:inline>document.documentElement.classList.add('js');</script>

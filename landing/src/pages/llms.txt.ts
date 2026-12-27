@@ -3,7 +3,7 @@
 // из тех же data-файлов и коллекции блога, что и видимые страницы.
 // Без этого файла адрес отдавал оболочку приложения (HTML с кодом 200).
 import type { APIRoute } from 'astro';
-import { getCollection } from 'astro:content';
+import { publishedPosts } from '@/lib/posts';
 import { FAQ } from '@/data/faq';
 import { PLANS, formatRub } from '@/data/pricing';
 import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from '@/data/site';
@@ -12,9 +12,7 @@ import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from '@/data/site';
 const oneLine = (s: string): string => s.replace(/\s+/g, ' ').trim();
 
 export const GET: APIRoute = async () => {
-  const posts = (await getCollection('blog', ({ data }) => !data.draft)).sort(
-    (a, b) => b.data.date.valueOf() - a.data.date.valueOf(),
-  );
+  const posts = await publishedPosts();
 
   const lines: string[] = [
     `# ${SITE_NAME}`,

@@ -1,11 +1,10 @@
 ---
-import { getCollection } from 'astro:content';
+import { publishedPosts } from '@/lib/posts';
 import BaseLayout from '@/layouts/BaseLayout.astro';
+import { breadcrumbs } from '@/lib/seo';
 import { formatDate, readingMinutes } from '@/lib/blog';
 
-const posts = (await getCollection('blog', ({ data }) => !data.draft)).sort(
-  (a, b) => b.data.date.valueOf() - a.data.date.valueOf(),
-);
+const posts = await publishedPosts();
 
 const cards = posts.map((post) => ({
   slug: post.id,
@@ -19,10 +18,11 @@ const topics = Array.from(new Set(cards.map((c) => c.topic))).map((t) => ({
   count: cards.filter((c) => c.topic === t).length,
 }));
 
-const appBase = (import.meta.env.PUBLIC_APP_ORIGIN ?? '').replace(/\/$/, '');
+const appBase = (import.meta.env.PUBLIC_APP_URL ?? import.meta.env.PUBLIC_APP_ORIGIN ?? '').replace(/\/$/, '');
 ---
 
 <BaseLayout
+  jsonLd={breadcrumbs([['Журнал', '/blog/']])}
   title="Журнал ProjectsFlow — как строить продукты с AI"
   description="Практика, архитектура, экономика и ИИ-агенты для тех, кто запускает цифровые продукты. Инженерный журнал команды ProjectsFlow."
 >
@@ -74,11 +74,11 @@ const appBase = (import.meta.env.PUBLIC_APP_ORIGIN ?? '').replace(/\/$/, '');
             <span>1 час Прайма бесплатно</span>
           </a>
           <a
-            href={`${appBase}/projects`}
+            href={`${appBase}/`}
             data-auth-authed=""
             class="inline-flex items-center gap-1.5 px-4 sm:px-5 py-2.5 rounded-xl bg-white text-[#12061c] font-extrabold text-xs hover:bg-rose-50 transition-all shadow-md"
           >
-            <span>В проекты</span>
+            <span>Открыть приложение</span>
           </a>
         </div>
       </div>
@@ -171,6 +171,7 @@ const appBase = (import.meta.env.PUBLIC_APP_ORIGIN ?? '').replace(/\/$/, '');
           <span>© {new Date().getFullYear()} · Все расчёты в ₽ · Код принадлежит вам</span>
         </div>
         <div class="flex flex-wrap items-center gap-5">
+          <a href="/rss.xml">RSS</a>
           <a href="/" class="hover:text-white transition-colors">На главную</a>
           <a href="/#pricing" class="hover:text-white transition-colors">Тарифы</a>
           <a href="/#faq" class="hover:text-white transition-colors">FAQ</a>

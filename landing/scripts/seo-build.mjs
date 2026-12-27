@@ -1,0 +1,122 @@
+// Inspect the HTML that will actually ship. No browser, DB or network required.
+import { readFile, mkdir, writeFile, readdir, access } from 'node:fs/promises';
+import { join, dirname, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parse } from 'parse5';
+import sharp from 'sharp';
+import assert from 'node:assert/strict';
+
+const dist = fileURLToPath(new URL('../dist/', import.meta.url));
+const site = 'https://projectsflow.ru';
+const read = file => readFile(join(dist, file), 'utf8');
+const xml = s => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+const sitemap = await read('sitemap.xml');
+const paths = [...sitemap.matchAll(/<loc>(.*?)<\/loc>/g)].map(([, url]) => {
+  assert.match(url, /^https:\/\/projectsflow\.ru\/(?:[a-z0-9-]+\/)*$/);
+  return new URL(url).pathname;
+});
+assert.equal(new Set(paths).size, paths.length, 'Duplicate sitemap URL');
+const built = (await readdir(dist, { recursive: true })).filter(file => /(^|[\\/])index\.html$/.test(file))
+  .map(file => '/' + file.split(sep).join('/').slice(0, -10));
+assert.deepEqual([...paths].sort(), built.sort(), 'Sitemap must match generated pages');
+const rss = await read('rss.xml');
+const articles = paths.filter(path => /^\/blog\/[^/]+\/$/.test(path));
+assert.deepEqual([...rss.matchAll(/<guid isPermaLink="true">(.*?)<\/guid>/g)].map(m => m[1]).sort(),
+  articles.map(p => site + p).sort(), 'RSS and blog disagree');
+assert.ok((await read('robots.txt')).includes('Sitemap: ' + site + '/sitemap.xml'));
+
+function* walk(node) {
+  yield node;
+  for (const child of node.childNodes ?? []) yield* walk(child);
+}
+function text(node) {
+  return [...walk(node)].filter(n => n.nodeName === '#text').map(n => n.value).join('').trim();
+}
+function attr(node, key) {
+  return node?.attrs?.find(a => a.name === key)?.value ?? '';
+}
+
+// The same card is used in Open Graph, Twitter and structured data.
+async function card(path, title, section) {
+  const parts = [];
+  for (const word of title.split(/\s+/)) {
+    if (!parts.length || parts.at(-1).length + word.length > 26) parts.push(word);
+    else parts[parts.length - 1] += ' ' + word;
+  }
+  const size = Math.min(60, Math.floor(390 / parts.length), Math.floor(1480 / Math.max(...parts.map(p => p.length))));
+  const lines = parts.map((line, i) => `<text x="72" y="${190 + (i + 1) * size * 1.15}" font-size="${size}" font-weight="bold">${xml(line)}</text>`).join('');
+  const svg = `<svg width="1200" height="630" xmlns="http://www.w3.org/2000/svg">
+  <defs><radialGradient id="light" cx="100%" cy="0%" r="80%"><stop stop-color="#533d91"/><stop offset="1" stop-color="#0c0b10"/></radialGradient></defs>
+  <rect width="1200" height="630" fill="url(#light)"/><g fill="#fff" font-family="DejaVu Sans, Arial, sans-serif">
+  <path d="M96 51 71 87h18l-3 21 27-36H95Z"/><text x="130" y="94" font-size="39" font-weight="bold">ProjectsFlow</text>
+  <text x="72" y="177" font-size="28" fill="#b3dfff">${xml(section)}</text>${lines}
+  </g><g stroke="#c7c4ff" fill="none" stroke-width="3"><circle cx="1054" cy="111" r="67"/><circle cx="1020" cy="111" r="67"/></g></svg>`;
+  const file = join(dist, path);
+  await mkdir(dirname(file), { recursive: true });
+  await sharp(Buffer.from(svg)).png({ compressionLevel: 6 }).toFile(file);
+}
+const sections = { blog: 'Журнал', tools: 'Инструменты', templates: 'Шаблоны', features: 'Возможности',
+  knowledge: 'База знаний', solutions: 'Решения', compare: 'Сравнения', glossary: 'Словарь', resources: 'Библиотека' };
+const report = [];
+const anchors = new Map();
+const targets = [];
+const images = new Set();
+const app = new Set(['/terms', '/privacy', '/login', '/register', '/rss.xml']);
+for (const path of paths) {
+  const html = await read(path + 'index.html');
+  const nodes = [...walk(parse(html))];
+  const tags = name => nodes.filter(n => n.tagName === name);
+  const meta = key => attr(tags('meta').find(n => attr(n,'name') === key || attr(n,'property') === key), 'content');
+  const link = rel => tags('link').filter(n => attr(n,'rel') === rel);
+  const title = text(tags('title')[0]);
+  const description = meta('description');
+  assert.equal(tags('h1').length, 1, path + ' H1');
+  const h1 = text(tags('h1')[0]).replace(/\s+/g, ' ');
+  assert.ok(title && description && h1, path + ' metadata');
+  assert.ok(!meta('robots').includes('noindex'), path + ' noindex');
+  assert.deepEqual(link('canonical').map(n => attr(n,'href')), [site + path], path + ' canonical');
+  assert.equal(meta('og:url'), site + path);
+  const og = meta('og:image');
+  assert.equal(og, site + (path === '/' ? '/og.png' : '/og' + path.slice(0, -1) + '.png'));
+  assert.ok(!images.has(og), og);
+  images.add(og);
+  assert.equal(meta('twitter:image'), og);
+  if (path !== '/') await card(new URL(og).pathname, h1, sections[path.split('/')[1]] ?? 'ProjectsFlow');
+  for (const node of link('alternate')) {
+    const target = new URL(attr(node, 'href'), site);
+    if (target.origin === site) await access(join(dist, target.pathname));
+  }
+  const schemas = tags('script').filter(n => attr(n,'type') === 'application/ld+json')
+    .flatMap(n => JSON.parse(text(n))).map(s => s['@type']);
+  assert.ok(schemas.length && (path === '/' || schemas.includes('BreadcrumbList')), path + ' structured data');
+  anchors.set(path, new Set(nodes.map(n => attr(n, 'id')).filter(Boolean)));
+  const links = new Set();
+  for (const a of tags('a')) {
+    const href = attr(a, 'href');
+    if (!href) continue;
+    const url = new URL(href, site + path);
+    if (url.origin !== site || app.has(url.pathname)) continue;
+    if (url.hash) targets.push([path, url.pathname, decodeURIComponent(url.hash.slice(1))]);
+    links.add(url.pathname);
+  }
+  report.push({ path, title, description, h1, schemas, bytes: Buffer.byteLength(html), links: [...links] });
+}
+for (const field of ['title','description']) {
+  const seen = new Set();
+  for (const page of report) {
+    assert.ok(!seen.has(page[field]), `${page.path} duplicate ${field}`);
+    seen.add(page[field]);
+  }
+}
+const byPath = new Map(report.map(p => [p.path, p]));
+const reachable = new Set(['/']);
+for (const path of reachable) {
+  for (const link of byPath.get(path).links) {
+    assert.ok(byPath.has(link), `${path} → ${link} missing or non-canonical`);
+    reachable.add(link);
+  }
+}
+assert.deepEqual([...reachable].sort(), built, 'Unreachable pages');
+for (const [source, path, id] of targets) assert.ok(anchors.get(path)?.has(id), `${source} → ${path}#${id}`);
+await writeFile(join(dist, '.seo-audit.json'), JSON.stringify({ builtAt: new Date().toISOString(), pages: report }));
+console.log(`SEO: ${paths.length} pages, ${articles.length} RSS entries, ${images.size} social cards, all links OK`);

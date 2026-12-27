@@ -1,13 +1,11 @@
 // Карта сайта для поисковиков: главная, список блога и все статьи (с lastmod по дате).
 import type { APIRoute } from 'astro';
-import { getCollection } from 'astro:content';
+import { publishedPosts } from '@/lib/posts';
 
 const SITE = 'https://projectsflow.ru';
 
 export const GET: APIRoute = async () => {
-  const posts = (await getCollection('blog', ({ data }) => !data.draft)).sort(
-    (a, b) => b.data.date.valueOf() - a.data.date.valueOf(),
-  );
+  const posts = await publishedPosts();
 
   const urls: { loc: string; priority: string; lastmod?: string }[] = [
     { loc: `${SITE}/`, priority: '1.0' },

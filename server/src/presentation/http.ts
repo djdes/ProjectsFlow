@@ -379,7 +379,7 @@ import type { AiSpend } from './middleware/requireAiGateway.js';
 import './types.js'; // глобальное расширение Express.Request
 import type { GetDeploymentStatus } from '../application/deployment/GetDeploymentStatus.js';
 import { deploymentRouter } from './deployment/routes.js';
-import { isSpaNotFound } from './spaRoutes.js';
+import { isSpaNotFound, shouldNoindexSpa } from './spaRoutes.js';
 
 export type AppDeps = {
   readonly deployment?: GetDeploymentStatus;
@@ -1762,6 +1762,7 @@ export function createApp(deps: AppDeps): CreatedApp {
   }
 
   app.get('*', (req, res, next) => {
+    if (shouldNoindexSpa(req.path, req.get('host'))) res.setHeader('X-Robots-Tag', 'noindex');
     if (isDev && viteProxy) {
       viteProxy(req, res, next);
       return;
