@@ -279,6 +279,10 @@ import { githubRouter } from './integrations/github/routes.js';
 import { secretsRouter } from './secrets/routes.js';
 import { kbRouter } from './kb/routes.js';
 import { tasksRouter } from './tasks/routes.js';
+import {
+  taskDependenciesRouter,
+  type TaskDependenciesRouterDeps,
+} from './tasks/dependencyRoutes.js';
 import { searchRouter } from './search/routes.js';
 import type { EmailSender } from '../application/notifications/EmailSender.js';
 import { seoRouter } from './seo/admin.js';
@@ -561,6 +565,8 @@ export type AppDeps = {
   readonly desktopNotes?: DesktopNotesService;
   // ИИ-сводка «что сделано» на карточках полки «На утверждении» (db/186).
   readonly approvalSummary?: ApprovalSummaryRouterDeps;
+  // Зависимости задач (blocked_by) + автозапуск DAG-пайплайна (db/202).
+  readonly taskDependencies?: TaskDependenciesRouterDeps;
   // Автоперевод описаний задач и комментариев с хэш-кэшем в БД (db/201).
   readonly translation?: TranslationRouterDeps;
   // ИИ-планировщик «Идея → план с графом задач» (DAG-декомпозиция + пакетное создание).
@@ -1184,6 +1190,8 @@ export function createApp(deps: AppDeps): CreatedApp {
   );
   // ИИ-сводка «что сделано» для полки «На утверждении»: /:projectId/tasks/:taskId/approval-summary.
   if (deps.approvalSummary) app.use('/api/projects', approvalSummaryRouter(deps.approvalSummary));
+  // Зависимости задач (db/202): /:projectId/dependencies и /:projectId/tasks/:taskId/dependencies/*.
+  if (deps.taskDependencies) app.use('/api/projects', taskDependenciesRouter(deps.taskDependencies));
   // Автоперевод описаний задач и комментариев (db/201): /:projectId/tasks/:taskId/translate.
   if (deps.translation) app.use('/api/projects', translationRouter(deps.translation));
   // ИИ-планировщик «Идея → план с графом задач»: /:projectId/ai/plan-idea(+/apply).

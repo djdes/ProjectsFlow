@@ -13,8 +13,10 @@ import { TaskTitleText } from './TaskTitleText';
 import { splitTitleBody } from '@/lib/taskTitleBody';
 import { ProjectIconView } from '@/presentation/components/project/projectIconView';
 import type { RunMode, Task, TaskStatus } from '@/domain/task/Task';
+import type { TaskBlockedState } from '@/domain/task/TaskDependency';
 import type { AwaitingReplyTask } from '@/domain/task/AwaitingReplyTask';
 import type { MoveTaskInput } from '@/application/task/TaskRepository';
+import { BlockedBadge } from './BlockedBadge';
 import { ClaudeIcon } from './ClaudeIcon';
 import { AssigneeBadge } from './AssigneeBadge';
 import { InboxCheckbox } from './InboxCheckbox';
@@ -89,6 +91,8 @@ type Props = {
   // например в полке «В работе»: там анимация позиции ничего не даёт, а её трансформ
   // после переезда карточки остаётся висеть, и карточки наезжают друг на друга.
   disableLayoutAnimation?: boolean;
+  // Состояние блокировки по зависимостям (db/202).
+  blocked?: TaskBlockedState | null;
   // Предвычисленные на уровне доски/колонки значения — чтобы KanbanCard не подписывался
   // на 5 широких контекстов на каждую карточку и React.memo реально отсекал рендеры.
   originLabel?: string | null;
@@ -137,6 +141,7 @@ function KanbanCardImpl({
   dropLine = null,
   readOnly: readOnlyProp = false,
   disableLayoutAnimation = false,
+  blocked = null,
   originLabel = null,
   workerEnabled = true,
   unread: unreadProp = false,
@@ -242,8 +247,10 @@ function KanbanCardImpl({
   const showAssignee = !currentUserId || task.assignee.userId !== currentUserId;
   // Есть ли что показывать в нижней строке мета. Нет — строки нет вовсе (простая задача
   // остаётся карточкой из одного заголовка).
+  const isBlocked = Boolean(blocked?.isBlocked && task.status !== 'done');
   const hasMeta = Boolean(
     question ||
+      isBlocked ||
       showAssignee ||
       checklist ||
       (task.commentCount ?? 0) > 0 ||
@@ -380,6 +387,7 @@ function KanbanCardImpl({
   const metaInner = hasMeta ? (
     <span className="flex min-w-0 flex-1 flex-nowrap items-center gap-2 overflow-hidden max-sm:flex-wrap max-sm:gap-y-1">
       {question && <AwaitingReplyBadge question={question} />}
+      {isBlocked && <BlockedBadge blocked={blocked} taskStatus={task.status} />}
       {task.deadline && <DeadlineBadge deadline={task.deadline} status={task.status} />}
       {task.recurrence && <TaskRecurrenceBadge recurrence={task.recurrence} />}
       {task.priority ? <PriorityBadge priority={task.priority} /> : null}

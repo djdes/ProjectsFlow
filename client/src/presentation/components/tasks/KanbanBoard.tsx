@@ -58,6 +58,7 @@ import { SyncedStickyScrollbar } from './SyncedStickyScrollbar';
 import { SidebarResizingContext, useSidebarResizing } from '@/presentation/layout/sidebarResizingContext';
 import { stashComposerDraft } from './composerDraft';
 import { useTasks } from '@/presentation/hooks/useTasks';
+import { useProjectDependencies } from '@/presentation/hooks/useProjectDependencies';
 import { useTaskMoveUndo } from '@/presentation/hooks/useTaskMoveUndo';
 import { useBulkTaskActions } from '@/presentation/hooks/useBulkTaskActions';
 import { useDoneSortOrder, type DoneSortOrder } from '@/presentation/hooks/useDoneSortOrder';
@@ -317,6 +318,7 @@ export function KanbanBoard({
 }: Props): React.ReactElement {
   const canManageColumns = canEdit && (canManageColumnsProp ?? true);
   const { tasks, loading, error, create, update, move, remove, refetch } = useTasks(projectId);
+  const { blockedByTaskId } = useProjectDependencies(projectId);
   // Слияние задач-дублей: удержание карточки над серединой другой → окно → диспетчер.
   const merge = useTaskMerge({
     onMerged: async () => {
@@ -1533,6 +1535,7 @@ export function KanbanBoard({
                 recentlyMovedId={recentlyMovedId}
                 dropTarget={dropTarget?.status === status ? dropTarget : null}
                 liveTaskIds={liveTaskIds}
+                blockedByTaskId={blockedByTaskId}
                 canApproveWork={canApproveWork}
                 workerEnabled={workerEnabled}
                 isUnread={isUnread}
