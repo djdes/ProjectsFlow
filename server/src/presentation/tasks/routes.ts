@@ -171,6 +171,8 @@ export function toDto(t: Task | TaskWithCounts): TaskDto {
     recurrence: t.recurrence ?? null,
     // Из какой рабочей Telegram-группы пришла задача (db/190). null — не из группы.
     groupOrigin: t.groupOrigin ?? null,
+    // Автозапуск воркера после снятия блокеров (db/200).
+    autoStartOnUnblock: Boolean(t.autoStartOnUnblock),
     createdAt: t.createdAt.toISOString(),
     updatedAt: t.updatedAt.toISOString(),
     ralphCancelRequestedAt: t.ralphCancelRequestedAt

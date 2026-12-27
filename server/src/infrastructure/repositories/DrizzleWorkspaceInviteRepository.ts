@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, isNull, isNotNull, lte, lt, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNull, isNotNull, lte, lt, or, sql } from 'drizzle-orm';
 import type { Database } from '../db/index.js';
 import { projects, workspaces, workspaceMembers, workspaceMemberRemovals, workspaceProjectExclusions, workspaceInvites, type WorkspaceInviteRow } from '../db/schema.js';
 import { parseJsonCol } from './jsonCol.js';
@@ -106,6 +106,15 @@ export class DrizzleWorkspaceInviteRepository implements WorkspaceInviteReposito
       .where(eq(workspaceInvites.id, inviteId))
       .limit(1);
     return rows[0] ? toInvite(rows[0]) : null;
+  }
+
+  async getByIds(ids: readonly string[]): Promise<Map<string, WorkspaceInvite>> {
+    if (ids.length === 0) return new Map();
+    const rows = await this.db
+      .select()
+      .from(workspaceInvites)
+      .where(inArray(workspaceInvites.id, [...new Set(ids)]));
+    return new Map(rows.map((r) => [r.id, toInvite(r)] as const));
   }
 
   async acceptWithMembership(input: AcceptWorkspaceInviteInput): Promise<void> {

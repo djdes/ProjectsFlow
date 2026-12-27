@@ -84,7 +84,7 @@ export function Switch({
     >
       <span
         ref={thumbRef}
-        className="pf-switch-thumb pointer-events-none absolute start-0 top-0 size-5 rounded-full bg-white shadow-md"
+        className="pf-switch-thumb pointer-events-none absolute start-0 inset-bs-0 size-5 rounded-full bg-white shadow-md"
       />
     </button>
   );

@@ -127,6 +127,10 @@ export function useResizableWidth(
   // Клик по ручке без перетаскивания = закрыть окно (как в Notion: «клик — закрыть,
   // тянуть — ширина»).
   onClickCollapse?: () => void,
+  // Опциональный ref на DOM-коробку панели: во время drag ширина обновляется императивно
+  // в rAF без React-ререндеров на каждый pointermove; React state коммитится на pointerup
+  // или при пересечении порога split.
+  panelRef?: React.RefObject<HTMLElement | null>,
 ): ResizableWidth {
   const onClickCollapseRef = useRef(onClickCollapse);
   useEffect(() => {
@@ -196,7 +200,19 @@ export function useResizableWidth(
       reachedSidebarRef.current = false;
       dragRef.current = { startX: e.clientX, startWidth: width };
       let moved = false;
+      let liveWidth = width;
+      let lastSplit = computeIsSplit(width, nextVw);
+      let rafId: number | null = null;
       setDragging(true);
+
+      const applyDomWidth = (w: number): void => {
+        const panel = panelRef?.current;
+        if (panel) {
+          panel.style.width = `${w}px`;
+        } else {
+          setWidth(w);
+        }
+      };
 
       const onMove = (ev: PointerEvent): void => {
         const d = dragRef.current;
@@ -206,6 +222,7 @@ export function useResizableWidth(
         const delta = ev.clientX - d.startX;
         if (Math.abs(delta) > 3) moved = true;
         const newWidth = clampDrawerWidth(d.startWidth - delta, nextVw);
+        liveWidth = newWidth;
         // Левый край окна = nextVw - newWidth. Доехал до сайдбара → просим AppShell
         // свернуть панель (освобождаем место под окно). Поехал обратно (с гистерезисом
         // SIDEBAR_RESTORE_MARGIN, чтобы не дёргалось на границе) → просим вернуть.
@@ -217,9 +234,28 @@ export function useResizableWidth(
           reachedSidebarRef.current = false;
           window.dispatchEvent(new CustomEvent('pf:drawer-clear-sidebar'));
         }
-        setWidth(newWidth);
+        const nextSplit = computeIsSplit(newWidth, nextVw);
+        if (nextSplit !== lastSplit) {
+          lastSplit = nextSplit;
+          if (rafId !== null) {
+            cancelAnimationFrame(rafId);
+            rafId = null;
+          }
+          setWidth(newWidth);
+          return;
+        }
+        if (rafId === null) {
+          rafId = requestAnimationFrame(() => {
+            rafId = null;
+            applyDomWidth(liveWidth);
+          });
+        }
       };
       const onUp = (): void => {
+        if (rafId !== null) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
         dragRef.current = null;
         setDragging(false);
         try {
@@ -235,23 +271,22 @@ export function useResizableWidth(
           onClickCollapseRef.current?.();
           return;
         }
-        setWidth((w) => {
-          // Дотянули почти до края (≈весь экран) → открыть отдельной страницей
-          // (как кнопка «развернуть»). Почти-полную ширину НЕ персистим.
-          if (w >= nextVw * DRAWER_EDGE_RATIO && onDragToEdgeRef.current) {
-            onDragToEdgeRef.current();
-            return w;
-          }
-          writeStoredWidth(w);
-          return w;
-        });
+        const finalWidth = liveWidth;
+        setWidth(finalWidth);
+        // Дотянули почти до края (≈весь экран) → открыть отдельной страницей
+        // (как кнопка «развернуть»). Почти-полную ширину НЕ персистим.
+        if (finalWidth >= nextVw * DRAWER_EDGE_RATIO && onDragToEdgeRef.current) {
+          onDragToEdgeRef.current();
+          return;
+        }
+        writeStoredWidth(finalWidth);
       };
 
       target.addEventListener('pointermove', onMove);
       target.addEventListener('pointerup', onUp);
       target.addEventListener('pointercancel', onUp);
     },
-    [enabled, width],
+    [enabled, width, panelRef],
   );
 
   // В fullscreen окно растягивается почти на весь вьюпорт (96vw, без жёсткого потолка

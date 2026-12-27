@@ -2,7 +2,7 @@ import { Router, type NextFunction, type Request, type Response } from 'express'
 import { z } from 'zod';
 import type { SubmitSupportTicket } from '../../application/help/SubmitSupportTicket.js';
 import { SUPPORT_MESSAGE_MAX_LENGTH } from '../../domain/help/SupportTicket.js';
-import type { InMemoryRateLimiter } from '../../infrastructure/ratelimit/InMemoryRateLimiter.js';
+import type { RateLimiter } from '../../application/ports/RateLimiter.js';
 
 // Анти-спам: не больше N обращений в час с одного аккаунта/IP. Анонимные (лендинг)
 // особенно важно ограничить — у них нет auth-гейта.
@@ -24,7 +24,7 @@ const contactBodySchema = z.object({
 
 type Deps = {
   readonly submit: SubmitSupportTicket;
-  readonly rateLimiter: InMemoryRateLimiter;
+  readonly rateLimiter: RateLimiter;
 };
 
 export function buildHelpRouter(deps: Deps): Router {

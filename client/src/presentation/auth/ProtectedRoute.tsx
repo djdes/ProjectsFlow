@@ -1,8 +1,11 @@
+import { useEffect } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from './AuthProvider';
 import { AppShellSkeleton, RouteSkeleton } from '@/presentation/components/loading/LoadingLayouts';
 import { Button } from '@/components/ui/button';
 import { useOnlineStatus } from '@/presentation/hooks/useOnlineStatus';
+import { readOfflineOwner } from '@/lib/offlineHint';
+import { preloadShellAndRoute } from '@/presentation/app/pageModules';
 
 type Props = {
   children: React.ReactNode;
@@ -12,6 +15,14 @@ export function ProtectedRoute({ children }: Props): React.ReactElement | null {
   const { status, retrySession } = useAuth();
   const location = useLocation();
   const online = useOnlineStatus();
+
+  // Returning user with a remembered account hint: start fetching AppShell + target route chunk
+  // in parallel with GET /api/auth/me instead of waiting for auth to resolve first.
+  useEffect(() => {
+    if (status === 'loading' && readOfflineOwner()) {
+      preloadShellAndRoute(location.pathname);
+    }
+  }, [status, location.pathname]);
 
   if (status === 'loading') {
     return location.pathname === '/device' ? <RouteSkeleton /> : <AppShellSkeleton />;

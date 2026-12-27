@@ -1,6 +1,6 @@
 import * as React from 'react';
-import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent } from 'react';
-import { Activity, Bot, CalendarClock, Clock, Flag, FolderKanban, Loader2, Lock, MessageSquare, MoreHorizontal, Paperclip, Plus, Repeat, Rocket, RotateCcw, Link2, ShieldCheck, Tag, UploadCloud, UserPlus } from 'lucide-react';
+import { memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent } from 'react';
+import { Activity, Bot, CalendarClock, Clock, Flag, FolderKanban, Languages, Loader2, Lock, MessageSquare, MoreHorizontal, Paperclip, Plus, Repeat, Rocket, RotateCcw, Link2, ShieldCheck, Tag, UploadCloud, UserPlus } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import type { TaskPropertyKey } from '@/domain/user/UiPrefs';
 import { TaskProperties, type TaskProperty } from './TaskProperties';
@@ -26,6 +26,7 @@ import { RejectApprovalDialog } from './assigned-to-me/RejectApprovalDialog';
 import type { AcceptAndMergeTaskPrResult } from '@/application/approval/ApprovalSummaryRepository';
 import { useUnreadTasks } from '@/presentation/hooks/UnreadTasksProvider';
 import { useCompletedToday } from '@/presentation/hooks/CompletedTodayProvider';
+import { useWorkerActivity } from '@/presentation/hooks/useWorkerActivity';
 import { isRalphConversationComment } from './RalphQuestionControls';
 import { LiveTab } from './LiveTab';
 import { extractClipboardFiles, isImageFile } from '@/presentation/components/attachments/files';
@@ -67,10 +68,13 @@ import { useResizableWidth } from '@/presentation/hooks/useResizableWidth';
 import { useSetRightPanelWidth } from '@/presentation/layout/rightPanelContext';
 import { ResizeHandleHint } from '@/presentation/components/layout/ResizeHandleHint';
 import { AiImproveButton } from '@/presentation/components/ai/AiImproveButton';
+import { Markdown } from '@/presentation/components/markdown/Markdown';
+import { TranslateToggleButton } from '@/presentation/components/translation/TranslateToggleButton';
 import type { RichTextEditorHandle } from '@/presentation/components/editor/RichTextEditor';
 import { useMotion } from '@/presentation/components/motion/MotionProvider';
 import { ProjectPublishedBanner } from '@/presentation/components/project/ProjectPublishedBanner';
 import { TaskVersionsDialog } from './TaskVersionsDialog';
+import { TaskDependenciesSection } from './TaskDependenciesSection';
 import { TaskCreatedValue } from './TaskCreatedValue';
 import { TaskGroupOriginBadge } from './TaskGroupOriginBadge';
 import { useAfterFirstFrame } from '@/presentation/hooks/useAfterFirstFrame';
@@ -230,7 +234,8 @@ export function TaskDrawer({
   highlightField = null,
 }: Props): React.ReactElement {
   const { user: currentUser } = useCurrentUser();
-  const { taskRepository, recordTaskView, liveRepository } = useContainer();
+  const { taskRepository, recordTaskView, liveRepository, translationRepository } = useContainer();
+  const [translatedDescription, setTranslatedDescription] = useState<string | null>(null);
   // Флеш-подсветка тела при переходе из ленты активности (?hl=<поле>): мигаем ~1.8с.
   const [flashBody, setFlashBody] = React.useState(false);
   React.useEffect(() => {
@@ -240,10 +245,10 @@ export function TaskDrawer({
     return () => window.clearTimeout(t);
   }, [highlightField]);
   const flashCls = flashBody
-    ? 'rounded-lg ring-2 ring-primary/60 ring-offset-2 ring-offset-background transition-shadow duration-500'
-    : 'transition-shadow duration-500';
+    ? 'rounded-lg ring-2 ring-primary/60 ring-offset-2 ring-offset-background transition-shadow duration-200'
+    : 'transition-shadow duration-200';
   const navigate = useNavigate();
-  const { topZoneHover, versionsOpen, setVersionsOpen, enterTopZone, leaveTopZone, asPageWide, toggleAsPageWide, peekMode, setPeekMode } = useDrawerChrome();
+  const { topZoneContainerRef, versionsOpen, setVersionsOpen, enterTopZone, leaveTopZone, asPageWide, toggleAsPageWide, peekMode, setPeekMode } = useDrawerChrome();
   const { animations } = useMotion();
   // Фиксируем «юзер открыл задачу» — единая точка для всех мест, где открывается drawer
   // (доска, личный верхний блок, блок «Недавнее»). Только edit-mode с реальной задачей; раз на
@@ -268,6 +273,7 @@ export function TaskDrawer({
   const openTaskIdRef = useRef<string | null>(null);
   useEffect(() => {
     openTaskIdRef.current = openTaskId;
+    setTranslatedDescription(null);
   }, [openTaskId]);
   // Открытие задачи = «прочитано». Раньше просмотр писался только при правке, и задача,
   // которую человек открыл и закрыл не тронув, оставалась подсвеченной как новая.
@@ -392,7 +398,8 @@ export function TaskDrawer({
       /* localStorage недоступен */
     }
   }, [activeTab]);
-  // Есть ли running LIVE-сессия (бейдж 🔴 на триггере вкладки). LiveTab сообщает через колбэк.
+  // Есть ли running LIVE-сессия (бейдж 🔴 на триггере вкладки). Когда вкладка LIVE не открыта,
+  // LiveTab не монтируется — статус сообщает лёгкий TaskLiveRunningObserver через useWorkerActivity.
   const [liveRunning, setLiveRunning] = useState(false);
   // Кол-во комментариев — свёрнуто в триггер «Обсуждение · N». TaskCommentsSection сообщает.
   const [commentCount, setCommentCount] = useState(0);
@@ -978,6 +985,7 @@ export function TaskDrawer({
   // В asPage (отдельная страница) ресайз не нужен — фиксированная центрированная колонка.
   // В center-peek (модальное окно по центру) ресайз тоже выключен — фиксированный размер.
   const resizeEnabled = !asPage && peekMode === 'right' && isDesktop && isFinePointer;
+  const drawerBoxRef = useRef<HTMLDivElement | null>(null);
   const { width, dragging, isSplit: isSplitRaw, onHandlePointerDown } =
     useResizableWidth(
       resizeEnabled,
@@ -990,10 +998,11 @@ export function TaskDrawer({
       },
       // Клик по границе (без тяги) — закрыть окно.
       () => handleClose(),
+      drawerBoxRef,
     );
   // В asPage — всегда одна центрированная колонка (Notion-style страница), без split.
   const isSplit = asPage ? false : isSplitRaw;
-  const { renderCloseButton, renderMaximizeButton, renderPageWidthToggle, renderTopHoverControls } = createDrawerHeaderControls({ state, asPage, isDesktop, navigate, handleClose, asPageWide, toggleAsPageWide, peekMode, setPeekMode, topZoneHover, onPrev, onNext });
+  const { renderCloseButton, renderMaximizeButton, renderPageWidthToggle, renderTopHoverControls } = createDrawerHeaderControls({ state, asPage, isDesktop, navigate, handleClose, asPageWide, toggleAsPageWide, peekMode, setPeekMode, onPrev, onNext });
 
   // E1: окно задачи — ОВЕРЛЕЙ поверх страницы. Ширину в главный <main> больше НЕ публикуем
   // (всегда 0), поэтому страница не сужается и крошки/обложка не «дёргаются» при ресайзе окна.
@@ -1124,9 +1133,30 @@ export function TaskDrawer({
 
   // Окно — чистый ОВЕРЛЕЙ (point 1): на главном экране ничего не сдвигаем, поэтому ширину
   // окна в --pf-drawer-open-w НЕ публикуем (держим 0) — плашка «проект опубликован» не съезжает.
-  const setDrawerBox = useCallback((): void => {
+  const setDrawerBox = useCallback((el: HTMLDivElement | null): void => {
+    drawerBoxRef.current = el;
     document.documentElement.style.setProperty('--pf-drawer-open-w', '0px');
   }, []);
+  const handleReplyFromComments = useCallback(
+    (commentId: string, authorName: string, quotedText: string | null) => {
+      if (!openTaskIdRef.current) return;
+      setReplyDraft({
+        taskId: openTaskIdRef.current,
+        userId: currentUser?.id ?? null,
+        commentId,
+        authorName,
+        quotedText,
+      });
+    },
+    [currentUser?.id],
+  );
+  const handleTopZoneHoverChange = useCallback(
+    (enter: boolean) => {
+      if (enter) enterTopZone();
+      else leaveTopZone();
+    },
+    [enterTopZone, leaveTopZone],
+  );
 
   return (
     <DrawerShell
@@ -1140,10 +1170,10 @@ export function TaskDrawer({
       onOpenChange={(open) => !open && handleClose()}
       contentClassName={cn(
         'grid gap-0 overflow-hidden p-0 grid-rows-[minmax(0,1fr)]',
-        // center-peek: фиксированное окно по центру (85vh, читаемая ширина). side-peek: во всю
+        // center-peek: фиксированное окно по центру (85dvh, читаемая ширина). side-peek: во всю
         // высоту, у правого края, ресайзится.
         peekMode === 'center' && !asPage
-          ? 'h-[85vh] max-h-[85vh] w-[min(92vw,900px)]'
+          ? 'h-[85dvh] max-h-[85dvh] w-[min(92vw,900px)]'
           : 'h-dvh w-full sm:max-w-[900px]',
         dragging && '!transition-none',
       )}
@@ -1188,7 +1218,7 @@ export function TaskDrawer({
           // SheetContent). isSplit (широкая ширина) → две колонки: задача слева,
           // обсуждение справа, серый разделитель между; иначе — привычный стек
           // (шапка сверху, ниже центрированный переключатель + комменты + композер).
-          <div className="relative flex h-full min-h-0 flex-col overflow-hidden [--pf-drawer-px:1rem] sm:[--pf-drawer-px:3.25rem] lg:[--pf-drawer-px:4rem]">
+          <div ref={topZoneContainerRef} className="relative flex h-full min-h-0 flex-col overflow-hidden [--pf-drawer-px:1rem] sm:[--pf-drawer-px:3.25rem] lg:[--pf-drawer-px:4rem]">
             {/* #3: верхняя панель + плашка — ОБЩАЯ ШАПКА НА ВСЮ ШИРИНУ окна (над обоими
                 столбцами в split), поэтому в split-режиме плашка идёт через оба столбца, а
                 кнопки закрыть/развернуть/статус — по всей ширине шапки. В asPage этой шапки
@@ -1251,8 +1281,7 @@ export function TaskDrawer({
                 coverPosition={task.coverPosition}
                 canEdit={canEdit}
                 onSave={saveMedia}
-                hovered={topZoneHover}
-                onHoverChange={(enter) => (enter ? enterTopZone() : leaveTopZone())}
+                onHoverChange={handleTopZoneHoverChange}
                 revealOnPhone={editingTextOf === task.id}
               />
 
@@ -1300,6 +1329,22 @@ export function TaskDrawer({
               {/* === ОПИСАНИЕ === Заголовок и описание ОДНИМ полем сверху (1-я строка —
                   по сути заголовок). Полное editDescription редактируется напрямую,
                   сохраняется по blur / Ctrl+Cmd+Enter. Работает в любом статусе. */}
+              {translatedDescription !== null && (
+                <div className="mx-[var(--pf-drawer-px)] mbe-2 rounded-lg border border-border bg-muted/40 p-3">
+                  <div className="mbe-1.5 flex items-center gap-1.5 text-2xs text-muted-foreground">
+                    <Languages className="size-3.5 shrink-0" />
+                    <span className="font-medium">Переведено</span>
+                    <button
+                      type="button"
+                      onClick={() => setTranslatedDescription(null)}
+                      className="ms-auto rounded-md px-1.5 py-0.5 text-2xs text-muted-foreground transition-colors hover:bg-hover hover:text-foreground"
+                    >
+                      Оригинал
+                    </button>
+                  </div>
+                  <Markdown className="text-sm leading-relaxed">{translatedDescription}</Markdown>
+                </div>
+              )}
               <div
                 ref={bodyContainerRef}
                 className="px-[var(--pf-drawer-px)] pbe-1 pbs-0"
@@ -1337,56 +1382,78 @@ export function TaskDrawer({
                   действия: «+ Подзадача» (дописывает `- [ ]` в описание) и «+ Файл»
                   (открывает скрытый file-picker → uploadFilesDirectly). Переносятся
                   на узких экранах (flex-wrap, вплоть до 320px). */}
-              {canEdit && (
+              {(canEdit || (editDescription || (task.description ?? '')).trim().length > 0) && (
                 <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-[var(--pf-drawer-px)] pbe-1 pbs-0.5">
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                    <button
-                      type="button"
-                      onClick={() => appendSubtask()}
-                      className="inline-flex items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground"
-                    >
-                      <Plus className="size-4 shrink-0" />
-                      Подзадача
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => attachFileInputRef.current?.click()}
-                      className="inline-flex items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground"
-                    >
-                      <Plus className="size-4 shrink-0" />
-                      Файл
-                    </button>
-                    <input
-                      ref={attachFileInputRef}
-                      type="file"
-                      multiple
-                      className="hidden"
-                      onChange={(e) => {
-                        if (e.target.files) void uploadFilesDirectly(Array.from(e.target.files));
-                        e.target.value = '';
-                      }}
-                    />
-                  </div>
-                  {/* Действия по правому краю ряда плюсиков: Копировать / Переработка / План
+                  {canEdit ? (
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                      <button
+                        type="button"
+                        onClick={() => appendSubtask()}
+                        className="inline-flex items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground"
+                      >
+                        <Plus className="size-4 shrink-0" />
+                        Подзадача
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => attachFileInputRef.current?.click()}
+                        className="inline-flex items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground"
+                      >
+                        <Plus className="size-4 shrink-0" />
+                        Файл
+                      </button>
+                      <input
+                        ref={attachFileInputRef}
+                        type="file"
+                        multiple
+                        className="hidden"
+                        onChange={(e) => {
+                          if (e.target.files) void uploadFilesDirectly(Array.from(e.target.files));
+                          e.target.value = '';
+                        }}
+                      />
+                    </div>
+                  ) : (
+                    <div />
+                  )}
+                  {/* Действия по правому краю ряда плюсиков: Перевести / Копировать / Переработка / План
                       (раньше были в шапке Row A). На телефоне — тач-цели 40px вместо 32px. */}
-                  <div className="flex shrink-0 items-center gap-0.5 max-sm:[&>button]:size-10">
-                    <CopyTaskButton description={editDescription || (task.description ?? '')} />
-                    {/* AI переехала сюда (из плавающей таблетки над телом) — компактная,
-                        в один ряд с Копировать/Переработать/План. */}
-                    <AiComposeDialog
-                      text={editDescription}
-                      projectId={task.projectId}
-                      editTask={{ projectId: task.projectId, taskId: task.id }}
-                      onImproved={(next) => {
-                        handleDescriptionChange(next);
-                        void commitDescription(next);
+                  <div className="flex shrink-0 items-center gap-0.5">
+                    <TranslateToggleButton
+                      sourceText={editDescription || (task.description ?? '')}
+                      showingTranslated={translatedDescription !== null}
+                      onTranslatedChange={setTranslatedDescription}
+                      onTranslate={async (targetLocale) => {
+                        if (canEdit && !frozenByApproval) await flushDescription();
+                        return translationRepository.translateTaskContent({
+                          projectId: task.projectId,
+                          taskId: task.id,
+                          targetLocale,
+                        });
                       }}
-                      onDistributed={() => notifyChanged()}
-                      disabled={editSaving}
-                      iconOnly
+                      className="max-sm:h-10"
                     />
-                    <ReworkTaskButton projectId={task.projectId} taskId={task.id} />
-                    <PlanTaskButton projectId={task.projectId} taskId={task.id} />
+                    {canEdit && (
+                      <div className="flex shrink-0 items-center gap-0.5 max-sm:[&>button]:size-10">
+                        <CopyTaskButton description={editDescription || (task.description ?? '')} />
+                        {/* AI переехала сюда (из плавающей таблетки над телом) — компактная,
+                            в один ряд с Копировать/Переработать/План. */}
+                        <AiComposeDialog
+                          text={editDescription}
+                          projectId={task.projectId}
+                          editTask={{ projectId: task.projectId, taskId: task.id }}
+                          onImproved={(next) => {
+                            handleDescriptionChange(next);
+                            void commitDescription(next);
+                          }}
+                          onDistributed={() => notifyChanged()}
+                          disabled={editSaving}
+                          iconOnly
+                        />
+                        <ReworkTaskButton projectId={task.projectId} taskId={task.id} />
+                        <PlanTaskButton projectId={task.projectId} taskId={task.id} />
+                      </div>
+                    )}
                   </div>
                 </div>
               )}
@@ -1520,6 +1587,14 @@ export function TaskDrawer({
                   return <TaskProperties taskId={task.id} items={props} />;
                 })()}
               </div>
+              {/* === ЗАВИСИМОСТИ (db/200) === Блокеры, зависимые задачи и автозапуск воркера. */}
+              <TaskDependenciesSection
+                projectId={task.projectId}
+                taskId={task.id}
+                taskStatus={task.status}
+                canEdit={canEdit}
+                onChanged={notifyChanged}
+              />
             </div>
 
             {/* === РАЗДЕЛИТЕЛЬ (split) === Вертикальная серая линия между колонками. */}
@@ -1609,40 +1684,50 @@ export function TaskDrawer({
                     onCommentDeleted={notifyChanged}
                     scrollToCommentId={scrollToCommentId}
                     commentNavigationKey={commentNavigationKey}
-                    onReply={(commentId, authorName, quotedText) =>
-                      setReplyDraft({ taskId: task.id, userId: currentUser?.id ?? null, commentId, authorName, quotedText })
-                    }
+                    onReply={handleReplyFromComments}
                     frozen={frozenByApproval}
                   />
                 </div>
               </TabsContent>
 
-              {/* LIVE — лента воркера. Свой scroll-контейнер внутри LiveTab. forceMount —
-                  чтобы live-стрим/бейдж работали даже на скрытой вкладке. */}
+              {/* Пока вкладка LIVE не открыта, LiveTab не монтируется — статус воркера для
+                  бейджа 🔴 и CancelWorkButton читает лёгкий общий useWorkerActivity. */}
+              {activeTab !== 'live' && (
+                <TaskLiveRunningObserver
+                  projectId={task.projectId}
+                  taskId={task.id}
+                  onChange={setLiveRunning}
+                />
+              )}
+
+              {/* LIVE — лента воркера. Монтируется лениво только когда вкладка активна
+                  (без лишнего 3-го ProseMirror-редактора, 5s polling и дублирующего listComments);
+                  бейдж 🔴 на заголовке вкладки ведёт лёгкий useWorkerActivity. */}
               <TabsContent
                 value="live"
-                forceMount
                 className={cn(
                   'flex flex-col data-[state=inactive]:hidden',
                   isSplit && 'min-h-0 overflow-hidden',
                 )}
               >
-                <LiveTab
-                  task={task}
-                  onTaskUpdated={setModeResult}
-                  onApprovalReturned={canEdit ? applyApprovalReturn : undefined}
-                  fillHeight={isSplit}
-                  canEdit={canEdit}
-                  active={activeTab === 'live'}
-                  backlogTail={backlogTail}
-                  todoTail={todoTail}
-                  onRunningChange={setLiveRunning}
-                  onCommentCreated={(c) => {
-                    onCommentCreatedRef.current?.(c);
-                    notifyChanged();
-                  }}
-                  onTaskChanged={() => notifyChanged()}
-                />
+                {activeTab === 'live' && (
+                  <LiveTab
+                    task={task}
+                    onTaskUpdated={setModeResult}
+                    onApprovalReturned={canEdit ? applyApprovalReturn : undefined}
+                    fillHeight={isSplit}
+                    canEdit={canEdit}
+                    active={activeTab === 'live'}
+                    backlogTail={backlogTail}
+                    todoTail={todoTail}
+                    onRunningChange={setLiveRunning}
+                    onCommentCreated={(c) => {
+                      onCommentCreatedRef.current?.(c);
+                      notifyChanged();
+                    }}
+                    onTaskChanged={() => notifyChanged()}
+                  />
+                )}
               </TabsContent>
               </Tabs>
 
@@ -1953,12 +2038,28 @@ export function TaskDrawer({
   );
 }
 
+function TaskLiveRunningObserver({
+  projectId,
+  taskId,
+  onChange,
+}: {
+  projectId: string;
+  taskId: string;
+  onChange: (running: boolean) => void;
+}): null {
+  const running = useWorkerActivity(projectId, taskId);
+  useEffect(() => {
+    onChange(Boolean(running));
+  }, [running, onChange]);
+  return null;
+}
+
 // =========================================================
 // Comments — список + inline-edit + удаление + бокс «новый комментарий». Старые сверху,
 // новые снизу (chat-style). Каждое сообщение — клик по тексту → textarea для редактирования.
 // =========================================================
 
-function TaskCommentsSection({
+const TaskCommentsSection = memo(function TaskCommentsSection({
   projectId,
   taskId,
   // External composer (footer of TaskDrawer). When provided, the section
@@ -2022,16 +2123,28 @@ function TaskCommentsSection({
         if (!cancelled && request === sequence) setLoading(false);
       });
     };
+    let reloadTimer: number | null = null;
+    const scheduleReload = (): void => {
+      if (reloadTimer !== null) window.clearTimeout(reloadTimer);
+      reloadTimer = window.setTimeout(() => {
+        reloadTimer = null;
+        reload();
+      }, 200);
+    };
     const onChanged = (event: Event): void => {
-      const detail = (event as CustomEvent<{ projectId?: string }>).detail;
-      if (event.type === TASK_CHANGED_EVENT && detail?.projectId !== projectId) return;
-      reload();
+      const detail = (event as CustomEvent<{ projectId?: string; taskId?: string }>).detail;
+      if (event.type === TASK_CHANGED_EVENT) {
+        if (detail?.projectId !== projectId) return;
+        if (detail.taskId && detail.taskId !== taskId) return;
+      }
+      scheduleReload();
     };
     reload();
     window.addEventListener(TASK_CHANGED_EVENT, onChanged);
     window.addEventListener(REALTIME_CONNECTED_EVENT, onChanged);
     return () => {
       cancelled = true;
+      if (reloadTimer !== null) window.clearTimeout(reloadTimer);
       window.removeEventListener(TASK_CHANGED_EVENT, onChanged);
       window.removeEventListener(REALTIME_CONNECTED_EVENT, onChanged);
     };
@@ -2068,20 +2181,20 @@ function TaskCommentsSection({
     return () => window.clearTimeout(t);
   }, [loading, comments, scrollToCommentId, commentNavigationKey]);
 
-  const handleUpdated = (updated: TaskComment): void => {
+  const handleUpdated = useCallback((updated: TaskComment): void => {
     setComments((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
-  };
+  }, []);
 
-  const handleDeleted = (id: string): void => {
+  const handleDeleted = useCallback((id: string): void => {
     setComments((prev) => prev.filter((c) => c.id !== id));
     onCommentDeleted?.();
-  };
+  }, [onCommentDeleted]);
 
-  const handleCreated = (created: TaskComment): void => {
+  const handleCreated = useCallback((created: TaskComment): void => {
     setComments((prev) => [...prev, created]);
     // Ответ или комментарий из встроенного композера — тоже сразу на виду.
     revealNewItem(`comment-${created.id}`);
-  };
+  }, []);
 
   // Expose for external composer (footer of TaskDrawer).
   useEffect(() => {
@@ -2092,11 +2205,22 @@ function TaskCommentsSection({
       };
     }
     return undefined;
-  }, [onCommentCreatedRef]);
+  }, [onCommentCreatedRef, handleCreated]);
 
   // Вопросы диспетчера и служебные ответы живут во вкладке LIVE. В обсуждении
   // остаются только человеческие комментарии, поэтому системный Q&A не дублируется.
-  const discussionComments = comments.filter((comment) => !isRalphConversationComment(comment));
+  const discussionComments = useMemo(
+    () => comments.filter((comment) => !isRalphConversationComment(comment)),
+    [comments],
+  );
+  const commentsById = useMemo(
+    () => new Map(comments.map((c) => [c.id, c])),
+    [comments],
+  );
+  const membersById = useMemo(
+    () => new Map(members.map((m) => [m.userId, m])),
+    [members],
+  );
 
   // Сообщаем drawer'у число комментариев (после загрузки) — для триггера «Обсуждение · N».
   useEffect(() => {
@@ -2119,12 +2243,13 @@ function TaskCommentsSection({
               taskId={taskId}
               comment={c}
               members={members}
+              membersById={membersById}
               onUpdated={handleUpdated}
               onDeleted={handleDeleted}
               onReply={frozen ? undefined : onReply}
               frozen={frozen}
               replyParent={
-                c.replyToCommentId ? (comments.find((x) => x.id === c.replyToCommentId) ?? null) : null
+                c.replyToCommentId ? (commentsById.get(c.replyToCommentId) ?? null) : null
               }
               onNavigateToComment={flashComment}
             />
@@ -2132,7 +2257,7 @@ function TaskCommentsSection({
         </ul>
       ) : (
         // Мобайл — компактнее (иначе огромная пустота над композером); десктоп — выше/по центру.
-        <CommentsEmptyState className="min-h-[180px] py-6 sm:min-h-[40vh] sm:py-10" />
+        <CommentsEmptyState className="min-h-[180px] py-6 sm:min-h-[40dvh] sm:py-10" />
       )}
 
       {!onCommentCreatedRef && (
@@ -2145,7 +2270,7 @@ function TaskCommentsSection({
       )}
     </div>
   );
-}
+});
 
 // =========================================================
 

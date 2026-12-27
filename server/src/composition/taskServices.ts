@@ -36,6 +36,7 @@ import { DrizzleTaskAttachmentRepository } from '../infrastructure/repositories/
 import { DrizzleTaskBillingAttributionRepository } from '../infrastructure/repositories/DrizzleTaskBillingAttributionRepository.js';
 import { DrizzleTaskCommentRepository } from '../infrastructure/repositories/DrizzleTaskCommentRepository.js';
 import { DrizzleTaskCommitRepository } from '../infrastructure/repositories/DrizzleTaskCommitRepository.js';
+import { DrizzleTaskDependencyRepository } from '../infrastructure/repositories/DrizzleTaskDependencyRepository.js';
 import { DrizzleTaskRepository } from '../infrastructure/repositories/DrizzleTaskRepository.js';
 import { DrizzleTaskSearchRepository } from '../infrastructure/repositories/DrizzleTaskSearchRepository.js';
 import { DrizzleTaskVersionRepository } from '../infrastructure/repositories/DrizzleTaskVersionRepository.js';
@@ -73,6 +74,8 @@ import { LlmTextGenerator } from '../application/llm/LlmTextGenerator.js';
 import { LocalKbBackend } from '../infrastructure/kb/LocalKbBackend.js';
 import { LoggingEmailSender } from '../infrastructure/email/LoggingEmailSender.js';
 import { ManageProjectRepositoryCode } from '../application/github/ManageProjectRepositoryCode.js';
+import { ManageTaskDependencies } from '../application/task/ManageTaskDependencies.js';
+import { AdvanceUnblockedDependents } from '../application/task/AdvanceUnblockedDependents.js';
 import { ManageTelegramWorkGroups } from '../application/telegram/ManageTelegramWorkGroups.js';
 import { MysqlCommentAcknowledgementRepository } from '../infrastructure/repositories/MysqlCommentAcknowledgementRepository.js';
 import { PairTelegramAccount } from '../application/telegram/PairTelegramAccount.js';
@@ -101,7 +104,7 @@ import { resolveDefaultAiDispatcher } from '../application/ai-prompt/resolveDefa
 import { resolve as resolvePath } from 'node:path';
 import { late, requireLate } from './late.js';
 import { now, projectMemberRepo, projectRepo, projectSharingRepo, requestMemo, requestWorkspaceContext, taskVisibility, userRepo, workerPolicy, workspaceInviteRepo, workspaceProjectAccessRepo, workspaceRepo } from './core.js';
-import { activityRecorder, notificationRepo, notifyTaskChanged, projectEventBroadcaster } from './notifications.js';
+import { activityRecorder, notificationRepo, notifyCommentAdded, notifyStatusChanged, notifyTaskChanged, projectEventBroadcaster } from './notifications.js';
 
 export const githubTokenRepo = new DrizzleGithubTokenRepository(db);
 
@@ -233,6 +236,25 @@ export const MAX_ATTACHMENT_BYTES = 100 * 1024 * 1024;
 export const MAX_COVER_BYTES = 20 * 1024 * 1024;
 console.log(`[projectsflow] attachments dir: ${uploadsDir}`);
 export const taskCommentRepo = new DrizzleTaskCommentRepository(db);
+export const taskDependencyRepo = new DrizzleTaskDependencyRepository(db);
+export const manageTaskDependencies = new ManageTaskDependencies({
+  projects: projectRepo,
+  members: projectMemberRepo,
+  tasks: taskRepo,
+  dependencies: taskDependencyRepo,
+});
+export const advanceUnblockedDependents = new AdvanceUnblockedDependents({
+  dependencies: taskDependencyRepo,
+  tasks: taskRepo,
+  taskCommits: taskCommitRepo,
+  comments: taskCommentRepo,
+  idGen: idGenerator,
+  workerPolicy,
+  activityRecorder,
+  onTaskChanged: notifyTaskChanged,
+  onStatusChanged: notifyStatusChanged,
+  onCommentAdded: notifyCommentAdded,
+});
 export const commentAcknowledgementRepo = new MysqlCommentAcknowledgementRepository(pool);
 export const taskBillingAttributionRepo = new DrizzleTaskBillingAttributionRepository(db);
 export const digestSettingsRepo = new DrizzleDigestSettingsRepository(db, projectMemberRepo);
@@ -537,7 +559,7 @@ export const llmQueueRunner = new ServerQueueRunner({
   concurrencyPerQueue: Math.max(1, Number(process.env['LLM_SERVER_CONCURRENCY'] ?? 3) || 3),
   log: (message, error) => console.warn(message, error instanceof Error ? error.message : error ?? ''),
 });
-llmQueueRunner.start(1_500);
+export const stopLlmQueueRunner = llmQueueRunner.start(1_500);
 export const serverHandlesAiPromptMode = async (mode: (typeof SERVER_AI_PROMPT_MODES)[number]): Promise<boolean> =>
   SERVER_AI_PROMPT_MODES.includes(mode) && (await llmServerPolicy.handles('ai_prompt'));
 export const telegramOutboundRepo = new DrizzleTelegramOutboundRepository(db);

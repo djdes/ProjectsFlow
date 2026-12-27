@@ -28,24 +28,10 @@ import type {
   GarbageBlob,
   ProgressEvent,
 } from '../../application/file-sync/FileSyncRepository.js';
+import { parseJsonCol } from './jsonCol.js';
 
 function affected(result: unknown): number {
   return (result as [{ affectedRows: number }])[0]?.affectedRows ?? 0;
-}
-
-// MariaDB хранит JSON как LONGTEXT → mysql2 возвращает СТРОКУ, а не объект/массив
-// (drizzle-orm не парсит json-колонки: нет mapFromDriverValue). На MySQL 8/9 приходит
-// уже распарсенное. Нормализуем оба случая. Тот же приём, что в DrizzleNotificationRepository.
-function parseJsonCol<T>(v: unknown, fallback: T): T {
-  if (v === null || v === undefined) return fallback;
-  if (typeof v === 'string') {
-    try {
-      return JSON.parse(v) as T;
-    } catch {
-      return fallback;
-    }
-  }
-  return v as T;
 }
 
 function toWorkspace(r: SyncWorkspaceRow): SyncWorkspace {

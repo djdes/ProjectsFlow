@@ -288,7 +288,7 @@ export function IntegrationsSection({
           </p>
         </div>
         <label className="block space-y-1.5">
-          <span className="text-sm font-medium">Webhook HTTPS URL</span>
+          <span className="text-sm font-medium">HTTPS-адрес вебхука</span>
           <div className="flex flex-col gap-2 sm:flex-row">
             <input
               value={webhookUrl}

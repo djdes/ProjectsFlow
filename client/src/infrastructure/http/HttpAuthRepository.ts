@@ -8,7 +8,7 @@ import type {
   LoginInput,
   RegisterInput,
 } from '@/application/auth/AuthRepository';
-import { HttpError, httpClient } from './httpClient';
+import { HttpError, httpClient, type HttpClient } from './httpClient';
 
 type UserDto = {
   id: string;
@@ -32,9 +32,11 @@ function fromDto(dto: UserDto): User {
 }
 
 export class HttpAuthRepository implements AuthRepository {
+  constructor(private readonly client: HttpClient = httpClient) {}
+
   async register(input: RegisterInput): Promise<User> {
     try {
-      const { user } = await httpClient.post<{ user: UserDto }>('/auth/register', input);
+      const { user } = await this.client.post<{ user: UserDto }>('/auth/register', input);
       return fromDto(user);
     } catch (err) {
       if (err instanceof HttpError && err.status === 409) {
@@ -46,7 +48,7 @@ export class HttpAuthRepository implements AuthRepository {
 
   async login(input: LoginInput): Promise<User> {
     try {
-      const { user } = await httpClient.post<{ user: UserDto }>('/auth/login', input);
+      const { user } = await this.client.post<{ user: UserDto }>('/auth/login', input);
       return fromDto(user);
     } catch (err) {
       if (err instanceof HttpError && err.status === 401) {
@@ -57,29 +59,29 @@ export class HttpAuthRepository implements AuthRepository {
   }
 
   async logout(): Promise<void> {
-    await httpClient.post<void>('/auth/logout');
+    await this.client.post<void>('/auth/logout');
   }
 
   async startImpersonation(userId: string): Promise<void> {
-    await httpClient.post<void>(`/auth/impersonate/${encodeURIComponent(userId)}`);
+    await this.client.post<void>(`/auth/impersonate/${encodeURIComponent(userId)}`);
   }
 
   async stopImpersonation(): Promise<void> {
-    await httpClient.post<void>('/auth/impersonation/stop');
+    await this.client.post<void>('/auth/impersonation/stop');
   }
 
   async requestPasswordReset(email: string): Promise<void> {
     // Сервер отвечает 202 без тела и для существующего, и для отсутствующего email.
-    await httpClient.post<void>('/auth/password-reset/request', { email });
+    await this.client.post<void>('/auth/password-reset/request', { email });
   }
 
   async resetPassword(token: string, password: string): Promise<void> {
-    await httpClient.post<void>('/auth/password-reset/confirm', { token, password });
+    await this.client.post<void>('/auth/password-reset/confirm', { token, password });
   }
 
   async getCurrentOrNull(): Promise<User | null> {
     try {
-      const { user, impersonatedBy } = await httpClient.get<{
+      const { user, impersonatedBy } = await this.client.get<{
         user: UserDto;
         impersonatedBy?: { id: string; displayName: string } | null;
       }>('/auth/me', { timeoutMs: 12000 });

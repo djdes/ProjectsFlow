@@ -100,6 +100,7 @@ import {
   AssigneeNotSharedMemberError,
   TaskNotFoundError,
   TaskMergeError,
+  TaskDependencyError,
   TaskTemplateNotFoundError,
   InboxOwnerRequiredError,
 } from '../../domain/task/errors.js';
@@ -129,6 +130,7 @@ import {
 import {
   LlmDeviceAuthUnavailableError,
   LlmDeviceLoginNotFoundError,
+  LlmEmptyResponseError,
   LlmInvalidSettingsError,
   LlmNotConnectedError,
   LlmRateLimitedError,
@@ -136,6 +138,12 @@ import {
   LlmUpstreamBlockedError,
   LlmUpstreamError,
 } from '../../domain/llm/errors.js';
+import {
+  EmptyTranslatableContentError,
+  InvalidTranslationLocaleError,
+  TranslatableContentTooLongError,
+  TranslationUnavailableError,
+} from '../../domain/translation/ContentTranslation.js';
 import {
   AssignmentNotFoundError,
   EmployeeNotFoundError,
@@ -568,6 +576,10 @@ export function errorHandler(
     res.status(err.status).json({ error: err.code, message: err.message });
     return;
   }
+  if (err instanceof TaskDependencyError) {
+    res.status(err.status).json({ error: err.code, message: err.message });
+    return;
+  }
   if (err instanceof TaskNotFoundError) {
     res.status(404).json({ error: 'task_not_found' });
     return;
@@ -783,6 +795,28 @@ export function errorHandler(
   }
   if (err instanceof LlmUpstreamBlockedError || err instanceof LlmUpstreamError) {
     res.status(502).json({ error: 'llm_upstream_error', message: err.message });
+    return;
+  }
+  if (err instanceof LlmEmptyResponseError) {
+    res.status(502).json({ error: 'llm_empty_response', message: err.message });
+    return;
+  }
+
+  // Автоперевод описаний задач и комментариев (db/199).
+  if (err instanceof InvalidTranslationLocaleError) {
+    res.status(400).json({ error: 'invalid_translation_locale', message: err.message });
+    return;
+  }
+  if (err instanceof EmptyTranslatableContentError) {
+    res.status(400).json({ error: 'empty_translatable_content', message: err.message });
+    return;
+  }
+  if (err instanceof TranslatableContentTooLongError) {
+    res.status(400).json({ error: 'translatable_content_too_long', message: err.message });
+    return;
+  }
+  if (err instanceof TranslationUnavailableError) {
+    res.status(503).json({ error: 'translation_unavailable', message: err.message });
     return;
   }
 

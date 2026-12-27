@@ -279,7 +279,7 @@ export function ProjectVersionsDialog({
                     : `Типы: ${visibleFields.size}`}
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="max-h-[65vh] w-64 overflow-y-auto">
+              <DropdownMenuContent align="end" className="max-h-[65dvh] w-64 overflow-y-auto">
                 <DropdownMenuLabel>Тип изменения</DropdownMenuLabel>
                 <DropdownMenuCheckboxItem
                   checked={visibleFields.size === ALL_VERSION_FIELDS.length}
@@ -315,7 +315,7 @@ export function ProjectVersionsDialog({
                     : taskOptions.find((task) => task.id === taskFilter)?.title ?? 'Задача'}
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="max-h-[65vh] w-72 overflow-y-auto">
+              <DropdownMenuContent align="end" className="max-h-[65dvh] w-72 overflow-y-auto">
                 <DropdownMenuLabel>Задача</DropdownMenuLabel>
                 <DropdownMenuRadioGroup value={taskFilter} onValueChange={setTaskFilter}>
                   <DropdownMenuRadioItem value="all">Все задачи</DropdownMenuRadioItem>
@@ -339,7 +339,7 @@ export function ProjectVersionsDialog({
                       'Автор'}
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="max-h-[65vh] w-60 overflow-y-auto">
+              <DropdownMenuContent align="end" className="max-h-[65dvh] w-60 overflow-y-auto">
                 <DropdownMenuLabel>Кем изменено</DropdownMenuLabel>
                 <DropdownMenuRadioGroup value={actorFilter} onValueChange={setActorFilter}>
                   <DropdownMenuRadioItem value="all">Все</DropdownMenuRadioItem>

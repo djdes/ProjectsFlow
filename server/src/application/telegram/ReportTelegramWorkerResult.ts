@@ -36,11 +36,13 @@ type Deps = {
 const RETRY_MS = 60_000;
 const CLAIM_MS = 5 * 60_000;
 const COMMIT_WAIT_MS = 5 * 60_000;
+const RECONCILE_INTERVAL_MS = 5 * 60_000;
 const compact = (text: string, max: number): string =>
   text.replace(/\s+/g, ' ').replace(/[*_`#]/g, '').trim().slice(0, max);
 
 export class ReportTelegramWorkerResult {
   private running = false;
+  private lastReconcileAt: number | null = null;
 
   constructor(private readonly deps: Deps) {}
 
@@ -53,7 +55,7 @@ export class ReportTelegramWorkerResult {
     await requireDispatcherAccess(this.deps, task.projectId, actorUserId);
     if (task.status !== 'done' && task.status !== 'pending_approval') return;
     await this.enqueue(task, destination);
-    this.wake();
+    this.wakeDue();
   }
 
   private async destination(task: Task): Promise<WorkerResultDestination | null> {
@@ -70,22 +72,36 @@ export class ReportTelegramWorkerResult {
     await this.deps.outbox.enqueue({ ...destination, id: this.deps.idGen(), completionKey: completion.key, requestedAt: this.deps.now() });
   }
 
-  // Recover queued/failed deliveries on startup and between requests.
+  // Deliver already-queued outbox rows without running the heavier recovery scan.
+  readonly wakeDue = (): void => {
+    void this.deliverPending({ reconcile: false }).catch((error: unknown) =>
+      console.warn('[telegram-worker-result] delivery failed', error),
+    );
+  };
+
+  // Recover queued/failed deliveries on startup and periodically between requests.
   readonly wake = (): void => {
     void this.deliverPending().catch((error: unknown) =>
       console.warn('[telegram-worker-result] delivery failed', error),
     );
   };
 
-  async deliverPending(): Promise<void> {
+  async deliverPending(opts?: { readonly reconcile?: boolean }): Promise<void> {
     if (this.running) return;
     this.running = true;
     try {
-      for (const taskId of await this.deps.outbox.listRecoverable(this.deps.now(), 500)) {
-        const task = await this.deps.tasks.getById(taskId);
-        if (!task || task.deletedAt || !['done', 'pending_approval'].includes(task.status)) continue;
-        const destination = await this.destination(task);
-        if (destination) await this.enqueue(task, destination);
+      const now = this.deps.now();
+      const shouldReconcile =
+        opts?.reconcile ??
+        (this.lastReconcileAt === null || now.getTime() - this.lastReconcileAt >= RECONCILE_INTERVAL_MS);
+      if (shouldReconcile) {
+        this.lastReconcileAt = now.getTime();
+        for (const taskId of await this.deps.outbox.listRecoverable(now, 500)) {
+          const task = await this.deps.tasks.getById(taskId);
+          if (!task || task.deletedAt || !['done', 'pending_approval'].includes(task.status)) continue;
+          const destination = await this.destination(task);
+          if (destination) await this.enqueue(task, destination);
+        }
       }
       const due = await this.deps.outbox.listDue(this.deps.now(), 20);
       for (const origin of due) await this.deliver(origin);

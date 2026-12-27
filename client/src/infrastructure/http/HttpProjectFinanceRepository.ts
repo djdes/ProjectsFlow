@@ -10,7 +10,7 @@ import type {
   IncomeInput,
   ProjectFinanceRepository,
 } from '@/application/finance/FinanceRepository';
-import { httpClient } from './httpClient';
+import { httpClient, type HttpClient } from './httpClient';
 
 type FinanceDto = {
   laborTotalKopecks: number;
@@ -86,15 +86,17 @@ function fromDto(dto: FinanceDto): ProjectFinance {
 }
 
 export class HttpProjectFinanceRepository implements ProjectFinanceRepository {
+  constructor(private readonly client: HttpClient = httpClient) {}
+
   async getSummary(projectId: string): Promise<ProjectFinance> {
-    const { finance } = await httpClient.get<{ finance: FinanceDto }>(
+    const { finance } = await this.client.get<{ finance: FinanceDto }>(
       `/projects/${projectId}/finance/summary`,
     );
     return fromDto(finance);
   }
 
   async assign(projectId: string, input: AssignInput): Promise<void> {
-    await httpClient.post<unknown>(`/projects/${projectId}/finance/assignments`, input);
+    await this.client.post<unknown>(`/projects/${projectId}/finance/assignments`, input);
   }
 
   async updateAssignment(
@@ -102,33 +104,33 @@ export class HttpProjectFinanceRepository implements ProjectFinanceRepository {
     assignmentId: string,
     patch: { allocationPercent?: number; startedAt?: string; endedAt?: string | null },
   ): Promise<void> {
-    await httpClient.patch<unknown>(
+    await this.client.patch<unknown>(
       `/projects/${projectId}/finance/assignments/${assignmentId}`,
       patch,
     );
   }
 
   async removeAssignment(projectId: string, assignmentId: string): Promise<void> {
-    await httpClient.delete<void>(`/projects/${projectId}/finance/assignments/${assignmentId}`);
+    await this.client.delete<void>(`/projects/${projectId}/finance/assignments/${assignmentId}`);
   }
 
   async addExpense(projectId: string, input: ExpenseInput): Promise<void> {
-    await httpClient.post<unknown>(`/projects/${projectId}/finance/expenses`, input);
+    await this.client.post<unknown>(`/projects/${projectId}/finance/expenses`, input);
   }
 
   async deleteExpense(projectId: string, id: string): Promise<void> {
-    await httpClient.delete<void>(`/projects/${projectId}/finance/expenses/${id}`);
+    await this.client.delete<void>(`/projects/${projectId}/finance/expenses/${id}`);
   }
 
   async addIncome(projectId: string, input: IncomeInput): Promise<void> {
-    await httpClient.post<unknown>(`/projects/${projectId}/finance/incomes`, input);
+    await this.client.post<unknown>(`/projects/${projectId}/finance/incomes`, input);
   }
 
   async deleteIncome(projectId: string, id: string): Promise<void> {
-    await httpClient.delete<void>(`/projects/${projectId}/finance/incomes/${id}`);
+    await this.client.delete<void>(`/projects/${projectId}/finance/incomes/${id}`);
   }
 
   async setVisibility(projectId: string, visibility: 'owner' | 'members'): Promise<void> {
-    await httpClient.put<unknown>(`/projects/${projectId}/finance/visibility`, { visibility });
+    await this.client.put<unknown>(`/projects/${projectId}/finance/visibility`, { visibility });
   }
 }

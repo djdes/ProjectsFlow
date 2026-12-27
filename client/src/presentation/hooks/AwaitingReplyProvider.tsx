@@ -25,6 +25,28 @@ const AwaitingReplyContext = createContext<AwaitingReply | null>(null);
 // Подсветка карточек на досках и фильтр «Ответить» во «Входящих» читают один список: так
 // руководитель видит вопросы и в чужих задачах, которых нет в его собственных лентах.
 // Обновление — как у UnreadTasksProvider: переход, возврат во вкладку, realtime-события.
+function sameAwaitingReplyList(
+  prev: readonly AwaitingReplyTask[],
+  next: readonly AwaitingReplyTask[],
+): boolean {
+  if (prev.length !== next.length) return false;
+  for (let i = 0; i < prev.length; i += 1) {
+    const a = prev[i]!;
+    const b = next[i]!;
+    if (
+      a.id !== b.id ||
+      a.question.commentId !== b.question.commentId ||
+      a.question.excerpt !== b.question.excerpt ||
+      a.question.askedAt?.getTime() !== b.question.askedAt?.getTime() ||
+      a.status !== b.status ||
+      a.description !== b.description
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
 export function AwaitingReplyProvider({ children }: { children: React.ReactNode }): React.ReactElement {
   const { taskAssigneeRepository } = useContainer();
   const [tasks, setTasks] = useState<readonly AwaitingReplyTask[]>([]);
@@ -34,7 +56,11 @@ export function AwaitingReplyProvider({ children }: { children: React.ReactNode 
     const request = ++requestSequence.current;
     taskAssigneeRepository
       .listAwaitingReply()
-      .then(list => { if (request === requestSequence.current) setTasks(list); })
+      .then((list) => {
+        if (request === requestSequence.current) {
+          setTasks((prev) => (sameAwaitingReplyList(prev, list) ? prev : list));
+        }
+      })
       .catch(() => {
         // Тихо: подсветка — подсказка, а не повод показывать ошибку поверх работы.
       });

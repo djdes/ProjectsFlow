@@ -9,7 +9,7 @@ export const READ_REFRESHED_EVENT = 'pf:read-refreshed';
 // перестаёт считать известное свежим, и экраны, перечитывая, идут в сеть.
 export const REFRESH_REQUESTED_EVENT = 'pf:refresh-requested';
 
-export type ReadRefreshTopic = 'inbox' | 'projects' | 'tasks' | 'members' | 'other';
+export type ReadRefreshTopic = 'inbox' | 'projects' | 'tasks' | 'members' | 'workspaces' | 'other';
 
 const COALESCE_MS = 40;
 let pending: ReturnType<typeof setTimeout> | null = null;

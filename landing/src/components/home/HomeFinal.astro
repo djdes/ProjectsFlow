@@ -1,25 +1,28 @@
 ---
 // Финальный призыв. Вошедшему — «Открыть приложение» вместо регистрации и входа.
-import { FINAL } from '@/data/home';
+import { getLandingBundle, type LandingLocale } from '@/data/i18n';
 import HomeArrow from './HomeArrow.astro';
 import HomeLogo from './HomeLogo.astro';
 import Words from './Words.astro';
 
 interface Props {
   appBase: string;
+  locale?: LandingLocale;
 }
-const { appBase } = Astro.props;
+const { appBase, locale = 'ru' } = Astro.props;
+const { final, ui } = getLandingBundle(locale);
+const fn = ui.final;
 ---
 
 <section id="start" class="final" aria-labelledby="final-title">
   <div class="halo final__glow" aria-hidden="true"></div>
   <div class="wrap final__in">
     <span class="final__mark rb" aria-hidden="true"><HomeLogo /></span>
-    <h2 id="final-title" class="h1 final__title rw"><Words parts={[{ text: FINAL.titleA }, { text: FINAL.titleB, dim: true }]} /></h2>
+    <h2 id="final-title" class="h1 final__title rw"><Words parts={[{ text: final.titleA }, { text: final.titleB, dim: true }]} /></h2>
     <div class="actions rb" style="--d:300ms">
-      <a class="btn btn--solid" href={`${appBase}/register`} data-auth-anon>Начать бесплатно<span class="btn__ic" aria-hidden="true"><HomeArrow /></span></a>
-      <a class="btn btn--line" href={`${appBase}/login`} data-auth-anon>Войти<span class="btn__ic" aria-hidden="true"><HomeArrow /></span></a>
-      <a class="btn btn--solid" href={`${appBase}/`} data-auth-authed>Открыть приложение<span class="btn__ic" aria-hidden="true"><HomeArrow /></span></a>
+      <a class="btn btn--solid" href={`${appBase}/register`} data-auth-anon>{fn.startFree}<span class="btn__ic" aria-hidden="true"><HomeArrow /></span></a>
+      <a class="btn btn--line" href={`${appBase}/login`} data-auth-anon>{fn.login}<span class="btn__ic" aria-hidden="true"><HomeArrow /></span></a>
+      <a class="btn btn--solid" href={`${appBase}/`} data-auth-authed>{fn.openApp}<span class="btn__ic" aria-hidden="true"><HomeArrow /></span></a>
     </div>
   </div>
 </section>

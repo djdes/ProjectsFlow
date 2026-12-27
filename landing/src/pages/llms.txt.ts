@@ -3,7 +3,8 @@
 // из тех же data-файлов и коллекции блога, что и видимые страницы.
 // Без этого файла адрес отдавал оболочку приложения (HTML с кодом 200).
 import type { APIRoute } from 'astro';
-import { getCollection } from 'astro:content';
+import { sections } from '@/data/library';
+import { publishedPosts } from '@/lib/posts';
 import { FAQ } from '@/data/faq';
 import { PLANS, formatRub } from '@/data/pricing';
 import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from '@/data/site';
@@ -12,9 +13,7 @@ import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from '@/data/site';
 const oneLine = (s: string): string => s.replace(/\s+/g, ' ').trim();
 
 export const GET: APIRoute = async () => {
-  const posts = (await getCollection('blog', ({ data }) => !data.draft)).sort(
-    (a, b) => b.data.date.valueOf() - a.data.date.valueOf(),
-  );
+  const posts = await publishedPosts();
 
   const lines: string[] = [
     `# ${SITE_NAME}`,
@@ -24,6 +23,8 @@ export const GET: APIRoute = async () => {
     '## Страницы',
     '',
     `- [Главная](${SITE_URL}/): что умеет платформа, тарифы, вопросы и ответы`,
+    `- [Тарифы](${SITE_URL}/pricing/): сравнение планов и расчёт расходов за несколько месяцев`,
+    ...sections.map(s => '- [' + s.name + '](' + SITE_URL + '/' + s.id + '/): ' + s.description),
     `- [Блог](${SITE_URL}/blog/): статьи о создании продуктов с AI`,
     '',
     '## Тарифы',

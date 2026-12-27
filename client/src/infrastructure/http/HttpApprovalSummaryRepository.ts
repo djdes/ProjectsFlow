@@ -12,7 +12,7 @@ import type {
   ApprovalScreenshotViewport,
   ApprovalSummary,
 } from '@/domain/approval/ApprovalSummary';
-import { httpClient } from './httpClient';
+import { httpClient, type HttpClient } from './httpClient';
 import { commentFromDto, fromDto, type CommentDto, type TaskDto } from './HttpTaskRepository';
 
 type ChecklistItemDto = {
@@ -105,7 +105,7 @@ function mapPr(raw: PrInfoDto | null | undefined): ApprovalPrInfo | null {
 }
 
 export class HttpApprovalSummaryRepository implements ApprovalSummaryRepository {
-  constructor(private readonly client: Pick<typeof httpClient, 'get' | 'post'> = httpClient) {}
+  constructor(private readonly client: HttpClient = httpClient) {}
 
   async get(projectId: string, taskId: string): Promise<ApprovalSummary> {
     const dto = await this.client.get<ApprovalSummaryDto>(

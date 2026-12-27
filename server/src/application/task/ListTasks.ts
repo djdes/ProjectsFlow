@@ -42,9 +42,11 @@ export class ListTasks {
       : all;
 
     const ids = tasks.map((t) => t.id);
-    const commitCounts = await this.deps.taskCommits.countsByTasks(ids);
-    const attachmentCounts = await this.deps.attachments.countsByTasks(ids);
-    const commentCounts = await this.deps.comments.countsByTasks(ids);
+    const [commitCounts, attachmentCounts, commentCounts] = await Promise.all([
+      this.deps.taskCommits.countsByTasks(ids),
+      this.deps.attachments.countsByTasks(ids),
+      this.deps.comments.countsByTasks(ids),
+    ]);
     return tasks.map((t) => {
       const canEdit = t.assignee.userId === ownerUserId || hasOwnerRights(membership.role);
       return {
