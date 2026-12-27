@@ -115,6 +115,8 @@ import type { UsageRepository } from "@/application/usage/UsageRepository";
 import type { AiConversationRepository } from "@/application/ai-chat/AiConversationRepository";
 import type { AiActionBatchRepository } from "@/application/ai-action/AiActionBatchRepository";
 import { HttpAiActionBatchRepository } from "@/infrastructure/http/HttpAiActionBatchRepository";
+import type { IdeaPlannerRepository } from '@/application/ai-planner/IdeaPlannerRepository';
+import { HttpIdeaPlannerRepository } from '@/infrastructure/http/HttpIdeaPlannerRepository';
 import { HttpDeploymentRepository } from '@/infrastructure/http/HttpDeploymentRepository';
 import type { DeploymentRepository } from '@/application/deployment/DeploymentRepository';
 import { HttpApprovalSummaryRepository } from '@/infrastructure/http/HttpApprovalSummaryRepository';
@@ -166,6 +168,7 @@ type Container = {
   aiConversationRepository: AiConversationRepository;
   imageGenerationRepository: ImageGenerationRepository;
   aiActionBatchRepository: AiActionBatchRepository;
+  ideaPlannerRepository: IdeaPlannerRepository;
   improveTaskDescription: ImproveTaskDescription;
   mergeTasks: MergeTasks;
   composeTasks: ComposeTasks;
@@ -282,6 +285,7 @@ function buildContainer(): Container {
     aiConversationRepository: aiConversationRepo,
     imageGenerationRepository: new HttpImageGenerationRepository(),
     aiActionBatchRepository: aiActionBatchRepo,
+    ideaPlannerRepository: new HttpIdeaPlannerRepository(),
     improveTaskDescription: new ImproveTaskDescription(aiPromptRepo),
     mergeTasks: new MergeTasks(new HttpTaskMergeRepository(), aiPromptRepo),
     composeTasks: new ComposeTasks(aiPromptRepo),
@@ -358,6 +362,7 @@ export function WorkspaceContainerProvider({ workspaceId, children }: { workspac
       reorderFavoriteProjects: new ReorderFavoriteProjects(projectRepository),
       resolveDestructiveTargets: new ResolveDestructiveTargets(taskRepository),
       mergeTasks: new MergeTasks(new HttpTaskMergeRepository(client), parent.aiPromptRepository),
+      ideaPlannerRepository: new HttpIdeaPlannerRepository(client),
     };
   }, [parent, workspaceId]);
   return <ContainerCtx.Provider value={scoped}>{children}</ContainerCtx.Provider>;

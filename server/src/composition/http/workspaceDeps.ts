@@ -13,6 +13,10 @@ import { DrizzleApprovalSummaryRepository } from '../../infrastructure/repositor
 import { DrizzleDesktopNoteRepository } from '../../infrastructure/repositories/DrizzleDesktopNoteRepository.js';
 import { DrizzleWorkspaceTaskTemplateRepository } from '../../infrastructure/repositories/DrizzleWorkspaceTaskTemplateRepository.js';
 import { GetApprovalSummary } from '../../application/approval-summary/GetApprovalSummary.js';
+import { ApplyIdeaPlan } from '../../application/ai-planner/ApplyIdeaPlan.js';
+import { PlanIdeaIntoGraph } from '../../application/ai-planner/PlanIdeaIntoGraph.js';
+import { GetKbDocument } from '../../application/kb/GetKbDocument.js';
+import { ListKbDocuments } from '../../application/kb/ListKbDocuments.js';
 import { GetInviteByToken } from '../../application/project/GetInviteByToken.js';
 import { GetProjectActivity } from '../../application/project/GetProjectActivity.js';
 import { GetProjectViewsAnalytics } from '../../application/project/GetProjectViewsAnalytics.js';
@@ -42,7 +46,7 @@ import { db } from '../../infrastructure/db/index.js';
 import { idGenerator } from '../../infrastructure/id/idGenerator.js';
 import { now, projectInviteRepo, projectMemberRepo, projectRepo, projectSharingRepo, projectViewRepo, recentTaskViewRepo, resolveActiveWorkspace, resolveWorkspaceId, userRepo, workerPolicy, workspaceInviteRepo, workspaceProjectAccessRepo, workspaceRepo, workspaceService } from '../core.js';
 import { activityRecorder, activityRepo, getActivityFeed, notificationActionStates, notificationAlerts, notificationHub, notificationRepo, notifyStatusChanged, notifyTaskChanged, pushNotificationDispatcher, pushSubscriptionRepo, realtimeHub, vapidKeys } from '../notifications.js';
-import { agentRateLimiter, appBaseUrl, attachmentStorage, automationRepo, commentAcknowledgementRepo, createWorkspaceInvite, deliverWorkspaceInvites, hiddenTaskIds, llmTextGenerator, projectNotifier, resolveDefaultDispatcher, resolveTaskOrigin, taskApprovalService, taskAttachmentRepo, taskCommentRepo, taskCommitRepo, taskRepo, taskVersionRepo, telegramGroupMembers, telegramWorkGroups, workspaceNeighborsRepo, mayEmailInvite } from '../taskServices.js';
+import { agentRateLimiter, aiPromptLlm, appBaseUrl, attachmentStorage, automationRepo, commentAcknowledgementRepo, createWorkspaceInvite, deliverWorkspaceInvites, hiddenTaskIds, kbStore, llmTextGenerator, manageProjectRepositoryCode, projectNotifier, resolveDefaultDispatcher, resolveTaskOrigin, taskApprovalService, taskAttachmentRepo, taskCommentRepo, taskCommitRepo, taskRepo, taskVersionRepo, telegramGroupMembers, telegramWorkGroups, workspaceNeighborsRepo, mayEmailInvite } from '../taskServices.js';
 import { submitSupportTicket } from '../messaging.js';
 import { telegramGroupOnboarding } from '../telegramComposer.js';
 import { MAX_SITE_BYTES, SITE_BASE_DOMAIN, appAnalyticsRuntime, appBackendRepo, appDashboardSettingsRepo, appRuntime, getAppBackendStatus, getAppTraffic, manageAppAuthProviders, provisionAppBackend, siteArtifactRepo, siteArtifactStorage } from '../sitesAndApps.js';
@@ -64,6 +68,41 @@ export const approvalSummaryHttpDeps: AppDeps['approvalSummary'] = {
     llm: llmTextGenerator,
     log: (message) => console.warn(message),
   }),
+};
+
+export const aiPlannerHttpDeps: AppDeps['aiPlanner'] = {
+  planIdea: new PlanIdeaIntoGraph({
+    projects: projectRepo,
+    members: projectMemberRepo,
+    llm: aiPromptLlm,
+    repositoryCode: manageProjectRepositoryCode,
+    listKbDocuments: new ListKbDocuments({
+      projects: projectRepo,
+      members: projectMemberRepo,
+      kb: kbStore,
+    }),
+    getKbDocument: new GetKbDocument({
+      projects: projectRepo,
+      members: projectMemberRepo,
+      kb: kbStore,
+    }),
+  }),
+  applyPlan: new ApplyIdeaPlan({
+    projects: projectRepo,
+    members: projectMemberRepo,
+    createTask: new CreateTask({
+      resolveOrigin: resolveTaskOrigin,
+      approval: taskApprovalService,
+      workerPolicy,
+      projects: projectRepo,
+      members: projectMemberRepo,
+      tasks: taskRepo,
+      idGen: idGenerator,
+      activityRecorder,
+    }),
+    notifyTaskChanged,
+  }),
+  rateLimiter: agentRateLimiter,
 };
 
 export const workspaceTaskTemplatesHttpDeps: AppDeps['workspaceTaskTemplates'] = {

@@ -28,7 +28,7 @@ import './composition/overview.js';
 import { antiCloneHttpDeps } from './composition/antiClone.js';
 import { deploymentHttpDeps, appErrorsHttpDeps, imageGenerationHttpDeps, workspaceScopeHttpDeps, requestMemoScopeHttpDeps, emailActionsHttpDeps, mailingHttpDeps, telegramDigestActionsHttpDeps, authHttpDeps, userHttpDeps, fileSyncHttpDeps, liveHttpDeps, chatHttpDeps, aiConversationsHttpDeps, aiActionBatchesHttpDeps } from './composition/http/coreDeps.js';
 import { projectsHttpDeps } from './composition/http/projectsDeps.js';
-import { approvalSummaryHttpDeps, workspaceTaskTemplatesHttpDeps, pushHttpDeps, desktopNotesHttpDeps, projectSharingHttpDeps, workspacesHttpDeps, activityHttpDeps, notificationsHttpDeps, recentTaskViewsHttpDeps, projectAnalyticsHttpDeps, helpHttpDeps, invitesHttpDeps, publicHttpDeps, siteHttpDeps, appBackendHttpDeps, appTrafficHttpDeps } from './composition/http/workspaceDeps.js';
+import { aiPlannerHttpDeps, approvalSummaryHttpDeps, workspaceTaskTemplatesHttpDeps, pushHttpDeps, desktopNotesHttpDeps, projectSharingHttpDeps, workspacesHttpDeps, activityHttpDeps, notificationsHttpDeps, recentTaskViewsHttpDeps, projectAnalyticsHttpDeps, helpHttpDeps, invitesHttpDeps, publicHttpDeps, siteHttpDeps, appBackendHttpDeps, appTrafficHttpDeps } from './composition/http/workspaceDeps.js';
 import { integrationsHttpDeps, automationHttpDeps, siteEditorHttpDeps, searchHttpDeps, telegramHttpDeps, llmHttpDeps, adminHttpDeps, financeHttpDeps, secretsHttpDeps, monitoringHttpDeps, kbHttpDeps } from './composition/http/integrationsDeps.js';
 import { tasksHttpDeps } from './composition/http/tasksDeps.js';
 import { digestHttpDeps, telemetryHttpDeps, meStatsHttpDeps, assigneesHttpDeps } from './composition/http/assigneesDeps.js';
@@ -55,6 +55,7 @@ const { app, devProxyUpgrade } = createApp({
   aiActionBatches: aiActionBatchesHttpDeps,
   projects: projectsHttpDeps,
   approvalSummary: approvalSummaryHttpDeps,
+  aiPlanner: aiPlannerHttpDeps,
   workspaceTaskTemplates: workspaceTaskTemplatesHttpDeps,
   push: pushHttpDeps,
   desktopNotes: desktopNotesHttpDeps,

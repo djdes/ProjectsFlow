@@ -85,6 +85,9 @@ const WRITE_SCOPES: ReadonlyArray<readonly [RegExp, (match: RegExpMatchArray) =>
   // A task and everything in it (comments, checklist, attachments, approval, commits): every
   // task list — a task may move to another project — and the counts shown with projects.
   [/^\/projects\/[^/]+\/tasks(\/|$)/, () => taskLists(null)],
+  // AI idea planner: generating a plan does not mutate tasks; applying creates tasks in that project.
+  [/^\/projects\/[^/]+\/ai\/plan-idea$/, () => null],
+  [/^\/projects\/([^/]+)\/ai\/plan-idea\/apply$/, (m) => taskLists(m[1]!)],
 ];
 
 export function readCachePolicy(path: string): ReadPolicy | null {
