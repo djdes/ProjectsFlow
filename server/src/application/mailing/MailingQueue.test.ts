@@ -222,3 +222,16 @@ test('test send goes only to the admin, marked as a test, and is rate limited', 
   await assert.rejects(h.service.sendTest(content, admin), (e: unknown) => e instanceof MailingError && e.code === 'test_rate_limited');
   assert.equal(h.rows.length, 0, 'a test does not touch the campaign queue');
 });
+
+test('RunMailingQueue short-circuits idle ticks when no campaign is sending', async () => {
+  const h = harness(people(1));
+  let touchedQueue = false;
+  h.repo.hasSendingCampaign = async () => false;
+  h.repo.failStaleClaims = async () => { touchedQueue = true; return 0; };
+  h.repo.countSentSince = async () => { touchedQueue = true; return 0; };
+  h.repo.claimDue = async () => { touchedQueue = true; return []; };
+  h.repo.completeDrained = async () => { touchedQueue = true; return 0; };
+  const stats = await h.queue.run();
+  assert.deepEqual(stats, { sent: 0, failed: 0, skipped: 0, retried: 0 });
+  assert.equal(touchedQueue, false);
+});

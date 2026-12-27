@@ -2,6 +2,7 @@ import express, { Router, type Request, type Response, type NextFunction } from 
 import { z } from 'zod';
 import { APP_ERROR_LEVELS, type AppErrorReports } from '../../application/app-errors/AppErrorReports.js';
 import { requireAgentToken } from '../middleware/requireAgentToken.js';
+import { requireAdmin } from '../middleware/requireAdmin.js';
 import type { AuthenticateAgentToken } from '../../application/agent/AuthenticateAgentToken.js';
 
 const ingestSchema = z.object({
@@ -42,9 +43,9 @@ export function appErrorIngestRouter(service: AppErrorReports): Router {
 export function appErrorAgentRouter(service: AppErrorReports, authenticate: AuthenticateAgentToken): Router {
   const r = Router();
   r.use(requireAgentToken(authenticate));
+  r.use(requireAdmin);
   r.get('/', async (req: Request, res: Response, next: NextFunction) => {
     try {
-      if (req.user?.isAdmin !== true) { res.status(403).json({ error: 'admin_required' }); return; }
       const q = z.object({
         program: z.string().trim().max(100).optional(),
         query: z.string().trim().max(200).optional(),

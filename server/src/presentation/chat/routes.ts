@@ -2,17 +2,20 @@ import { Router, type Request, type Response } from 'express';
 import multer from 'multer';
 import { requireAuth } from '../middleware/requireAuth.js';
 import type { ChatService, SendAttachmentDescriptor } from '../../application/chat/ChatService.js';
-import type { ChatEventHub } from '../../infrastructure/realtime/ChatEventHub.js';
+import type { ChatEventSubscriber } from '../../application/chat/ChatEventPublisher.js';
 import type { AttachmentStorage } from '../../application/task/AttachmentStorage.js';
 import type { ChatStreamEvent } from '../../domain/chat/ChatEvent.js';
 import { inlineImageType, storedMimeType } from '../../domain/files/userFileMime.js';
 import { contentDisposition } from '../contentDisposition.js';
 import { applyUserFileHeaders } from '../userFileHeaders.js';
 import { editMessageSchema, reactionSchema, markReadSchema } from './schemas.js';
+import { sseConnections } from '../sseConnections.js';
+
+const MAX_BUFFERED_CHAT_EVENTS = 2000;
 
 export type ChatRouterDeps = {
   readonly service: ChatService;
-  readonly chatEventHub: ChatEventHub;
+  readonly chatEventHub: ChatEventSubscriber;
   readonly storage: AttachmentStorage;
   readonly idGen: () => string;
   readonly maxAttachmentBytes: number;
@@ -227,15 +230,41 @@ export function chatRouter(deps: ChatRouterDeps): Router {
     });
     res.write('retry: 5000\n\n');
 
+    let closed = false;
+    let heartbeat: ReturnType<typeof setInterval> | null = null;
+    let unsubscribe = (): void => {};
+    const buffered: ChatStreamEvent[] = [];
+    const untrack = sseConnections.track(res);
+    const cleanup = (): void => {
+      if (closed) return;
+      closed = true;
+      if (heartbeat) {
+        clearInterval(heartbeat);
+        heartbeat = null;
+      }
+      untrack();
+      unsubscribe();
+      buffered.length = 0;
+    };
+    res.on('close', cleanup);
+
+    const safeWrite = (chunk: string): void => {
+      if (closed || res.writableEnded) return;
+      res.write(chunk);
+    };
     const writeEvent = (e: ChatStreamEvent): void => {
-      res.write(`event: chat\ndata: ${JSON.stringify(e)}\n\n`);
+      safeWrite(`event: chat\ndata: ${JSON.stringify(e)}\n\n`);
     };
 
-    let closed = false;
-    const buffered: ChatStreamEvent[] = [];
     let replaying = true;
-    const unsubscribe = deps.chatEventHub.subscribe(workspaceId, (event) => {
+    unsubscribe = deps.chatEventHub.subscribe(workspaceId, (event) => {
+      if (closed || res.writableEnded) return;
       if (replaying) {
+        if (buffered.length >= MAX_BUFFERED_CHAT_EVENTS) {
+          cleanup();
+          if (!res.writableEnded) res.end();
+          return;
+        }
         buffered.push(event);
         return;
       }
@@ -246,42 +275,39 @@ export function chatRouter(deps: ChatRouterDeps): Router {
     try {
       const PAGE = 100;
       for (;;) {
+        if (closed || res.writableEnded) return;
         const page = await svc.listMessages(workspaceId, uid(req), {
           afterSeq: lastReplayedSeq,
           limit: PAGE,
         });
+        if (closed || res.writableEnded) return;
         if (page.length === 0) break;
         for (const m of page) {
+          if (closed || res.writableEnded) return;
           writeEvent({ kind: 'message_added', message: m });
           if (m.seq > lastReplayedSeq) lastReplayedSeq = m.seq;
         }
         if (page.length < PAGE) break;
       }
     } catch {
-      if (!closed) {
-        closed = true;
-        unsubscribe();
-        res.end();
-      }
+      cleanup();
+      if (!res.writableEnded) res.end();
       return;
     }
+
+    if (closed || res.writableEnded) return;
 
     replaying = false;
     // dedup: события из буфера с seq уже отданными в replay пропускаем (по message.seq).
     for (const e of buffered) {
+      if (closed || res.writableEnded) return;
       if (e.kind === 'message_added' && e.message.seq <= lastReplayedSeq) continue;
       writeEvent(e);
     }
     buffered.length = 0;
 
-    const heartbeat = setInterval(() => res.write(': ping\n\n'), 25_000);
-
-    req.on('close', () => {
-      if (closed) return;
-      closed = true;
-      clearInterval(heartbeat);
-      unsubscribe();
-    });
+    heartbeat = setInterval(() => safeWrite(': ping\n\n'), 25_000);
+    heartbeat.unref();
   });
 
   return router;

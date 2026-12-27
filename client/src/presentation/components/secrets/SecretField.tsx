@@ -108,10 +108,10 @@ export function SecretField({ projectId, fieldLabel, vaultRef, onChange, editabl
             readOnly
             className="font-mono"
           />
-          <Button size="icon" variant="outline" onClick={handleReveal} disabled={loading} aria-label="Reveal">
+          <Button size="icon" variant="outline" onClick={handleReveal} disabled={loading} aria-label="Показать">
             {revealed ? <EyeOff /> : <Eye />}
           </Button>
-          <Button size="icon" variant="outline" onClick={handleCopy} disabled={loading} aria-label="Copy">
+          <Button size="icon" variant="outline" onClick={handleCopy} disabled={loading} aria-label="Копировать">
             <Copy />
           </Button>
           {editable && (

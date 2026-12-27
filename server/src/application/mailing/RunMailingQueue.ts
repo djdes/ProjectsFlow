@@ -41,6 +41,9 @@ export class RunMailingQueue {
     this.running = true;
     try {
       const { repo } = this.deps;
+      if (repo.hasSendingCampaign && !(await repo.hasSendingCampaign())) {
+        return stats;
+      }
       const start = this.deps.now();
       await repo.failStaleClaims(new Date(start.getTime() - MAILING_STALE_CLAIM_MS), STALE_CLAIM_ERROR);
       const budget = mailingBudget(this.deps.perMinute, await repo.countSentSince(new Date(start.getTime() - 60_000)));

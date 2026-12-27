@@ -71,6 +71,8 @@ export const reportTelegramWorkerResult = new ReportTelegramWorkerResult({
   idGen: idGenerator,
 });
 // Durable retries and reconciliation also recover completions missed during a deploy.
+// Startup runs full reconciliation; the 15s timer polls due outbox rows and only
+// runs listRecoverable reconciliation every 5 minutes (see ReportTelegramWorkerResult).
 reportTelegramWorkerResult.wake();
 export const notifyIncidentGroup = new NotifyIncidentGroup({
   tasks: taskRepo,
@@ -86,7 +88,7 @@ export const notifyIncidentGroup = new NotifyIncidentGroup({
   },
   ralphQuestionMessages: telegramRalphQuestionRepo,
 });
-setInterval(reportTelegramWorkerResult.wake, 15_000).unref();
+export const telegramWorkerResultTimer = setInterval(reportTelegramWorkerResult.wake, 15_000).unref();
 // Пространства пользователя для выбора, куда бот кладёт задачи без проекта (db/164).
 export const listWorkspaceOptionsForUser = async (userId: string) =>
   (await workspaceRepo.listForUser(userId)).map((workspace) => ({
@@ -236,7 +238,7 @@ export const runTelegramDraftAutoCreate = (): void => {
 };
 // Первый проход подхватывает просроченные черновики сразу после рестарта, затем — каждые 15с.
 runTelegramDraftAutoCreate();
-setInterval(runTelegramDraftAutoCreate, 15_000).unref();
+export const telegramDraftAutoCreateTimer = setInterval(runTelegramDraftAutoCreate, 15_000).unref();
 // v2: адресная отправка по taskId — грузит задачу и шлёт её ответственному через
 // sendAgentTelegramNotification (там уже все gates — link/started/prefs/dedup/audit).
 export const broadcastTelegramByTask = new BroadcastTelegramNotificationByTask({

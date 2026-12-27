@@ -39,7 +39,7 @@ export function TaskGroupOriginBadge({
   return (
     <span
       className={cn(
-        'inline-flex min-w-0 shrink-0 items-center gap-1 whitespace-nowrap rounded bg-sky-500/10 px-1.5 py-px text-sky-700 dark:text-sky-300',
+        'pf-tone-blue inline-flex min-w-0 shrink-0 items-center gap-1 whitespace-nowrap rounded bg-tone-bg px-1.5 py-px text-tone-fg',
         className,
       )}
       title={taskGroupOriginTooltip(origin, createdAt ?? null)}

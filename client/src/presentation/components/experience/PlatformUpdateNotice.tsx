@@ -67,5 +67,9 @@ export function DeploymentStatusNotice({ status, browserBuild, observedRun, onRe
 
 export function PlatformUpdateNotice(): React.ReactElement {
   const { status, observedRun } = usePlatformDeployment();
+  useEffect(() => {
+    // Load deployment banner styles lazily with AppShell; skip under Node tsx unit tests.
+    if (import.meta.env) void import('@/styles/deployment.css');
+  }, []);
   return <DeploymentStatusNotice status={status} observedRun={observedRun} browserBuild={__PF_BUILD__} onReload={() => window.location.reload()} />;
 }

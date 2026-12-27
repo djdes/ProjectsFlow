@@ -1,11 +1,15 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { test } from 'node:test';
 import express from 'express';
 import { signAttachmentUrl } from '../../application/attachments/signedAttachmentUrl.js';
-import type { GetTaskAttachment } from '../../application/task/GetTaskAttachment.js';
+import { GetTaskAttachment } from '../../application/task/GetTaskAttachment.js';
 import type { TaskAttachment } from '../../domain/task/TaskAttachment.js';
+import { FileSystemAttachmentStorage } from '../../infrastructure/storage/FileSystemAttachmentStorage.js';
 import { attachmentBinaryRouter } from './attachmentBinaryRoutes.js';
 
 const SECRET = 'attachment-test-secret';
@@ -103,5 +107,50 @@ test('SVG with MIME parameters downloads, raster images stay inline, every file 
       assert.match(response.headers.get('content-security-policy') ?? '', /default-src 'none'.*sandbox/);
       assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
     });
+  }
+});
+
+test('FileSystemAttachmentStorage streams full and byte-range MP4 responses without readFile buffering', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'pf-att-stream-'));
+  try {
+    const storage = new FileSystemAttachmentStorage(dir);
+    await storage.put({ storageKey: 'video-1.bin', data: VIDEO, mimeType: 'video/mp4' });
+    storage.read = async () => {
+      throw new Error('read() must not be called when streaming is supported');
+    };
+    const item = attachment();
+    const getAttachment = new GetTaskAttachment({
+      projects: {} as never,
+      members: {} as never,
+      tasks: {} as never,
+      attachments: { getById: async () => item } as never,
+      storage,
+    });
+    const app = express();
+    app.use('/api/attachments', attachmentBinaryRouter({ getAttachment, signingSecret: SECRET }));
+    const server = createServer(app);
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const port = (server.address() as AddressInfo).port;
+    const baseUrl = `http://127.0.0.1:${port}`;
+    const signed = signAttachmentUrl(baseUrl, `/api/attachments/${item.id}`, SECRET, 60, Date.now());
+    assert.ok(signed);
+    const parsed = new URL(signed);
+    const path = `${parsed.pathname}${parsed.search}`;
+    try {
+      const full = await fetch(`${baseUrl}${path}`);
+      assert.equal(full.status, 200);
+      assert.equal(full.headers.get('content-length'), '10');
+      assert.equal(Buffer.from(await full.arrayBuffer()).toString(), '0123456789');
+
+      const partial = await fetch(`${baseUrl}${path}`, { headers: { Range: 'bytes=3-6' } });
+      assert.equal(partial.status, 206);
+      assert.equal(partial.headers.get('content-range'), 'bytes 3-6/10');
+      assert.equal(partial.headers.get('content-length'), '4');
+      assert.equal(Buffer.from(await partial.arrayBuffer()).toString(), '3456');
+    } finally {
+      await new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
   }
 });

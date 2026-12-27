@@ -6,7 +6,6 @@ import { readFile } from 'node:fs/promises';
 import { dirname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express, { type Express, type Request, type Response, type RequestHandler } from 'express';
-import { requestTabScope } from '../infrastructure/request/RequestTabContext.js';
 import { mountBuildAssets } from './staticAssets.js';
 import type { ImageGenerationService } from '../application/image-generation/ImageGenerationService.js';
 import { imageGenerationRouter, imageGenerationAgentRouter } from './image-generation/routes.js';
@@ -127,7 +126,7 @@ import type { InitLocalKb } from '../application/kb/InitLocalKb.js';
 import type { CheckRepoUsage } from '../application/agent/CheckRepoUsage.js';
 import type { RequestRepoAccess } from '../application/agent/RequestRepoAccess.js';
 import type { GetMyAccount } from '../application/agent/GetMyAccount.js';
-import type { InMemoryRateLimiter } from '../infrastructure/ratelimit/InMemoryRateLimiter.js';
+import type { RateLimiter } from '../application/ports/RateLimiter.js';
 import type { ConnectKbRepo } from '../application/kb/ConnectKbRepo.js';
 import type { DisconnectKb } from '../application/kb/DisconnectKb.js';
 import type { ListKbDocuments } from '../application/kb/ListKbDocuments.js';
@@ -278,6 +277,8 @@ import { kbRouter } from './kb/routes.js';
 import { tasksRouter } from './tasks/routes.js';
 import { searchRouter } from './search/routes.js';
 import type { EmailSender } from '../application/notifications/EmailSender.js';
+import { seoRouter } from './seo/admin.js';
+import { includeEditorialLinks, includeEditorialSitemap, mountArticles } from './seo/public.js';
 import { adminRouter } from './admin/routes.js';
 import { adminMailingRouter, mailingUnsubscribeRouter } from './mailing/routes.js';
 import type { MailingService } from '../application/mailing/MailingService.js';
@@ -332,14 +333,14 @@ import type { ConvertProjectToPlatformBackend } from '../application/site/Conver
 import type { LaunchProject } from '../application/site/LaunchProject.js';
 import type { SiteArtifactStorage } from '../application/site/SiteArtifactStorage.js';
 import type { LiveService } from '../application/live/LiveService.js';
-import type { LiveEventHub } from '../infrastructure/realtime/LiveEventHub.js';
+import type { LiveEventSubscriber } from '../application/live/LiveEventPublisher.js';
 import { chatRouter, type ChatRouterDeps } from './chat/routes.js';
 import {
   workspaceTaskTemplatesRouter,
   type WorkspaceTaskTemplatesRouterDeps,
 } from './task-templates/routes.js';
 import type { AiConversationService } from '../application/ai-conversation/AiConversationService.js';
-import type { AiConversationEventHub } from '../infrastructure/realtime/AiConversationEventHub.js';
+import type { AiConversationEventSubscriber } from '../application/ai-conversation/AiConversationEventPublisher.js';
 import { aiConversationRouter, projectStudioConversationRouter } from './ai-conversation/routes.js';
 import { aiActionBatchRouter, type AiActionBatchRouterDeps } from './ai-action/routes.js';
 import { aiConversationAgentRouter } from './ai-conversation/agentRoutes.js';
@@ -381,7 +382,7 @@ import type { AiSpend } from './middleware/requireAiGateway.js';
 import './types.js'; // глобальное расширение Express.Request
 import type { GetDeploymentStatus } from '../application/deployment/GetDeploymentStatus.js';
 import { deploymentRouter } from './deployment/routes.js';
-import { isSpaNotFound } from './spaRoutes.js';
+import { isSpaNotFound, shouldNoindexSpa } from './spaRoutes.js';
 
 export type AppDeps = {
   readonly deployment?: GetDeploymentStatus;
@@ -395,6 +396,7 @@ export type AppDeps = {
   readonly workspaceScope?: RequestHandler;
   // Per-request memo of read-only permission lookups (see requestMemoScope).
   readonly requestMemoScope?: RequestHandler;
+  readonly requestTabScope?: RequestHandler;
   readonly emailActions: {
     readonly service: EmailActionService;
     readonly appUrl: string;
@@ -426,7 +428,7 @@ export type AppDeps = {
   readonly live: {
     readonly activity: GetProjectWorkerActivity;
     readonly service: LiveService;
-    readonly liveEventHub: LiveEventHub;
+    readonly liveEventHub: LiveEventSubscriber;
   };
   // Задеплоенные статические сайты проектов (self-serve воркер-раннер, db/098).
   readonly site: {
@@ -471,7 +473,7 @@ export type AppDeps = {
   readonly workspaceTaskTemplates?: WorkspaceTaskTemplatesRouterDeps;
   readonly aiConversations: {
     readonly service: AiConversationService;
-    readonly eventHub: AiConversationEventHub;
+    readonly eventHub: AiConversationEventSubscriber;
   };
   readonly aiActionBatches: AiActionBatchRouterDeps;
   readonly projects: {
@@ -632,6 +634,7 @@ export type AppDeps = {
     readonly text: GenerateLlmText;
   };
   readonly admin: {
+    readonly seo?: import('../application/seo/SeoService.js').SeoService;
     readonly getPlatformStats: GetPlatformStats;
     readonly listAllProjects: ListAllProjects;
     readonly listAllUsers: ListAllUsers;
@@ -682,7 +685,7 @@ export type AppDeps = {
   };
   readonly help: {
     readonly submit: SubmitSupportTicket;
-    readonly rateLimiter: InMemoryRateLimiter;
+    readonly rateLimiter: RateLimiter;
   };
   readonly github: {
     readonly startDeviceFlow: StartDeviceFlow;
@@ -876,7 +879,7 @@ export type AppDeps = {
     readonly listMonitoredServers: ListMonitoredServers;
     readonly setProjectDispatcher: SetProjectDispatcher;
     readonly getDelegatedGitToken: GetDelegatedGitToken;
-    readonly rateLimiter: InMemoryRateLimiter;
+    readonly rateLimiter: RateLimiter;
     readonly dispatchCommentNotifications: DispatchCommentNotifications;
     readonly sendTelegramNotification: SendAgentTelegramNotification;
     readonly broadcastTelegramByTask: BroadcastTelegramNotificationByTask;
@@ -935,6 +938,9 @@ export function createApp(deps: AppDeps): CreatedApp {
   const app = express();
 
   app.disable('x-powered-by');
+  // Avoid hashing JSON responses into weak ETags on no-store API endpoints (serve-static still
+  // computes its own ETags for static assets independently).
+  app.set('etag', false);
   trustLocalProxy(app);
   app.use(securityHeaders(deps.site.baseDomain));
   // LLM-шлюз для codex диспетчера — ДО общего express.json: codex шлёт всю историю сессии,
@@ -1017,14 +1023,30 @@ export function createApp(deps: AppDeps): CreatedApp {
   // не мешать статике/SPA-навигации.
   app.use('/api', csrfOriginGuard(config.session.cookieName));
 
+  // Default private, no-store on dynamic /api responses. Public boards, attachments, avatars,
+  // and SSE endpoints override with their own Cache-Control headers.
+  app.use('/api', (req, res, next) => {
+    if (
+      !req.path.startsWith('/public/') &&
+      !req.path.startsWith('/attachments/') &&
+      !req.path.startsWith('/avatars/')
+    ) {
+      res.setHeader('Cache-Control', 'private, no-store');
+    }
+    next();
+  });
+
+  // Open per-request memo BEFORE session/workspace resolution so sessionFromCookie and
+  // workspaceScope can seed user/admin/workspace lookups for downstream checks (GET/HEAD only).
+  if (deps.requestMemoScope) app.use(deps.requestMemoScope);
+
   // Каждый запрос проходит через session-resolver. Не делает auth обязательным —
   // только прикладывает req.user, если cookie валиден.
   app.use(sessionFromCookie(deps.auth.getCurrentUser));
   // Развёрнутая заметка (приложение для Windows): комментарии и файлы задачи по токену аккаунта.
   app.use(accountTokenOnTaskPaths(deps.agent.authenticateAgentToken));
   if (deps.workspaceScope) app.use('/api', deps.workspaceScope);
-  if (deps.requestMemoScope) app.use('/api', deps.requestMemoScope);
-  app.use('/api', requestTabScope());
+  if (deps.requestTabScope) app.use('/api', deps.requestTabScope);
   if (deps.antiClone) {
     app.use('/api', antiCloneGuard(deps.antiClone));
     app.use('/api/security', securityCheckRouter(deps.antiClone));
@@ -1168,6 +1190,7 @@ export function createApp(deps: AppDeps): CreatedApp {
   app.use('/api/search', searchRouter(deps.search));
   app.use('/api/admin/llm', llmAdminRouter(deps.llm));
   app.use('/api/admin/mailings', adminMailingRouter(deps.mailing));
+  if (deps.admin.seo) app.use('/api/admin/seo', seoRouter(deps.admin.seo));
   app.use('/api/admin', adminRouter(deps.admin));
   app.use('/api/employees', employeesRouter({ manage: deps.finance.manageEmployees }));
   app.use(
@@ -1598,22 +1621,23 @@ export function createApp(deps: AppDeps): CreatedApp {
   // Главный роутинг: cookie-based для `/`, остальные пути — SPA.
   const isAuthed = (req: Request): boolean => readSessionCookie(req) !== undefined;
 
+  const seo = deps.admin.seo;
+  if (hasLanding && seo) mountArticles(app, seo, landingDist);
+
   // Динамическая карта сайта: статика Astro + индексируемые публичные доски из JSON-снимка (0 SQL).
   app.get('/sitemap.xml', (req, res, next) => {
     void (async () => {
       const indexed = deps.public.snapshotCache
         ? await deps.public.snapshotCache.listIndexedBoards().catch(() => [])
         : [];
-      const proto = (req.headers['x-forwarded-proto'] as string | undefined)?.split(',')[0]?.trim() || req.protocol || 'https';
-      const host = req.get('host') || 'projectsflow.ru';
-      const xml = await buildMergedSitemapXml(landingDist, indexed, `${proto}://${host}`);
+      const xml = await buildMergedSitemapXml(landingDist, indexed);
       if (!xml) {
         next();
         return;
       }
       res.setHeader('Content-Type', 'application/xml; charset=utf-8');
       res.setHeader('Cache-Control', 'public, max-age=300');
-      res.status(200).send(xml);
+      res.status(200).send(seo ? includeEditorialSitemap(xml, seo.published()) : xml);
     })().catch(next);
   });
 
@@ -1740,7 +1764,9 @@ export function createApp(deps: AppDeps): CreatedApp {
       const file = resolve(landingDist, rel, 'index.html');
       // Защита от path-traversal: не выходим за пределы landingDist.
       if (file.startsWith(landingDist + sep) && existsSync(file)) {
-        void sendLandingHtmlWithAuth(res, file, isAuthed(req)).catch(next);
+        const enrich = rel === 'blog' && seo
+          ? (html: string) => includeEditorialLinks(html, seo.published()) : undefined;
+        void sendLandingHtmlWithAuth(res, file, isAuthed(req), enrich).catch(next);
         return;
       }
       next();
@@ -1748,6 +1774,7 @@ export function createApp(deps: AppDeps): CreatedApp {
   }
 
   app.get('*', (req, res, next) => {
+    if (shouldNoindexSpa(req.path, req.get('host'))) res.setHeader('X-Robots-Tag', 'noindex');
     if (isDev && viteProxy) {
       viteProxy(req, res, next);
       return;

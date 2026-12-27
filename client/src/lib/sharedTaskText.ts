@@ -20,3 +20,10 @@ export function composeSharedTaskText(input: { title?: string | null; text?: str
   if (url && url !== head && !text.includes(url)) parts.push(url);
   return parts.filter(Boolean).join('\n');
 }
+
+// Маршрут /share (цель «Поделиться»): собираем текст задачи и уводим на «Входящие».
+export function sharedTaskSearch(search: string): string {
+  const params = new URLSearchParams(search);
+  const text = composeSharedTaskText({ title: params.get('title'), text: params.get('text'), url: params.get('url') });
+  return text ? `?share=${encodeURIComponent(text)}` : '';
+}

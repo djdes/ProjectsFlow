@@ -16,7 +16,10 @@ export const SERVER_AI_CONVERSATION_MODES: readonly AiConversationRunMode[] = ['
 const LEASE_MS = 5 * 60_000;
 
 type Deps = {
-  readonly runs: Pick<AiConversationRepository, 'listQueuedForServer'>;
+  readonly runs: Pick<
+    AiConversationRepository,
+    'listQueuedForServer' | 'listQueuedRunRefsForServer' | 'loadServerRunPayload'
+  >;
   readonly conversations: Pick<AiConversationService, 'claimRun'>;
   readonly run: Pick<RunAiConversationRunWithLlm, 'execute'>;
   readonly now?: () => Date;
@@ -27,8 +30,32 @@ export function aiConversationServerQueue(deps: Deps): ServerQueueAdapter {
   return {
     queue: 'ai_conversation',
     async claim(limit) {
-      const queued = await deps.runs.listQueuedForServer({ modes: SERVER_AI_CONVERSATION_MODES, limit });
       const tasks: Array<() => Promise<void>> = [];
+      if (deps.runs.listQueuedRunRefsForServer && deps.runs.loadServerRunPayload) {
+        const refs = await deps.runs.listQueuedRunRefsForServer({ modes: SERVER_AI_CONVERSATION_MODES, limit });
+        for (const ref of refs) {
+          const leaseToken = randomBytes(32).toString('base64url');
+          let run: AiConversationRun;
+          try {
+            run = await deps.conversations.claimRun({
+              runId: ref.id,
+              dispatcherUserId: ref.dispatcherUserId,
+              leaseToken,
+              leaseExpiresAt: new Date(now().getTime() + LEASE_MS),
+            });
+          } catch (e) {
+            if (e instanceof AiConversationRunNotFoundError) continue;
+            throw e;
+          }
+          const payload = await deps.runs.loadServerRunPayload(run.id);
+          if (!payload) continue;
+          const claimed = { ...payload, run, leaseToken };
+          tasks.push(() => deps.run.execute(claimed));
+        }
+        return tasks;
+      }
+
+      const queued = await deps.runs.listQueuedForServer({ modes: SERVER_AI_CONVERSATION_MODES, limit });
       for (const pending of queued) {
         const leaseToken = randomBytes(32).toString('base64url');
         let run: AiConversationRun;

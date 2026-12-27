@@ -23,7 +23,8 @@ import type {
 } from '@/domain/mailing/Mailing';
 import { MailingPreview } from './MailingPreview';
 import { mailingErrorText } from './MailingTemplatesView';
-import { CAMPAIGN_STATUS, PLAN_LABEL, audienceSummary, campaignProgress, contentOf, pluralRu } from './mailingFormat';
+import { CAMPAIGN_STATUS, PLAN_LABEL, audienceSummary, campaignProgress, contentOf } from './mailingFormat';
+import { plural } from '@/lib/i18n/runtime';
 
 type AudienceKind = MailingAudience['kind'];
 
@@ -189,7 +190,7 @@ function Composer({
       requestId.current = newRequestId();
       setConfirming(false);
       onLaunched(campaign);
-      toast.success(`Рассылка запущена: ${campaign.totalCount} ${pluralRu(campaign.totalCount, 'письмо', 'письма', 'писем')}`);
+      toast.success(`Рассылка запущена: ${campaign.totalCount} ${plural(campaign.totalCount, 'письмо', 'письма', 'писем')}`);
     } catch (e) {
       const status = (e as { status?: number } | null)?.status;
       toast.error(mailingErrorText(e, 'Не удалось запустить рассылку'));
@@ -228,14 +229,14 @@ function Composer({
           <SegmentedControl className="flex w-full flex-wrap [&>*]:flex-1" value={kind} onChange={setKind} options={kinds} />
           {kind === 'users' && presetUserIds && (
             <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground" data-pf-mailing-preset>
-              {presetUserIds.length} {pluralRu(presetUserIds.length, 'пользователь выбран', 'пользователя выбраны', 'пользователей выбрано')} в разделе «Пользователи».
+              {presetUserIds.length} {plural(presetUserIds.length, 'пользователь выбран', 'пользователя выбраны', 'пользователей выбрано')} в разделе «Пользователи».
               {onClearPreset && <button type="button" className="text-primary-ink underline-offset-2 hover:underline focus-visible:underline" onClick={onClearPreset}>Сбросить выбор</button>}
             </p>
           )}
           {kind === 'workspace' && (
             <select aria-label="Пространство" className={SELECT_CLASS} value={workspaceId} onChange={(e) => setWorkspaceId(e.target.value)}>
               <option value="">Выберите пространство</option>
-              {workspaces.map((w) => <option key={w.id} value={w.id}>{w.name} · {w.memberCount} {pluralRu(w.memberCount, 'участник', 'участника', 'участников')}</option>)}
+              {workspaces.map((w) => <option key={w.id} value={w.id}>{w.name} · {w.memberCount} {plural(w.memberCount, 'участник', 'участника', 'участников')}</option>)}
             </select>
           )}
           {kind === 'plan' && (
@@ -285,7 +286,7 @@ function Composer({
             <DialogHeader>
               <DialogTitle>Запустить рассылку?</DialogTitle>
               <DialogDescription>
-                «{template.name}» уйдёт {reach.eligible} {pluralRu(reach.eligible, 'получателю', 'получателям', 'получателям')} ({audienceSummary(audience, workspaces).toLowerCase()}).
+                «{template.name}» уйдёт {reach.eligible} {plural(reach.eligible, 'получателю', 'получателям', 'получателям')} ({audienceSummary(audience, workspaces).toLowerCase()}).
                 Письма отправляются постепенно; остановить можно в истории.
               </DialogDescription>
             </DialogHeader>
@@ -293,7 +294,7 @@ function Composer({
               <Button variant="ghost" onClick={() => setConfirming(false)} disabled={busy === 'launch'}>Отмена</Button>
               <Button onClick={() => void launch()} disabled={busy === 'launch'}>
                 {busy === 'launch' ? <Loader2 className="size-4 motion-safe:animate-spin" /> : <Rocket className="size-4" />}
-                Отправить {reach.eligible} {pluralRu(reach.eligible, 'письмо', 'письма', 'писем')}
+                Отправить {reach.eligible} {plural(reach.eligible, 'письмо', 'письма', 'писем')}
               </Button>
             </DialogFooter>
           </DialogContent>

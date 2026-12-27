@@ -5,7 +5,7 @@ import type { AlertTopic, AntiCloneGuard, ChannelHint, GuardDecision } from '../
 import type { HumanCheckDelivery } from '../../application/security/HumanCheckDelivery.js';
 import type { SecurityEvent, SecurityLog } from '../../application/security/SecurityLog.js';
 import type { AntiCloneMode } from '../../domain/security/antiClone.js';
-import type { InMemoryRateLimiter } from '../../infrastructure/ratelimit/InMemoryRateLimiter.js';
+import type { RateLimiter } from '../../application/ports/RateLimiter.js';
 
 export type AntiCloneDeps = {
   readonly mode: AntiCloneMode;
@@ -14,7 +14,7 @@ export type AntiCloneDeps = {
   readonly guard: AntiCloneGuard;
   readonly delivery: HumanCheckDelivery;
   readonly log: SecurityLog;
-  readonly rateLimiter: InMemoryRateLimiter;
+  readonly rateLimiter: RateLimiter;
 };
 
 const CLIENT_SIGNALS = /^w=([01]);h=(\d{1,7})$/;
