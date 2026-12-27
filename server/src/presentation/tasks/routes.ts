@@ -169,6 +169,8 @@ export function toDto(t: Task | TaskWithCounts): TaskDto {
     ...publicTask,
     // Всегда в ответе (null = не повторяется), даже если fake-репозиторий поле не заполнил.
     recurrence: t.recurrence ?? null,
+    // Релиз / спринт (db/204). null — без релиза.
+    milestoneId: t.milestoneId ?? null,
     // Из какой рабочей Telegram-группы пришла задача (db/190). null — не из группы.
     groupOrigin: t.groupOrigin ?? null,
     createdAt: t.createdAt.toISOString(),
@@ -295,6 +297,7 @@ export function tasksRouter(deps: Deps): Router {
         deadline: body.deadline ?? null,
         startDate: body.startDate ?? null,
         parentTaskId: body.parentTaskId ?? null,
+        milestoneId: body.milestoneId ?? null,
         priority: body.priority ?? null,
         taskType: body.taskType ?? null,
         recurrence: body.recurrence ?? null,
@@ -360,6 +363,7 @@ export function tasksRouter(deps: Deps): Router {
         runMode: body.runMode,
         deadline: body.deadline,
         startDate: body.startDate,
+        milestoneId: body.milestoneId,
         priority: body.priority,
         taskType: body.taskType,
         recurrence: body.recurrence,

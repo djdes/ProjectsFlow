@@ -65,6 +65,8 @@ import type { CreateProjectRepo } from '../application/project/CreateProjectRepo
 import type { ImportProjectRepo } from '../application/project/ImportProjectRepo.js';
 import type { ProjectImportAnalyzer } from '../application/project/ProjectImportAnalyzer.js';
 import type { GetPublicBoard } from '../application/project/GetPublicBoard.js';
+import type { GetPublicRoadmap } from '../application/milestone/GetPublicRoadmap.js';
+import { milestonesRouter, type MilestonesRouterDeps } from './milestone/routes.js';
 import type { ClonePublicBoard } from '../application/project/ClonePublicBoard.js';
 import type { ProductTelemetryRepository } from '../application/telemetry/ProductTelemetryRepository.js';
 import type { GetPublicTaskDetail } from '../application/project/GetPublicTaskDetail.js';
@@ -594,6 +596,7 @@ export type AppDeps = {
   // Публичная доска (Publish to web, db/096) — анонимный доступ по slug, БЕЗ requireAuth.
   readonly public: {
     readonly getPublicBoard: GetPublicBoard;
+    readonly getPublicRoadmap?: GetPublicRoadmap;
     readonly getPublicTaskDetail: GetPublicTaskDetail;
     readonly getPublicTaskAccess: GetPublicTaskAccess;
     readonly getPublicAttachment: GetPublicAttachment;
@@ -604,6 +607,8 @@ export type AppDeps = {
     readonly coverStorage: AttachmentStorage;
     readonly snapshotCache?: PublicBoardSnapshotCache;
   };
+  // Спринты и релизы проекта (db/204). Опционально — тестам без него не мешает.
+  readonly milestones?: MilestonesRouterDeps;
   readonly siteEditor: {
     readonly service: SiteEditorService;
   };
@@ -1240,6 +1245,9 @@ export function createApp(deps: AppDeps): CreatedApp {
   app.use('/api/projects', workflowRouter({ workflows: deps.automation.workflows }));
   app.use('/api/projects', repositoryCodeRouter({ repositoryCode: deps.repositoryCode }));
   app.use('/api/projects', siteEditorRouter({ service: deps.siteEditor.service }));
+  if (deps.milestones) {
+    app.use('/api/projects', milestonesRouter(deps.milestones));
+  }
   // Чат-виджет: обращения в поддержку (POST /api/help/contact-support). Без requireAuth —
   // форма доступна и анонимам с лендинга (см. help/routes.ts).
   app.use('/api', buildHelpRouter(deps.help));

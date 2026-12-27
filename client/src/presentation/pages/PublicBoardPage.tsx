@@ -8,9 +8,11 @@ import {
   Copy,
   Facebook,
   Flag,
+  LayoutGrid,
   Linkedin,
   LogIn,
   Mail,
+  Map as MapIcon,
   MessageCircle,
   MoreHorizontal,
   Search,
@@ -32,10 +34,13 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import type { PublicBoard } from '@/domain/public/PublicBoard';
+import type { PublicRoadmap } from '@/domain/milestone/Milestone';
 import { PageTopBar } from '@/presentation/layout/PageChrome';
 import { PageMessage } from '@/presentation/pages/PageScaffold';
 import { PublicKanban } from './PublicKanban';
+import { PublicRoadmapView } from './PublicRoadmap';
 import { PublicTaskPanel } from './PublicTaskPanel';
 
 // Общий класс тихой icon-кнопки/ссылки верхней полосы.
@@ -449,11 +454,20 @@ function useDocumentTitle(title: string | null): void {
 
 function BoardView({
   board,
+  roadmap,
+  activeTab,
+  onTabChange,
   onOpenTask,
 }: {
   board: PublicBoard;
+  roadmap: PublicRoadmap | null;
+  activeTab: 'board' | 'roadmap';
+  onTabChange: (tab: 'board' | 'roadmap') => void;
   onOpenTask: (taskId: string) => void;
 }): React.ReactElement {
+  const hasRoadmap = Boolean(roadmap && roadmap.milestones.length > 0);
+  const effectiveTab = hasRoadmap ? activeTab : 'board';
+
   return (
     <>
       {/* Обложка во всю ширину (как в приватном виде и на скрине публичной страницы). */}
@@ -479,19 +493,59 @@ function BoardView({
           )}
         </header>
 
+        {/* Переключатель «Доска / Дорожная карта» (только если есть публичные релизы). */}
+        {hasRoadmap && (
+          <div className="mbs-6">
+            <Tabs
+              value={effectiveTab}
+              onValueChange={(v) => onTabChange(v === 'roadmap' ? 'roadmap' : 'board')}
+            >
+              <TabsList
+                indicator="underline"
+                className="h-auto w-full justify-start gap-1 rounded-none border-be border-border bg-transparent p-0 dark:border-s-0 dark:border-e-0 dark:border-bs-0 dark:bg-transparent"
+              >
+                <TabsTrigger
+                  value="board"
+                  className="relative -mbe-px h-10 shrink-0 gap-1.5 rounded-none border-be-2 border-transparent bg-transparent px-3 text-sm font-medium text-muted-foreground shadow-none transition-colors hover:text-foreground data-[state=active]:bg-transparent data-[state=active]:text-foreground data-[state=active]:shadow-none"
+                >
+                  <LayoutGrid className="size-4" />
+                  Доска
+                </TabsTrigger>
+                <TabsTrigger
+                  value="roadmap"
+                  className="relative -mbe-px h-10 shrink-0 gap-1.5 rounded-none border-be-2 border-transparent bg-transparent px-3 text-sm font-medium text-muted-foreground shadow-none transition-colors hover:text-foreground data-[state=active]:bg-transparent data-[state=active]:text-foreground data-[state=active]:shadow-none"
+                >
+                  <MapIcon className="size-4" />
+                  Дорожная карта
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
+          </div>
+        )}
       </div>
 
-      {/* Канбан — во всю ширину окна: первая колонка на линии заголовка, остальные уходят до
-          правого края, а не обрываются посреди карточки на границе max-w-5xl (на ПК справа
-          оставалось ~240px пустоты). 64rem = max-w-5xl, 2rem = sm:px-8 колонки текста. */}
-      <div className="mbs-8">
-        <PublicKanban
-          columns={board.columns}
-          onOpenTask={onOpenTask}
-          showTaskMeta={board.appearance.showTaskMeta}
-          className="px-4 sm:pe-8 sm:ps-[max(2rem,calc((100%_-_64rem)/2_+_2rem))]"
-        />
-      </div>
+      {/* Канбан или Дорожная карта. */}
+      {effectiveTab === 'roadmap' && roadmap ? (
+        <div className="mbs-6">
+          <PublicRoadmapView
+            roadmap={roadmap}
+            onOpenTask={onOpenTask}
+            showTaskMeta={board.appearance.showTaskMeta}
+          />
+        </div>
+      ) : (
+        /* Канбан — во всю ширину окна: первая колонка на линии заголовка, остальные уходят до
+           правого края, а не обрываются посреди карточки на границе max-w-5xl (на ПК справа
+           оставалось ~240px пустоты). 64rem = max-w-5xl, 2rem = sm:px-8 колонки текста. */
+        <div className={hasRoadmap ? 'mbs-6' : 'mbs-8'}>
+          <PublicKanban
+            columns={board.columns}
+            onOpenTask={onOpenTask}
+            showTaskMeta={board.appearance.showTaskMeta}
+            className="px-4 sm:pe-8 sm:ps-[max(2rem,calc((100%_-_64rem)/2_+_2rem))]"
+          />
+        </div>
+      )}
     </>
   );
 }
@@ -501,18 +555,29 @@ export function PublicBoardPage(): React.ReactElement {
   // slug из пути (/p/:slug) ИЛИ из hostname (<slug>.projectsflow.ru, Notion-style поддомен).
   const { slug: paramSlug } = useParams<{ slug: string }>();
   const slug = paramSlug ?? boardSlugFromHost() ?? '';
-  const { status, board } = usePublicBoard(slug);
+  const { status, board, roadmap } = usePublicBoard(slug);
   const [searchParams, setSearchParams] = useSearchParams();
   const openTaskId = searchParams.get('task');
+  const activeTab: 'board' | 'roadmap' = searchParams.get('tab') === 'roadmap' ? 'roadmap' : 'board';
 
   useRobotsMeta(board ? board.indexing : null);
   useDocumentTitle(board ? board.name : status === 'notfound' ? 'Доска не найдена' : null);
 
   const openTask = (taskId: string): void => {
-    setSearchParams({ task: taskId });
+    const next = new URLSearchParams(searchParams);
+    next.set('task', taskId);
+    setSearchParams(next);
   };
   const closeTask = (): void => {
-    setSearchParams({});
+    const next = new URLSearchParams(searchParams);
+    next.delete('task');
+    setSearchParams(next);
+  };
+  const setTab = (tab: 'board' | 'roadmap'): void => {
+    const next = new URLSearchParams(searchParams);
+    if (tab === 'roadmap') next.set('tab', 'roadmap');
+    else next.delete('tab');
+    setSearchParams(next);
   };
 
   return (
@@ -542,7 +607,15 @@ export function PublicBoardPage(): React.ReactElement {
         />
       )}
 
-      {status === 'ready' && board && <BoardView board={board} onOpenTask={openTask} />}
+      {status === 'ready' && board && (
+        <BoardView
+          board={board}
+          roadmap={roadmap}
+          activeTab={activeTab}
+          onTabChange={setTab}
+          onOpenTask={openTask}
+        />
+      )}
 
       {/* Read-only окно задачи (открывается по ?task=<id>, шарится). */}
       {slug && openTaskId && (

@@ -918,6 +918,8 @@ export const tasks = mysqlTable(
     position: double('position').notNull().default(0),
     // Подзадачи (db/107): родительская задача того же проекта. NULL = верхний уровень.
     parentTaskId: char('parent_task_id', { length: 36 }),
+    // Релиз / спринт (db/204): id записи из project_milestones. NULL = без релиза.
+    milestoneId: char('milestone_id', { length: 36 }),
     // Режим работы Ralph по задаче. См. db/035 и domain RalphMode.
     // VARCHAR (не enum) — forward-compat под новые режимы без миграции схемы Drizzle.
     ralphMode: varchar('ralph_mode', { length: 16 }).notNull().default('normal'),
@@ -966,6 +968,7 @@ export const tasks = mysqlTable(
     index('idx_tasks_project_deleted').on(t.projectId, t.deletedAt),
     index('idx_tasks_assignee_deleted').on(t.assigneeUserId, t.deletedAt),
     index('idx_tasks_project_origin').on(t.projectId, t.originWorkspaceId),
+    index('idx_tasks_project_milestone').on(t.projectId, t.milestoneId),
   ],
 );
 
@@ -2457,6 +2460,7 @@ export const boardViews = mysqlTable(
       'table',
       'list',
       'calendar',
+      'timeline',
     ]).notNull(),
     sortOrder: int('sort_order').notNull().default(0),
     // db/105: пер-вью настройки (фильтры/сортировка/колонки/группировка…) —
@@ -2835,3 +2839,26 @@ export const approvalSummaries = mysqlTable('approval_summaries', {
   summary: text('summary').notNull(),
   generatedAt: timestamp('generated_at').notNull().defaultNow(),
 });
+
+// Спринты и релизы проекта (db/204): группировка задач на таймлайне и публичная дорожная карта.
+export const projectMilestones = mysqlTable(
+  'project_milestones',
+  {
+    id: id(),
+    projectId: char('project_id', { length: 36 }).notNull(),
+    title: varchar('title', { length: 160 }).notNull(),
+    description: text('description'),
+    kind: varchar('kind', { length: 16 }).notNull().default('milestone'),
+    status: varchar('status', { length: 16 }).notNull().default('active'),
+    startDate: date('start_date', { mode: 'string' }),
+    dueDate: date('due_date', { mode: 'string' }),
+    isPublic: boolean('is_public').notNull().default(false),
+    sortOrder: int('sort_order').notNull().default(0),
+    createdAt: createdAtCol(),
+    updatedAt: updatedAtCol(),
+  },
+  (t) => [index('idx_project_milestones_project_sort').on(t.projectId, t.sortOrder)],
+);
+
+export type ProjectMilestoneRow = typeof projectMilestones.$inferSelect;
+export type NewProjectMilestoneRow = typeof projectMilestones.$inferInsert;

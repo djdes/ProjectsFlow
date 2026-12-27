@@ -44,7 +44,7 @@ const POLICIES: ReadonlyArray<readonly [RegExp, ReadPolicy]> = [
   [/^\/me\/shared-members$/, { fresh: 0, keep: DAY }],
   [/^\/projects$/, { fresh: MINUTE, keep: 30 * DAY }],
   [/^\/projects\/[^/]+$/, { fresh: MINUTE, keep: 30 * DAY }],
-  [/^\/projects\/[^/]+\/(kanban-settings|members|templates|views)$/, { fresh: MINUTE, keep: 30 * DAY }],
+  [/^\/projects\/[^/]+\/(kanban-settings|members|templates|views|milestones)$/, { fresh: MINUTE, keep: 30 * DAY }],
   // Deploy state of the project's site changes when a worker publishes it.
   [/^\/projects\/[^/]+\/site$/, { fresh: 20 * SECOND, keep: DAY }],
 ];
@@ -79,12 +79,13 @@ const WRITE_SCOPES: ReadonlyArray<readonly [RegExp, (match: RegExpMatchArray) =>
   // Own preferences and saved board views change only themselves.
   [/^\/me\/(ui-prefs|kanban-colors)$/, (m) => exactly(`/me/${m[1]}`)],
   [/^\/projects\/([^/]+)\/views(\/|$)/, (m) => under(`/projects/${m[1]}/views`)],
+  [/^\/projects\/([^/]+)\/milestones(\/|$)/, (m) => (path) => under(`/projects/${m[1]}/milestones`)(path) || path === `/projects/${m[1]}/tasks`],
   // The order of the project list and the favourites.
   [/^\/projects\/(reorder|reorder-favorites)$/, () => exactly('/projects')],
   [/^\/projects\/([^/]+)\/favorite$/, (m) => (path) => path === '/projects' || path === `/projects/${m[1]}`],
   // A task and everything in it (comments, checklist, attachments, approval, commits): every
   // task list — a task may move to another project — and the counts shown with projects.
-  [/^\/projects\/[^/]+\/tasks(\/|$)/, () => taskLists(null)],
+  [/^\/projects\/[^/]+\/tasks(\/|$)/, () => (path) => taskLists(null)(path) || /^\/projects\/[^/]+\/milestones$/.test(path)],
 ];
 
 export function readCachePolicy(path: string): ReadPolicy | null {

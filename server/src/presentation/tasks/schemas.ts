@@ -90,6 +90,8 @@ export const createTaskSchema = z.object({
   startDate: deadlineSchema.optional(),
   // Подзадача (db/107): id родительской задачи того же проекта.
   parentTaskId: z.string().uuid().nullable().optional(),
+  // Релиз / спринт (db/204): id записи из project_milestones.
+  milestoneId: z.string().uuid().nullable().optional(),
   priority: prioritySchema.optional(),
   taskType: taskTypeSchema.optional(),
   recurrence: taskRecurrenceSchema.optional(),
@@ -105,6 +107,7 @@ export const updateTaskSchema = z
     runMode: runModeSchema.optional(),
     deadline: deadlineSchema.optional(),
     startDate: deadlineSchema.optional(),
+    milestoneId: z.string().uuid().nullable().optional(),
     priority: prioritySchema.optional(),
     taskType: taskTypeSchema.optional(),
     recurrence: taskRecurrenceSchema.optional(),

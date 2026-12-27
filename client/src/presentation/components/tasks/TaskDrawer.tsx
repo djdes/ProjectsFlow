@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent } from 'react';
-import { Activity, Bot, CalendarClock, Clock, Flag, FolderKanban, Loader2, Lock, MessageSquare, MoreHorizontal, Paperclip, Plus, Repeat, Rocket, RotateCcw, Link2, ShieldCheck, Tag, UploadCloud, UserPlus } from 'lucide-react';
+import { Activity, Bot, CalendarClock, Clock, Flag, FolderKanban, Loader2, Lock, MessageSquare, Milestone as MilestoneIcon, MoreHorizontal, Paperclip, Plus, Repeat, Rocket, RotateCcw, Link2, ShieldCheck, Tag, UploadCloud, UserPlus } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import type { TaskPropertyKey } from '@/domain/user/UiPrefs';
 import { TaskProperties, type TaskProperty } from './TaskProperties';
@@ -37,6 +37,7 @@ import { DeadlinePicker } from './DeadlinePicker';
 import { PrioritySelect } from './PrioritySelect';
 import { TaskPriorityChip } from './TaskPriorityChip';
 import { TaskTypeChip } from './TaskTypeChip';
+import { TaskMilestoneChip } from './TaskMilestoneChip';
 import { TaskRecurrenceChip } from './TaskRecurrenceChip';
 import { SaveAsTemplateMenuItem } from './SaveAsTemplateMenuItem';
 import { TaskApproverRow } from './TaskApproverRow';
@@ -1409,6 +1410,14 @@ export function TaskDrawer({
                         disabled={!canEdit}
                       />
                     ),
+                    milestone: (
+                      <TaskMilestoneChip
+                        task={task}
+                        onChanged={() => notifyChanged()}
+                        className={PROPERTY_VALUE_CLASS}
+                        disabled={!canEdit}
+                      />
+                    ),
                     mode: (
                       <TaskRalphModeChip
                         task={task}
@@ -1450,6 +1459,12 @@ export function TaskDrawer({
                     recurrence: { icon: Repeat, label: 'Повтор', value: propValues.recurrence },
                     priority: { icon: Flag, label: 'Приоритет', value: propValues.priority },
                     taskType: { icon: Tag, label: 'Тип', value: propValues.taskType },
+                    milestone: {
+                      icon: MilestoneIcon,
+                      label: 'Релиз',
+                      value: propValues.milestone,
+                      visible: !isInbox,
+                    },
                     mode: { icon: Bot, label: 'Режим', value: propValues.mode },
                     runMode: { icon: Rocket, label: 'Запуск', value: propValues.runMode },
                     files: { icon: Paperclip, label: 'Файлы', value: propValues.files },
