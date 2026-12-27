@@ -30,6 +30,7 @@ import { HttpEmployeeRepository } from "@/infrastructure/http/HttpEmployeeReposi
 import { HttpProjectFinanceRepository } from "@/infrastructure/http/HttpProjectFinanceRepository";
 import { HttpTelegramRepository } from "@/infrastructure/http/HttpTelegramRepository";
 import { HttpMonitoringRepository } from "@/infrastructure/http/HttpMonitoringRepository";
+import { HttpIncidentPolicyRepository } from "@/infrastructure/http/HttpIncidentPolicyRepository";
 import { HttpLiveRepository } from "@/infrastructure/http/HttpLiveRepository";
 import { HttpChatRepository } from "@/infrastructure/http/HttpChatRepository";
 import { HttpWorkspaceRepository } from "@/infrastructure/http/HttpWorkspaceRepository";
@@ -92,6 +93,7 @@ import type {
 } from "@/application/finance/FinanceRepository";
 import type { TelegramRepository } from "@/application/telegram/TelegramRepository";
 import type { MonitoringRepository } from "@/application/monitoring/MonitoringRepository";
+import type { IncidentPolicyRepository } from "@/application/incidents/IncidentPolicyRepository";
 import type { LiveRepository } from "@/application/live/LiveRepository";
 import type { ChatRepository } from "@/application/chat/ChatRepository";
 import type { UserRepository } from "@/application/user/UserRepository";
@@ -160,6 +162,7 @@ type Container = {
   projectFinanceRepository: ProjectFinanceRepository;
   telegramRepository: TelegramRepository;
   monitoringRepository: MonitoringRepository;
+  incidentPolicyRepository: IncidentPolicyRepository;
   liveRepository: LiveRepository;
   chatRepository: ChatRepository;
   aiPromptRepository: AiPromptRepository;
@@ -229,6 +232,7 @@ function buildContainer(): Container {
   const projectFinanceRepo = new HttpProjectFinanceRepository();
   const telegramRepo = new HttpTelegramRepository();
   const monitoringRepo = new HttpMonitoringRepository();
+  const incidentPolicyRepo = new HttpIncidentPolicyRepository();
   const liveRepo = new HttpLiveRepository();
   const chatRepo = new HttpChatRepository();
   const workspaceRepo = new HttpWorkspaceRepository();
@@ -276,6 +280,7 @@ function buildContainer(): Container {
     projectFinanceRepository: projectFinanceRepo,
     telegramRepository: telegramRepo,
     monitoringRepository: monitoringRepo,
+    incidentPolicyRepository: incidentPolicyRepo,
     liveRepository: liveRepo,
     chatRepository: chatRepo,
     aiPromptRepository: aiPromptRepo,

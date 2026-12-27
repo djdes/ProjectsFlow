@@ -24,6 +24,8 @@ export interface AppErrorReportRepository {
   // false — отчёт с таким reportId уже есть (повтор из очереди программы).
   insert(report: Omit<AppErrorReport, 'receivedAt'>): Promise<boolean>;
   search(q: AppErrorSearch): Promise<AppErrorReport[]>;
+  // Подсчёт повторов ошибки в окне времени (для автореакции на всплески).
+  countRecent?(q: { program: string; caption: string; since: Date }): Promise<number>;
   // Хранить не дольше 90 дней: это журнал для диагностики, а не архив.
   purgeOlderThan(days: number): Promise<void>;
 }
@@ -40,6 +42,8 @@ export class AppErrorReports {
     idGen: () => string;
     now: () => Date;
     keySha256?: string;
+    // Best-effort хук на новый (не дублированный по reportId) отчёт для автореакции на всплески.
+    onErrorIngested?: (report: Omit<AppErrorReport, 'receivedAt'>) => Promise<void>;
   }) {}
 
   checkKey(key: string | undefined): boolean {
@@ -57,11 +61,19 @@ export class AppErrorReports {
     const now = this.deps.now();
     // Часы клиента могут врать: будущее время считаем временем приёма.
     const at = input.occurredAt && input.occurredAt.getTime() <= now.getTime() + 5 * 60_000 ? input.occurredAt : now;
-    await this.deps.repo.insert({
+    const report: Omit<AppErrorReport, 'receivedAt'> = {
       id: this.deps.idGen(), reportId: input.reportId, program: input.program,
       version: input.version ?? null, machine: input.machine ?? null, userName: input.user ?? null,
       level: input.level, caption: input.caption, details: input.details ?? null, logTail: log, occurredAt: at,
-    });
+    };
+    const inserted = await this.deps.repo.insert(report);
+    if (inserted && this.deps.onErrorIngested) {
+      try {
+        await this.deps.onErrorIngested(report);
+      } catch (err) {
+        console.warn('[app-errors] incident auto-response failed:', err);
+      }
+    }
     if (Math.random() < 0.01) await this.deps.repo.purgeOlderThan(90).catch(() => {});
   }
 

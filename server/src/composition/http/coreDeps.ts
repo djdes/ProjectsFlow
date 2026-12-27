@@ -32,6 +32,7 @@ import { chatEventHub, chatService, liveEventHub, liveService } from '../liveAnd
 import { authDeps, requestPasswordReset } from '../automationJobs.js';
 import { emailActionService, telegramDigestActionService } from '../digests.js';
 import { aiActionBatchService } from '../aiActions.js';
+import { handleIncidentSignal } from '../monitoring.js';
 import { deploymentAuditRuns } from '../overview.js';
 
 export const deploymentHttpDeps: AppDeps['deployment'] = new GetDeploymentStatus({
@@ -60,11 +61,15 @@ export const deploymentHttpDeps: AppDeps['deployment'] = new GetDeploymentStatus
   }),
 });
 
+const appErrorReportRepo = new MysqlAppErrorReportRepository(pool);
 export const appErrorsHttpDeps: AppDeps['appErrors'] = new AppErrorReports({
-  repo: new MysqlAppErrorReportRepository(pool),
+  repo: appErrorReportRepo,
   idGen: idGenerator,
   now,
   ...(process.env.APP_ERROR_INGEST_KEY_SHA256 ? { keySha256: process.env.APP_ERROR_INGEST_KEY_SHA256 } : {}),
+  onErrorIngested: async (report) => {
+    await handleIncidentSignal.handleAppErrorReport(report, (q) => appErrorReportRepo.countRecent(q));
+  },
 });
 
 export const imageGenerationHttpDeps: AppDeps['imageGeneration'] = new ImageGenerationService({

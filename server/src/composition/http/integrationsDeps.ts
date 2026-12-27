@@ -39,7 +39,7 @@ import { adminAuditLog, adminRepo, attachmentStorage, connectTelegramAccount, em
 import { supportTicketRepo } from '../messaging.js';
 import { handleTelegramWebhook } from '../telegramComposer.js';
 import { siteEditorService } from '../sitesAndApps.js';
-import { enqueueMonitoringAnalysisJob, listServerAnalysisHistory, listServersUseCase, manageAlertRules, manageServers, monitoringAlertCenter, monitoringOverview, monitoringQueries, waitForMonitoringAnalysisJob } from '../monitoring.js';
+import { enqueueMonitoringAnalysisJob, listServerAnalysisHistory, listServersUseCase, manageAlertRules, manageIncidentPolicy, manageServers, monitoringAlertCenter, monitoringOverview, monitoringQueries, waitForMonitoringAnalysisJob } from '../monitoring.js';
 import { requestPasswordReset } from '../automationJobs.js';
 
 export const integrationsHttpDeps: AppDeps['integrations'] = {
@@ -146,6 +146,10 @@ export const monitoringHttpDeps: AppDeps['monitoring'] = {
   analysisEnqueue: enqueueMonitoringAnalysisJob,
   analysisWaitFor: waitForMonitoringAnalysisJob,
   analysisHistory: listServerAnalysisHistory,
+};
+
+export const incidentsHttpDeps: NonNullable<AppDeps['incidents']> = {
+  manage: manageIncidentPolicy,
 };
 
 export const kbHttpDeps: AppDeps['kb'] = {

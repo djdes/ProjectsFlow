@@ -76,6 +76,7 @@ const WRITE_SCOPES: ReadonlyArray<readonly [RegExp, (match: RegExpMatchArray) =>
   [/^\/workspaces\/[^/]+\/chat(\/|$)/, () => null],
   [/^\/push\//, () => null],
   [/^\/me\/(notification-prefs|telegram)(\/|$)/, () => null],
+  [/^\/projects\/[^/]+\/incident-policy$/, () => null],
   // Own preferences and saved board views change only themselves.
   [/^\/me\/(ui-prefs|kanban-colors)$/, (m) => exactly(`/me/${m[1]}`)],
   [/^\/projects\/([^/]+)\/views(\/|$)/, (m) => under(`/projects/${m[1]}/views`)],
