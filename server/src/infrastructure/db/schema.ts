@@ -2835,3 +2835,18 @@ export const approvalSummaries = mysqlTable('approval_summaries', {
   summary: text('summary').notNull(),
   generatedAt: timestamp('generated_at').notNull().defaultNow(),
 });
+
+// Кэш автоперевода описаний задач и комментариев по SHA-256 хэшу и целевому языку (db/199).
+export const contentTranslations = mysqlTable(
+  'content_translations',
+  {
+    contentHash: char('content_hash', { length: 64 }).notNull(),
+    targetLocale: varchar('target_locale', { length: 8 }).notNull(),
+    translatedText: mediumtext('translated_text').notNull(),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.contentHash, t.targetLocale] })],
+);
+
+export type ContentTranslationRow = typeof contentTranslations.$inferSelect;
+export type NewContentTranslationRow = typeof contentTranslations.$inferInsert;

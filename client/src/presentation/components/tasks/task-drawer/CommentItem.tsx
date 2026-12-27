@@ -1,7 +1,7 @@
 import { mergedFromCaption } from '@/domain/task/mergeLabel';
 import * as React from 'react';
 import { Suspense, useRef, useState } from 'react';
-import { CornerDownRight, Download, FileText, Pencil, Reply } from 'lucide-react';
+import { CornerDownRight, Download, FileText, Languages, Pencil, Reply } from 'lucide-react';
 import { CommentAcknowledgement } from '../CommentAcknowledgement';
 import { Button } from '@/components/ui/button';
 import { useConfirm } from '@/components/ui/confirm-dialog';
@@ -18,6 +18,7 @@ import { useCommentGestures } from '@/presentation/hooks/useCommentGestures';
 import { getInitials } from '@/presentation/layout/projectIcons';
 import { CommentBody } from '../CommentBody';
 import { ClaudeIcon } from '../ClaudeIcon';
+import { TranslateToggleButton } from '@/presentation/components/translation/TranslateToggleButton';
 import { AttachmentLightbox } from '@/presentation/components/attachments/AttachmentLightbox';
 import { formatBytes, isImageFile } from '@/presentation/components/attachments/files';
 import { toMentionMembers, formatCommentTime, agentMeta } from './commentFormat';
@@ -50,14 +51,16 @@ export function CommentItem({
   // поэтому ряд действий не рисуем вовсе. Читать тред при этом можно.
   frozen?: boolean;
 }): React.ReactElement {
-  const { taskRepository } = useContainer();
+  const { taskRepository, translationRepository } = useContainer();
   const bodyRef = useRef<HTMLDivElement>(null);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(comment.body);
   const [saving, setSaving] = useState(false);
   const [preview, setPreview] = useState<TaskAttachment | null>(null);
+  const [translatedBody, setTranslatedBody] = useState<string | null>(null);
 
   const enterEdit = (): void => {
+    setTranslatedBody(null);
     setDraft(comment.body);
     setEditing(true);
   };
@@ -315,9 +318,40 @@ export function CommentItem({
             </Suspense>
           </div>
         ) : (
-          <div className="mbs-0.5" ref={bodyRef}>
-            <CommentBody body={comment.body} />
-          </div>
+          <>
+            <div className="mbs-0.5" ref={bodyRef}>
+              {translatedBody !== null ? (
+                <div className="rounded-lg bg-muted/50 px-2.5 py-1.5">
+                  <div className="mbe-1 flex items-center gap-1 text-2xs text-muted-foreground">
+                    <Languages className="size-3 shrink-0" />
+                    <span>Переведено</span>
+                  </div>
+                  <CommentBody body={translatedBody} />
+                </div>
+              ) : (
+                <CommentBody body={comment.body} />
+              )}
+            </div>
+            {comment.body.trim().length > 0 && (
+              <div className="mbs-0.5 flex items-center">
+                <TranslateToggleButton
+                  compact
+                  sourceText={comment.body}
+                  showingTranslated={translatedBody !== null}
+                  onTranslatedChange={setTranslatedBody}
+                  onTranslate={(targetLocale) =>
+                    translationRepository.translateTaskContent({
+                      projectId,
+                      taskId,
+                      targetLocale,
+                      commentId: comment.id,
+                    })
+                  }
+                  className="-ms-1.5"
+                />
+              </div>
+            )}
+          </>
         )}
         <CommentAcknowledgement projectId={projectId} comment={comment} />
         {comment.attachments.length > 0 && (
