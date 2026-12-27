@@ -1,0 +1,117 @@
+diff --git a/dispatch.ps1 b/dispatch.ps1
+index f1d7ee2..6231a3c 100644
+--- a/dispatch.ps1
++++ b/dispatch.ps1
+@@ -174,16 +174,17 @@ $script:PerProjectMultiCap = 3
+ if ($env:PF_PER_PROJECT_MULTITASK_CAP) { try { $script:PerProjectMultiCap = [int]$env:PF_PER_PROJECT_MULTITASK_CAP } catch {} }
+ if ($script:PerProjectMultiCap -lt 1) { $script:PerProjectMultiCap = 1 }
+ 
+-# PF_HOURLY_SYNC_MINUTES — интервал ПРОБЫ состава проектов. Дефолт 3 мин: свежесозданный
+-# проект (self-serve) должен подхватываться быстро, а не ждать до часа. Проба — ОДИН REST-вызов
+-# (GET dispatched-projects) + сравнение сигнатуры состава; полный sync запускается только если
+-# состав реально изменился. PF_DISABLE_AUTO_SYNC=1 отключает.
++# PF_HOURLY_SYNC_MINUTES — интервал ПРОБЫ состава проектов. Дефолт 1 мин: свежесозданный
++# проект (self-serve) подхватывается почти мгновенно. Проба — ОДИН сверхлёгкий REST-вызов
++# (GET /agent/me/dispatched-projects/signature — 1 SQL-запрос без задач/AI-очередей/автоматизации,
++# с fallback на GET /agent/me/dispatched-projects при 404 на старом сервере); полный sync
++# запускается только если сигнатура реально изменилась. PF_DISABLE_AUTO_SYNC=1 отключает.
+ #
+ # Полный sync (Read-KbDoc + workspace-probe + members + git-гейты на каждый проект — ~80 HTTP и
+ # ~200 запусков git.exe на 35 проектов) раньше шёл КАЖДЫЕ 3 минуты с идентичным результатом:
+ # 252 прогона в сутки, 38 секунд каждый. Теперь он идёт только по факту изменения состава,
+ # по запросу из дашборда, либо раз в PF_FULL_SYNC_MINUTES как страховка (дрейф KB/путей).
+-$script:HourlySyncMinutes = 3
++$script:HourlySyncMinutes = 1
+ if ($env:PF_HOURLY_SYNC_MINUTES) { try { $script:HourlySyncMinutes = [int]$env:PF_HOURLY_SYNC_MINUTES } catch {} }
+ if ($script:HourlySyncMinutes -lt 1) { $script:HourlySyncMinutes = 1 }
+ $script:FullSyncMinutes = 30
+@@ -192,7 +193,9 @@ if ($script:FullSyncMinutes -lt $script:HourlySyncMinutes) { $script:FullSyncMin
+ $script:DisableAutoSync = ([string]$env:PF_DISABLE_AUTO_SYNC -in @('1', 'true', 'yes'))
+ $script:LastAutoSync = Get-Date  # init "now": первый стартовый sync уже произойдёт через Sync-ProjectsFromApi при инициализации
+ $script:LastProjectsProbe = Get-Date
+-$script:LastProjectsSignature = $null   # сигнатура состава проектов на момент последнего полного sync
++$script:LastProjectsSignature = $null         # legacy-сигнатура состава проектов (fallback)
++$script:LastProjectsServerSignature = $null   # SHA-256 сигнатура от /agent/me/dispatched-projects/signature
++$script:SignatureEndpointUnsupported = $false # переходит в true при 404 (старый сервер), сбрасывается на полном sync
+ 
+ # TTL кэшей, снимающих повторные REST-вызовы внутри полного sync (данные меняются раз в недели):
+ #   PF_WS_PROBE_TTL_MIN   — положительный результат Get-SyncWorkspace (workspace не исчезает);
+@@ -5200,10 +5203,38 @@ function Get-ProjectsSignature($apiProjects) {
+   return ($parts -join "`n")
+ }
+ 
+-# Лёгкая проба: ОДИН REST-вызов вместо полного sync. Обновляет на месте волатильные поля
+-# рантайм-проектов (счётчики задач, флаги автоматизации/мультизадачности) и отвечает, нужен ли
+-# полный прогон. Возвращает 'changed' | 'same' | 'error'.
++# Сверхлёгкая проба: ОДИН REST-вызов GET /agent/me/dispatched-projects/signature (1 SQL-запрос
++# на сервере без задач/AI-очередей/автоматизации) вместо полного sync. При 404 на старом сервере
++# автоматически откатывается на GET /agent/me/dispatched-projects. Возвращает 'changed' | 'same' | 'error'.
+ function Test-ProjectsChanged {
++  if (-not $script:SignatureEndpointUnsupported) {
++    try {
++      $sigResp = Invoke-RestMethod -Uri "$api/agent/me/dispatched-projects/signature" -Headers $headers -Method GET -TimeoutSec 15
++      if ($sigResp -and (HasProp $sigResp 'signature') -and $sigResp.signature) {
++        $serverSig = [string]$sigResp.signature
++        if ($null -eq $script:LastProjectsServerSignature -or $serverSig -ne $script:LastProjectsServerSignature) {
++          Log "  Состав проектов изменился — полный sync"
++          return 'changed'
++        }
++        return 'same'
++      }
++    } catch {
++      $statusCode = $null
++      try {
++        if ($_.Exception -and $_.Exception.Response -and $_.Exception.Response.StatusCode) {
++          $statusCode = [int]$_.Exception.Response.StatusCode
++        }
++      } catch {}
++      if ($statusCode -eq 404) {
++        $script:SignatureEndpointUnsupported = $true
++        Log-RateLimited 'probe' 'dispatched-projects-signature-404' "INFO /agent/me/dispatched-projects/signature -> 404 (старый сервер), fallback на /agent/me/dispatched-projects"
++      } else {
++        Log-RateLimited 'probe' 'dispatched-projects-signature' "WARN probe dispatched-projects/signature: $($_.Exception.Message)"
++        return 'error'
++      }
++    }
++  }
++
+   $apiProjects = $null
+   try {
+     $resp = Invoke-RestMethod -Uri "$api/agent/me/dispatched-projects" -Headers $headers -Method GET -TimeoutSec 30
+@@ -5247,6 +5278,7 @@ function Sync-ProjectsFromApi {
+   $previousClaims = $script:WorkspaceClaims
+   $previousBlocked = $script:KbBlockedProjects
+   $previousSignature = $script:LastProjectsSignature
++  $previousServerSignature = $script:LastProjectsServerSignature
+   $published = $false
+   try {
+   Rotate-DispatchLog
+@@ -5299,8 +5331,10 @@ function Sync-ProjectsFromApi {
+     Abort-SyncLog
+     return $null
+   }
+-  # Сигнатура состава — база для лёгкой пробы (Test-ProjectsChanged) до следующего полного sync.
++  # Сигнатуры состава — база для лёгкой пробы (Test-ProjectsChanged) до следующего полного sync.
+   $script:LastProjectsSignature = Get-ProjectsSignature $apiProjects
++  $script:LastProjectsServerSignature = if ((HasProp $resp 'signature') -and $resp.signature) { [string]$resp.signature } else { $null }
++  $script:SignatureEndpointUnsupported = $false
+   Log-Sync "  Проектов, где я диспетчер: $($apiProjects.Count)"
+   if ($apiProjects.Count -eq 0) {
+     Log "  ВНИМАНИЕ: не выбран как диспетчер ни в одном проекте — выполнять нечего."
+@@ -5679,6 +5713,7 @@ function Sync-ProjectsFromApi {
+       $script:WorkspaceClaims = $previousClaims
+       $script:KbBlockedProjects = $previousBlocked
+       $script:LastProjectsSignature = $previousSignature
++      $script:LastProjectsServerSignature = $previousServerSignature
+     }
+   }
+ }
+@@ -8420,7 +8455,7 @@ while ($true) {
+   if ($script:CommitSyncEnabled) { try { Process-CommitSyncJobsBatch } catch { Log "WARN commit-sync batch: $($_.Exception.Message)" } }
+ 
+   # Sync проектов — двухуровневый (раньше полный прогон шёл безусловно каждые N минут):
+-  #   1) проба раз в PF_HOURLY_SYNC_MINUTES (default 3) — ОДИН REST-вызов; новый/удалённый проект,
++  #   1) проба раз в PF_HOURLY_SYNC_MINUTES (default 1) — ОДИН REST-вызов /signature (404 -> fallback); новый/удалённый проект,
+   #      смена репо/имени/hasKb ⇒ немедленный полный sync (self-serve проект подхватывается
+   #      так же быстро, как и раньше);
+   #   2) полный sync раз в PF_FULL_SYNC_MINUTES (default 30) как страховка от дрейфа, который

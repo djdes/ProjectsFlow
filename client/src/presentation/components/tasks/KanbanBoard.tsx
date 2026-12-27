@@ -58,6 +58,7 @@ import { SyncedStickyScrollbar } from './SyncedStickyScrollbar';
 import { SidebarResizingContext, useSidebarResizing } from '@/presentation/layout/sidebarResizingContext';
 import { stashComposerDraft } from './composerDraft';
 import { useTasks } from '@/presentation/hooks/useTasks';
+import { useProjectDependencies } from '@/presentation/hooks/useProjectDependencies';
 import { useTaskMoveUndo } from '@/presentation/hooks/useTaskMoveUndo';
 import { useBulkTaskActions } from '@/presentation/hooks/useBulkTaskActions';
 import { useDoneSortOrder, type DoneSortOrder } from '@/presentation/hooks/useDoneSortOrder';
@@ -103,7 +104,13 @@ import {
   type VisibleKanbanStatus,
 } from '@/domain/kanban/KanbanSettings';
 import { KanbanAddColumnButton } from './KanbanAddColumnButton';
-import { TaskDragPill, snapToCursor } from './AssignedToMeBlock';
+import { TaskDragPill } from './assigned-to-me/DragPills';
+import { snapToCursor } from './assigned-to-me/dndModifiers';
+import { useOptionalProjectsContext } from '@/presentation/hooks/ProjectsProvider';
+import { useOptionalWorkspacesContext } from '@/presentation/hooks/WorkspacesProvider';
+import { useUnreadTasks } from '@/presentation/hooks/UnreadTasksProvider';
+import { useAwaitingReply } from '@/presentation/hooks/AwaitingReplyProvider';
+import { taskOriginLabel } from '@/presentation/hooks/taskOriginLabel';
 import { BoardWorkShelf } from './BoardWorkShelf';
 import { BoardColumnTabs } from './BoardColumnTabs';
 import { dropPoint, rememberDrop } from '@/lib/dropLanding';
@@ -262,10 +269,10 @@ export const DROP_ANIMATION: DropAnimation = {
   }),
 };
 
-// Always-measuring: dnd-kit перемеряет контейнеры при каждом drag-кадре, не только при
-// стартe. Это убирает рывки когда карточки в reflow меняют свои размеры/позиции.
+// Измеряем контейнеры перед началом перетаскивания (не на каждом кадре), чтобы не вызывать
+// лишние reflow 200+ карточек на каждом шаге drag.
 export const MEASURING_CONFIG = {
-  droppable: { strategy: MeasuringStrategy.Always },
+  droppable: { strategy: MeasuringStrategy.BeforeDragging },
 };
 
 function groupByStatus(tasks: Task[], doneOrder: DoneSortOrder): Record<TaskStatus, Task[]> {
@@ -311,6 +318,7 @@ export function KanbanBoard({
 }: Props): React.ReactElement {
   const canManageColumns = canEdit && (canManageColumnsProp ?? true);
   const { tasks, loading, error, create, update, move, remove, refetch } = useTasks(projectId);
+  const { blockedByTaskId } = useProjectDependencies(projectId);
   // Слияние задач-дублей: удержание карточки над серединой другой → окно → диспетчер.
   const merge = useTaskMerge({
     onMerged: async () => {
@@ -338,6 +346,24 @@ export function KanbanBoard({
   // среди видимых, ни в меню скрытых, ни как цель drag'а. Задачи в 'todo' туда попасть уже
   // не могут (сервер их не принимает), а лежавшие раньше увёл в «Черновики» сам тумблер.
   const workerEnabled = useWorkerEnabled();
+  // Контексты, которые раньше слушала каждая из 200+ KanbanCard — читаем один раз на доске
+  // и передаём вниз примитивами/мемоизированными колбэками, чтобы React.memo(KanbanCard) работал.
+  const projectsCtx = useOptionalProjectsContext();
+  const workspacesCtx = useOptionalWorkspacesContext();
+  const { isUnread } = useUnreadTasks();
+  const { questionFor } = useAwaitingReply();
+  const currentWorkspaceId = workspacesCtx?.current?.id ?? null;
+  const canApproveWork =
+    workspacesCtx?.current?.role === 'lead' || workspacesCtx?.current?.role === 'owner';
+  const projectsById = useMemo(
+    () => new Map((projectsCtx?.data ?? []).map((p) => [p.id, p])),
+    [projectsCtx?.data],
+  );
+  const getOriginLabel = useCallback(
+    (task: Task): string | null =>
+      taskOriginLabel(projectsById.get(task.projectId) ?? null, currentWorkspaceId, task),
+    [projectsById, currentWorkspaceId],
+  );
   // Порядок колонок доски = встроенные + активные кастомные (db/154), на своих позициях.
   const boardStatuses = kanbanColumnOrder(settings).filter((s) => workerEnabled || s !== 'todo');
   // Перезагрузка страницы не должна закрывать открытое окно задачи. Какое окно открыто
@@ -756,26 +782,46 @@ export function KanbanBoard({
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(() => new Set());
   const anchorRef = useRef<string | null>(null); // якорь для Shift-диапазона
   const bulk = useBulkTaskActions({ projectId, update, move, remove, refetch });
-  // Видимый порядок карточек по колонкам — ровно то, что реально отрисовано (те же
-  // фильтры, hideDone и фильтр по типу задачи, что в рендере колонок ниже). Нужен и
-  // для Shift-диапазона, и для «Все», и для дозаполнения пропусков при быстрой протяжке —
-  // скрытая фильтром задача в выбор попасть не должна, иначе bulk-действие затронет
-  // карточку, которую пользователь на экране не видел.
+  // Видимые задачи каждой колонки (после общих фильтров, hideDone и фильтра по типу) —
+  // считаем один раз за рендер вместо 3 повторных проходов (выделение, чипы, рендер колонок).
+  const columnTasksByStatus = useMemo(() => {
+    const map = new Map<TaskStatus, Task[]>();
+    for (const status of TASK_STATUSES) {
+      const base = hideDone && status === 'done' ? [] : grouped[status];
+      const filtered = filterTasks(base);
+      const tf = typeFilterFor(status);
+      map.set(
+        status,
+        tf === 'all' ? filtered : filtered.filter((t) => matchesTypeFilter(t.taskType, tf)),
+      );
+    }
+    return map;
+  }, [grouped, hideDone, filterTasks, typeFilterFor]);
   const shownSelectionStatuses = boardStatuses.filter(
     (s) => !isColumnHidden(settings?.[s]),
   );
-  const columnSelectionIds = new Map<KanbanColumnStatus, string[]>(
-    shownSelectionStatuses.map((s) => [
-      s,
-      filterTasks(hideDone && s === 'done' ? [] : grouped[s])
-        .filter((t) => t.canEdit !== false && matchesTypeFilter(t.taskType, typeFilterFor(s)))
-        .map((t) => t.id),
-    ]),
+  const columnSelectionIds = useMemo(
+    () =>
+      new Map<KanbanColumnStatus, string[]>(
+        shownSelectionStatuses.map((s) => [
+          s,
+          (columnTasksByStatus.get(s) ?? [])
+            .filter((t) => t.canEdit !== false)
+            .map((t) => t.id),
+        ]),
+      ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [columnTasksByStatus, settings, workerEnabled],
   );
   // Режим живёт внутри ОДНОЙ колонки: и диапазон, и «Все», и протяжка ограничены ею.
-  const selectionOrderedIds = selectionStatus
-    ? (columnSelectionIds.get(selectionStatus) ?? [])
-    : [];
+  const selectionOrderedIds = useMemo(
+    () => (selectionStatus ? (columnSelectionIds.get(selectionStatus) ?? []) : []),
+    [selectionStatus, columnSelectionIds],
+  );
+  const selectionOrderedIdsRef = useRef<string[]>(selectionOrderedIds);
+  useEffect(() => {
+    selectionOrderedIdsRef.current = selectionOrderedIds;
+  }, [selectionOrderedIds]);
 
   const enterSelection = (status: KanbanColumnStatus): void => {
     setSelectionStatus(status);
@@ -787,17 +833,18 @@ export function KanbanBoard({
     setSelectedIds(new Set());
     anchorRef.current = null;
   }, []);
-  const handleSelectToggle = (taskId: string, mods: SelectModifiers): void => {
+  const handleSelectToggle = useCallback((taskId: string, mods: SelectModifiers): void => {
     // Валидируем якорь: после bulk-операций / внешних (SSE) изменений он мог указывать
     // на исчезнувшую карточку — тогда трактуем как «нет якоря» и начинаем диапазон
     // заново от кликнутой (иначе Shift молча деградировал бы в одиночный тогл навсегда).
+    const orderedIds = selectionOrderedIdsRef.current;
     const anchor =
-      anchorRef.current && selectionOrderedIds.includes(anchorRef.current)
+      anchorRef.current && orderedIds.includes(anchorRef.current)
         ? anchorRef.current
         : null;
-    setSelectedIds((prev) => nextSelection(prev, taskId, mods, selectionOrderedIds, anchor));
+    setSelectedIds((prev) => nextSelection(prev, taskId, mods, orderedIds, anchor));
     anchorRef.current = nextAnchor(taskId, mods, anchor);
-  };
+  }, []);
   // «Все» / «Очистить» в шапке колонки. «Все» берёт только ВИДИМЫЕ карточки колонки
   // (после фильтров и hideDone) — скрытое фильтром в выбор не попадает.
   const handleSelectAll = (): void => {
@@ -1072,22 +1119,49 @@ export function KanbanBoard({
   // Показать ещё», и вставка в конец (null/null → bounds.max) прятала бы карточку в
   // скрытом хвосте — «задача пропала». afterTaskId = первая карточка → встаём над ней.
   // «Готово» сортируется по updatedAt — свежеперенесённая всплывает сама, позицию не трогаем.
-  const topAnchorFor = (status: TaskStatus): string | null =>
-    status === 'done' ? null : (grouped[status][0]?.id ?? null);
+  const groupedRef = useRef(grouped);
+  const updateRef = useRef(update);
+  const moveWithUndoRef = useRef(moveWithUndo);
+  useEffect(() => {
+    groupedRef.current = grouped;
+    updateRef.current = update;
+    moveWithUndoRef.current = moveWithUndo;
+  }, [grouped, update, moveWithUndo]);
+  const topAnchorFor = useCallback(
+    (status: TaskStatus): string | null =>
+      status === 'done' ? null : (groupedRef.current[status][0]?.id ?? null),
+    [],
+  );
 
-  const handleQuickPromote = async (task: Task, target?: TaskStatus, runMode?: RunMode): Promise<void> => {
-    // «Шаг вперёд» по колонкам: Черновики→В работе→Воркер→Готово (quickPromoteNext).
-    // Явный target — кнопка «Взять в работу» (→ 'manual') с любой колонки.
-    const next = target ?? quickPromoteNext(task.status, workerEnabled);
-    if (!next) return;
-    try {
-      // Режим из меню «Передать воркеру» сохраняем ДО очереди: диспетчер читает его из задачи.
-      if (next === 'todo' && runMode && runMode !== task.runMode) await update(task.id, { runMode });
-      await moveWithUndo(task, { targetStatus: next, beforeTaskId: null, afterTaskId: topAnchorFor(next) });
-    } catch (err) {
-      toast.error(`Не удалось перенести: ${(err as Error).message}`);
-    }
-  };
+  const handleEdit = useCallback((task: Task): void => {
+    setDialog({ mode: 'edit', task });
+  }, [setDialog]);
+  const handleTaskChanged = useCallback((): void => {
+    void refetch();
+  }, [refetch]);
+
+  const handleQuickPromote = useCallback(
+    async (task: Task, target?: TaskStatus, runMode?: RunMode): Promise<void> => {
+      // «Шаг вперёд» по колонкам: Черновики→В работе→Воркер→Готово (quickPromoteNext).
+      // Явный target — кнопка «Взять в работу» (→ 'manual') с любой колонки.
+      const next = target ?? quickPromoteNext(task.status, workerEnabled);
+      if (!next) return;
+      try {
+        // Режим из меню «Передать воркеру» сохраняем ДО очереди: диспетчер читает его из задачи.
+        if (next === 'todo' && runMode && runMode !== task.runMode) {
+          await updateRef.current(task.id, { runMode });
+        }
+        await moveWithUndoRef.current(task, {
+          targetStatus: next,
+          beforeTaskId: null,
+          afterTaskId: topAnchorFor(next),
+        });
+      } catch (err) {
+        toast.error(`Не удалось перенести: ${(err as Error).message}`);
+      }
+    },
+    [workerEnabled, topAnchorFor],
+  );
 
   // Свайп карточки полки вправо: сразу в «Готово», без промежуточных колонок. Полка — это
   // «делаю руками прямо сейчас», и единственный осмысленный следующий шаг у неё один.
@@ -1115,9 +1189,9 @@ export function KanbanBoard({
 
   // Удаление через стильный диалог (не нативный confirm): handleDelete лишь открывает
   // окно, реальное удаление — в confirmDelete по кнопке «Удалить».
-  const handleDelete = (task: Task): void => {
+  const handleDelete = useCallback((task: Task): void => {
     setDeleteTarget(task);
-  };
+  }, []);
   const moveFromMenu = async (task: Task, targetStatus: TaskStatus): Promise<void> => {
     try {
       await moveWithUndo(task, { targetStatus, beforeTaskId: null, afterTaskId: null });
@@ -1181,10 +1255,7 @@ export function KanbanBoard({
       status === 'pending_approval' ? undefined : settings?.[status as KanbanColumnStatus];
     return resolveColumnLabel(perColumn, resolveStatusLabel(settings, status));
   };
-  const columnTasksFor = (status: TaskStatus): Task[] =>
-    filterTasks(hideDone && status === 'done' ? [] : grouped[status]).filter((t) =>
-      matchesTypeFilter(t.taskType, typeFilterFor(status)),
-    );
+  const columnTasksFor = (status: TaskStatus): Task[] => columnTasksByStatus.get(status) ?? [];
   const columnTabs = shownStatuses.map((status) => ({
     status,
     label: columnLabelFor(status),
@@ -1350,11 +1421,11 @@ export function KanbanBoard({
           renderCard={(t) => (
             <KanbanCard
               task={t}
-              onEdit={(task) => setDialog({ mode: 'edit', task })}
+              onEdit={handleEdit}
               onDelete={handleDelete}
               showShortId={showCommits}
               onQuickPromote={canEdit ? handleQuickPromote : undefined}
-              onTaskChanged={() => void refetch()}
+              onTaskChanged={handleTaskChanged}
               showCheckbox={canEdit}
               lastDoneTaskId={lastDoneTaskId}
               lastTodoTaskId={lastTodoTaskId}
@@ -1364,6 +1435,11 @@ export function KanbanBoard({
               open={t.id === openTaskId}
               recentlyMoved={t.id === recentlyMovedId}
               readOnly={!canEdit}
+              canApproveWork={canApproveWork}
+              workerEnabled={workerEnabled}
+              unread={isUnread(t.id)}
+              question={questionFor(t.id)}
+              originLabel={getOriginLabel(t)}
               // В полке layout-анимация не нужна: карточка тут не переезжает между
               // колонками, а её «залипший» трансформ клал карточки друг на друга.
               disableLayoutAnimation
@@ -1443,11 +1519,11 @@ export function KanbanBoard({
                     ? (s) => setDialog({ mode: 'create', status: s })
                     : undefined
                 }
-                onEdit={(t) => setDialog({ mode: 'edit', task: t })}
+                onEdit={handleEdit}
                 onDelete={handleDelete}
                 showShortId={showCommits}
                 onQuickPromote={canEdit ? handleQuickPromote : undefined}
-                onTaskChanged={() => void refetch()}
+                onTaskChanged={handleTaskChanged}
                 showCheckbox={canEdit}
                 showWorkerAction={!isInbox && !workerLocked}
                 lastDoneTaskId={lastDoneTaskId}
@@ -1459,6 +1535,12 @@ export function KanbanBoard({
                 recentlyMovedId={recentlyMovedId}
                 dropTarget={dropTarget?.status === status ? dropTarget : null}
                 liveTaskIds={liveTaskIds}
+                blockedByTaskId={blockedByTaskId}
+                canApproveWork={canApproveWork}
+                workerEnabled={workerEnabled}
+                isUnread={isUnread}
+                questionFor={questionFor}
+                getOriginLabel={getOriginLabel}
                 colorClasses={KANBAN_COLOR_CLASSES[color]}
                 onRename={
                   canManageColumns && !approvalColumn && label.length > 0

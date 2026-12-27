@@ -13,7 +13,10 @@ import { TaskTitleText } from './TaskTitleText';
 import { splitTitleBody } from '@/lib/taskTitleBody';
 import { ProjectIconView } from '@/presentation/components/project/projectIconView';
 import type { RunMode, Task, TaskStatus } from '@/domain/task/Task';
+import type { TaskBlockedState } from '@/domain/task/TaskDependency';
+import type { AwaitingReplyTask } from '@/domain/task/AwaitingReplyTask';
 import type { MoveTaskInput } from '@/application/task/TaskRepository';
+import { BlockedBadge } from './BlockedBadge';
 import { ClaudeIcon } from './ClaudeIcon';
 import { AssigneeBadge } from './AssigneeBadge';
 import { InboxCheckbox } from './InboxCheckbox';
@@ -22,7 +25,6 @@ import { DeadlineBadge } from './DeadlineBadge';
 import { TaskRecurrenceBadge } from './TaskRecurrenceBadge';
 import { PriorityBadge } from './PriorityBadge';
 import { TASK_TYPE_META } from '@/domain/task/taskTypeMeta';
-import { useTaskOriginLabel } from '@/presentation/hooks/useTaskOriginLabel';
 import { TaskGroupOriginBadge } from './TaskGroupOriginBadge';
 import { checklistProgress } from '@/lib/checklist';
 import { STATUS_LABEL, canSendToWorker, canTakeToManual, quickPromoteNext } from './statusLabels';
@@ -31,11 +33,7 @@ import { mergeCardClass, useTaskMergeCard } from './merge/TaskMergeContext';
 import { TaskMergeOverlay } from './merge/TaskMergeOverlay';
 import { isBoardColumnOnScreen } from '@/lib/taskExitFx';
 import { WorkerHandoffMenu } from './WorkerHandoffMenu';
-import { useWorkspaces } from '@/presentation/hooks/useWorkspaces';
-import { useUnreadTasks } from '@/presentation/hooks/UnreadTasksProvider';
-import { useAwaitingReply } from '@/presentation/hooks/AwaitingReplyProvider';
 import { AwaitingReplyBadge } from './AwaitingReplyBadge';
-import { useWorkerEnabled } from '@/presentation/hooks/useWorkerEnabled';
 import { WorkerActivityBadge } from './WorkerActivityBadge';
 import { useCompletedToday } from '@/presentation/hooks/CompletedTodayProvider';
 import { useContainer } from '@/infrastructure/di/container';
@@ -93,6 +91,15 @@ type Props = {
   // например в полке «В работе»: там анимация позиции ничего не даёт, а её трансформ
   // после переезда карточки остаётся висеть, и карточки наезжают друг на друга.
   disableLayoutAnimation?: boolean;
+  // Состояние блокировки по зависимостям (db/202).
+  blocked?: TaskBlockedState | null;
+  // Предвычисленные на уровне доски/колонки значения — чтобы KanbanCard не подписывался
+  // на 5 широких контекстов на каждую карточку и React.memo реально отсекал рендеры.
+  originLabel?: string | null;
+  workerEnabled?: boolean;
+  unread?: boolean;
+  question?: AwaitingReplyTask['question'] | null;
+  canApproveWork?: boolean;
 };
 
 // Кастомный transition для reflow соседей при drag. Out-quart — плавнее дефолтного
@@ -134,24 +141,21 @@ function KanbanCardImpl({
   dropLine = null,
   readOnly: readOnlyProp = false,
   disableLayoutAnimation = false,
+  blocked = null,
+  originLabel = null,
+  workerEnabled = true,
+  unread: unreadProp = false,
+  question: questionProp = null,
+  canApproveWork = false,
 }: Props): React.ReactElement {
   const readOnly = readOnlyProp || task.canEdit === false;
-  // Роль в активном пространстве: ею решаем, показывать ли «выполнено» на задаче,
-  // которая уже ждёт приёмки (см. checkboxVisible ниже).
-  const { data: workspaces } = useWorkspaces();
   // Приёмка (db/150): задача уже отправлена на утверждение.
   const awaitingApproval = task.status === 'pending_approval';
-  const currentWorkspace = (workspaces ?? []).find((w) => w.isCurrent) ?? null;
-  const canApproveWork =
-    currentWorkspace?.role === 'lead' || currentWorkspace?.role === 'owner';
   // Задача заморожена: ждёт приёмки, а актор её не принимает. Драг и удаление отключаем —
   // сервер такие операции отклоняет (409), и кнопка, которая заведомо упадёт, хуже её
   // отсутствия. Открыть и читать задачу при этом можно. Объявлено ДО useSortable: хук
   // читает флаг в своих опциях (иначе TDZ — «used before declaration»).
   const frozenByApproval = awaitingApproval && !canApproveWork;
-  const { isUnread } = useUnreadTasks();
-  // Воркер выключен в пространстве — «шаг вперёд» не должен целиться в исчезнувшую колонку.
-  const workerEnabled = useWorkerEnabled();
   const { forget: forgetCompleted } = useCompletedToday();
   // Отзыв с утверждения прямо с карточки: отправил по ошибке — забрал, не открывая задачу.
   // Кнопка только у ответственного: остальным сервер откажет, и обещать её нельзя.
@@ -177,15 +181,12 @@ function KanbanCardImpl({
   const selecting = selectionMode && !preview;
   // Непрочитанная задача: назначена на меня и я её ещё не открывал. Гаснет при открытии
   // (см. UnreadTasksProvider и TaskDrawer). ПОСЛЕ `selecting` — иначе TDZ.
-  const unread = !open && !preview && !selecting && isUnread(task.id);
+  const unread = !open && !preview && !selecting && unreadProp;
   // Срочный приоритет — красное свечение. Перебивает синее «непрочитано»: два ореола на
   // одной карточке спорят друг с другом, а «сделай сейчас» важнее, чем «посмотри».
   const urgent = !open && !preview && !selecting && task.priority === 1;
-  // Общий проект (db/182): задача создана в другом пространстве — подписываем откуда.
-  const originLabel = useTaskOriginLabel(task);
   // Мне здесь адресовали комментарий, а я не ответил — бейдж «Ответить» первым в мете.
-  const { questionFor } = useAwaitingReply();
-  const question = preview ? null : questionFor(task.id);
+  const question = preview ? null : questionProp;
   // Слияние задач-дублей: цель «раскрыта» / ждёт диспетчера / не получилось (TaskMergeLayer).
   const merge = useTaskMergeCard(task.id);
   const mergeOn = merge.enabled && !preview && !readOnly && !selecting;
@@ -246,8 +247,10 @@ function KanbanCardImpl({
   const showAssignee = !currentUserId || task.assignee.userId !== currentUserId;
   // Есть ли что показывать в нижней строке мета. Нет — строки нет вовсе (простая задача
   // остаётся карточкой из одного заголовка).
+  const isBlocked = Boolean(blocked?.isBlocked && task.status !== 'done');
   const hasMeta = Boolean(
     question ||
+      isBlocked ||
       showAssignee ||
       checklist ||
       (task.commentCount ?? 0) > 0 ||
@@ -384,6 +387,7 @@ function KanbanCardImpl({
   const metaInner = hasMeta ? (
     <span className="flex min-w-0 flex-1 flex-nowrap items-center gap-2 overflow-hidden max-sm:flex-wrap max-sm:gap-y-1">
       {question && <AwaitingReplyBadge question={question} />}
+      {isBlocked && <BlockedBadge blocked={blocked} taskStatus={task.status} />}
       {task.deadline && <DeadlineBadge deadline={task.deadline} status={task.status} />}
       {task.recurrence && <TaskRecurrenceBadge recurrence={task.recurrence} />}
       {task.priority ? <PriorityBadge priority={task.priority} /> : null}

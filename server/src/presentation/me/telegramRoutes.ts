@@ -10,7 +10,7 @@ import {
 import type { GetTelegramStatus } from '../../application/telegram/GetTelegramStatus.js';
 import type { UserRepository } from '../../application/user/UserRepository.js';
 import { PairTelegramAccount, TelegramAccountConnectedError, TelegramPairingUnavailableError } from '../../application/telegram/PairTelegramAccount.js';
-import type { InMemoryRateLimiter } from '../../infrastructure/ratelimit/InMemoryRateLimiter.js';
+import type { RateLimiter } from '../../application/ports/RateLimiter.js';
 
 const NOTIF_KINDS = [
   'commentOnMyTask',
@@ -45,7 +45,7 @@ type Deps = {
   readonly status: GetTelegramStatus;
   readonly users: UserRepository;
   readonly pairing: PairTelegramAccount;
-  readonly rateLimiter?: InMemoryRateLimiter;
+  readonly rateLimiter?: RateLimiter;
 };
 
 export function meTelegramRouter(deps: Deps): Router {

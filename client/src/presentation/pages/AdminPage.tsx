@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Bot, ChartLine, FolderGit2, LifeBuoy, Mail, Megaphone, Shield, Users } from 'lucide-react';
+import { Bot, Search, ChartLine, FolderGit2, LifeBuoy, Mail, Megaphone, Shield, Users } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { AdminLlmPanel } from '@/presentation/components/admin/AdminLlmPanel';
 import { AdminMailingPanel } from '@/presentation/components/admin/mailing/AdminMailingPanel';
@@ -11,7 +11,9 @@ import { AdminEmailTab } from '@/presentation/components/admin/AdminEmailTab';
 import { AdminUsersConsole } from '@/presentation/components/admin/users/AdminUsersConsole';
 import { SectionPage } from '@/presentation/pages/SectionPage';
 
-type Tab = 'stats' | 'projects' | 'users' | 'support' | 'mailing' | 'email' | 'ai';
+const SeoPanel = lazy(() => import('@/presentation/components/admin/seo/SeoPanel'));
+
+type Tab = 'seo' | 'stats' | 'projects' | 'users' | 'support' | 'mailing' | 'email' | 'ai';
 
 const TABS: readonly { value: Tab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { value: 'users', label: 'Пользователи', icon: Users },
@@ -21,6 +23,7 @@ const TABS: readonly { value: Tab; label: string; icon: React.ComponentType<{ cl
   { value: 'mailing', label: 'Рассылки', icon: Megaphone },
   { value: 'email', label: 'Email', icon: Mail },
   { value: 'ai', label: 'ИИ', icon: Bot },
+  { value: 'seo', label: 'SEO', icon: Search },
 ];
 
 const isTab = (v: string | null): v is Tab => TABS.some((t) => t.value === v);
@@ -64,6 +67,9 @@ export function AdminPage(): React.ReactElement {
           <AdminMailingPanel presetUserIds={mailRecipients} onClearPreset={() => setMailRecipients(null)} />
         </TabsContent>
         <TabsContent value="email" className="mbs-4"><AdminEmailTab /></TabsContent>
+        <TabsContent value="seo" className="mbs-4 min-w-0">
+          <Suspense fallback={<div role="status">Загрузка…</div>}><SeoPanel /></Suspense>
+        </TabsContent>
         <TabsContent value="ai" className="mbs-4"><AdminLlmPanel /></TabsContent>
       </Tabs>
     </SectionPage>

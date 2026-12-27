@@ -216,3 +216,43 @@ export class TaskMergeBadOutputError extends TaskMergeError {
     this.name = 'TaskMergeBadOutputError';
   }
 }
+
+// Зависимости задач (db/200). Единая база для errorHandler (status + code + message).
+export class TaskDependencyError extends Error {
+  constructor(
+    public readonly status: number,
+    public readonly code: string,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'TaskDependencyError';
+  }
+}
+
+export class TaskDependencySelfError extends TaskDependencyError {
+  constructor() {
+    super(400, 'dependency_self', 'Задача не может зависеть сама от себя');
+    this.name = 'TaskDependencySelfError';
+  }
+}
+
+export class TaskDependencyCycleError extends TaskDependencyError {
+  constructor() {
+    super(409, 'dependency_cycle', 'Нельзя добавить зависимость: возникнет цикл между задачами');
+    this.name = 'TaskDependencyCycleError';
+  }
+}
+
+export class TaskDependencyCrossProjectError extends TaskDependencyError {
+  constructor() {
+    super(400, 'dependency_cross_project', 'Зависимости можно задавать только между задачами одного проекта');
+    this.name = 'TaskDependencyCrossProjectError';
+  }
+}
+
+export class TaskDependencyTargetNotFoundError extends TaskDependencyError {
+  constructor(public readonly targetTaskId: string) {
+    super(404, 'dependency_target_not_found', 'Связанная задача не найдена');
+    this.name = 'TaskDependencyTargetNotFoundError';
+  }
+}

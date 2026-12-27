@@ -1,5 +1,14 @@
 # Исправления локального диспетчера
 
+`0009-smart-project-autosync.patch` переключает пробу состава проектов (`Test-ProjectsChanged`)
+на сверхлёгкий эндпоинт `GET /api/agent/me/dispatched-projects/signature` (один SQL-запрос
+на сервере без задач, AI-очередей и автоматизации, сравнение детерминированной SHA-256
+сигнатуры) с автоматическим fallback на `GET /api/agent/me/dispatched-projects` при 404
+на старом сервере, и снижает дефолтный интервал пробы `HourlySyncMinutes` с 3 до 1 минуты.
+Полный sync по-прежнему запускается только при смене сигнатуры, по кнопке в дашборде
+или раз в `FullSyncMinutes` (30 мин). Подробности и применение — в
+[0009-smart-project-autosync.md](0009-smart-project-autosync.md).
+
 `0008-worker-github-sync.patch` требует проверки актуального GitHub при каждом
 старте/resume воркера и перед commit/PR/push. Правило добавляется native runtime
 ко всем новым кодовым вызовам независимо от кэшированного шаблона родительского

@@ -11,6 +11,7 @@ import {
 import type { Workspace } from '@/domain/workspace/Workspace';
 import { useContainer } from '@/infrastructure/di/container';
 import { PROJECT_CHANGED_EVENT } from './useNotificationStream';
+import { useReadRefreshed } from './useReadRefreshed';
 import { toast } from '@/components/ui/sonner';
 
 type WorkspacesContextValue = {
@@ -81,6 +82,7 @@ export function WorkspacesProvider({ children }: { children: ReactNode }): React
       window.removeEventListener(PROJECT_CHANGED_EVENT, refresh);
     };
   }, [refresh, setScope]);
+  useReadRefreshed(refresh, ['workspaces']);
 
   const switchTo = useCallback(
     async (id: string): Promise<void> => {
@@ -121,31 +123,43 @@ export function WorkspacesProvider({ children }: { children: ReactNode }): React
     [workspaceRepository, listWorkspaces, setScope],
   );
 
-  const current = data?.find((w) => w.isCurrent) ?? data?.[0] ?? null;
+  const current = useMemo(
+    () => data?.find((w) => w.isCurrent) ?? data?.[0] ?? null,
+    [data],
+  );
 
-  const value: WorkspacesContextValue = {
-    data,
-    loading: data === null && error === null,
-    error,
-    current,
-    switchTo,
-    switching,
-    applyAppend: (w) => {
+  const applyAppend = useCallback(
+    (w: Workspace): void => {
       if (w.isCurrent) setScope(w.id);
       // Новое пространство приходит активным — снимаем флаг с остальных.
-      setData((prev) => (prev === null ? [w] : markCurrent([...prev, w], w.isCurrent ? w.id : (prev.find((x) => x.isCurrent)?.id ?? w.id))));
+      setData((prev) =>
+        prev === null
+          ? [w]
+          : markCurrent(
+              [...prev, w],
+              w.isCurrent ? w.id : (prev.find((x) => x.isCurrent)?.id ?? w.id),
+            ),
+      );
     },
-    applyReplace: (w) => {
+    [setScope],
+  );
+
+  const applyReplace = useCallback(
+    (w: Workspace): void => {
       // A settings response must not adopt another browser tab's current preference.
       const selected = scopeRef.current ?? w.id;
       setScope(selected);
       setData((prev) => {
-        const next = prev === null ? [w] : prev.map((x) => x.id === w.id ? { ...x, ...w } : x);
+        const next = prev === null ? [w] : prev.map((x) => (x.id === w.id ? { ...x, ...w } : x));
         return markCurrent(next, selected);
       });
     },
-    applyRemove: (id) => {
-      if (current?.id === id) {
+    [setScope],
+  );
+
+  const applyRemove = useCallback(
+    (id: string): void => {
+      if (scopeRef.current === id) {
         // The server chooses the next accessible workspace after leaving/deleting.
         // Hide the removed workspace until that choice has been loaded.
         setScope(null);
@@ -153,11 +167,27 @@ export function WorkspacesProvider({ children }: { children: ReactNode }): React
         setError(null);
         refresh();
       } else {
-        setData((prev) => prev === null ? prev : prev.filter((x) => x.id !== id));
+        setData((prev) => (prev === null ? prev : prev.filter((x) => x.id !== id)));
       }
     },
-    refresh,
-  };
+    [setScope, refresh],
+  );
+
+  const value = useMemo<WorkspacesContextValue>(
+    () => ({
+      data,
+      loading: data === null && error === null,
+      error,
+      current,
+      switchTo,
+      switching,
+      applyAppend,
+      applyReplace,
+      applyRemove,
+      refresh,
+    }),
+    [data, error, current, switchTo, switching, applyAppend, applyReplace, applyRemove, refresh],
+  );
 
   return <WorkspacesCtx.Provider value={value}>{children}</WorkspacesCtx.Provider>;
 }

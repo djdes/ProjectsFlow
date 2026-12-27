@@ -32,6 +32,7 @@ const POLICIES: ReadonlyArray<readonly [RegExp, ReadPolicy]> = [
   [/^\/assignees\/overview(\?excludeDone=1)?$/, { fresh: 15 * SECOND, keep: DAY }],
   [/^\/assignees\/(mine|others|personal|approvals|awaiting-reply)$/, { fresh: 15 * SECOND, keep: DAY }],
   [/^\/projects\/[^/]+\/tasks$/, { fresh: 15 * SECOND, keep: DAY }],
+  [/^\/projects\/[^/]+\/dependencies$/, { fresh: 15 * SECOND, keep: DAY }],
   // The workspace's inbox project (read for its id and name) and the user's own preferences
   // practically never change.
   [/^\/inbox$/, { fresh: 10 * MINUTE, keep: 30 * DAY }],
@@ -64,12 +65,16 @@ function taskLists(projectId: string | null): PathMatch {
     path === '/projects' ||
     path.startsWith('/assignees/') ||
     (projectId === null
-      ? /^\/projects\/[^/]+(\/tasks)?$/.test(path)
-      : path === `/projects/${projectId}` || path === `/projects/${projectId}/tasks`);
+      ? /^\/projects\/[^/]+(\/tasks|\/dependencies)?$/.test(path)
+      : path === `/projects/${projectId}` ||
+        path === `/projects/${projectId}/tasks` ||
+        path === `/projects/${projectId}/dependencies`);
 }
 
 // What an own write may change. A write not listed here may change anything.
 const WRITE_SCOPES: ReadonlyArray<readonly [RegExp, (match: RegExpMatchArray) => PathMatch | null]> = [
+  // Editorial writes do not affect any cached workspace reads.
+  [/^\/admin\/seo\//, () => null],
   // Made while just looking around: no cached resource depends on them.
   [/^\/recent-task-views(\/|$)/, () => null],
   [/^\/notifications(\/|$)/, () => null],
@@ -77,6 +82,8 @@ const WRITE_SCOPES: ReadonlyArray<readonly [RegExp, (match: RegExpMatchArray) =>
   [/^\/push\//, () => null],
   [/^\/me\/(notification-prefs|telegram)(\/|$)/, () => null],
   [/^\/projects\/[^/]+\/worker-budget$/, () => null],
+  [/^\/projects\/[^/]+\/tasks\/[^/]+\/translate$/, () => null],
+  [/^\/public\/boards\/[^/]+\/tasks\/[^/]+\/translate$/, () => null],
   // Own preferences and saved board views change only themselves.
   [/^\/me\/(ui-prefs|kanban-colors)$/, (m) => exactly(`/me/${m[1]}`)],
   [/^\/projects\/([^/]+)\/views(\/|$)/, (m) => under(`/projects/${m[1]}/views`)],
@@ -86,6 +93,9 @@ const WRITE_SCOPES: ReadonlyArray<readonly [RegExp, (match: RegExpMatchArray) =>
   // A task and everything in it (comments, checklist, attachments, approval, commits): every
   // task list — a task may move to another project — and the counts shown with projects.
   [/^\/projects\/[^/]+\/tasks(\/|$)/, () => taskLists(null)],
+  // AI idea planner: generating a plan does not mutate tasks; applying creates tasks in that project.
+  [/^\/projects\/[^/]+\/ai\/plan-idea$/, () => null],
+  [/^\/projects\/([^/]+)\/ai\/plan-idea\/apply$/, (m) => taskLists(m[1]!)],
 ];
 
 export function readCachePolicy(path: string): ReadPolicy | null {
@@ -123,6 +133,13 @@ type Change = {
 export type StoreOptions = {
   /** Force the entry to be stored as stale (e.g. device copies on cold start must still revalidate). */
   readonly stale?: boolean;
+  /** Caller guarantees the stored object is freshly created and will never be mutated externally. */
+  readonly owned?: boolean;
+};
+
+export type LookupOptions = {
+  /** Set false when the caller treats the value as read-only (e.g. memoByAnswer DTO mappers). */
+  readonly clone?: boolean;
 };
 
 // Expiries matter only to reads that were in flight across them (requests time out well before).
@@ -148,8 +165,19 @@ export class ReadCache {
     return this.seq;
   }
 
-  /** The cached answer (a copy) and whether it is past its fresh window; undefined past `keep`. */
-  lookup(key: string): CacheHit | undefined {
+  /** Existence check without cloning (drops expired entries past `keep`). */
+  has(key: string): boolean {
+    const entry = this.entries.get(key);
+    if (!entry) return false;
+    if (entry.keepUntil <= this.now()) {
+      this.entries.delete(key);
+      return false;
+    }
+    return true;
+  }
+
+  /** The cached answer (a copy unless `clone: false`) and whether it is past its fresh window; undefined past `keep`. */
+  lookup(key: string, options?: LookupOptions): CacheHit | undefined {
     const entry = this.entries.get(key);
     if (!entry) return undefined;
     const now = this.now();
@@ -157,8 +185,8 @@ export class ReadCache {
       this.entries.delete(key);
       return undefined;
     }
-    // Callers may sort or edit what they get: every reader receives its own copy.
-    return { value: structuredClone(entry.value), stale: entry.freshUntil <= now, text: entry.text };
+    const value = options?.clone === false ? entry.value : structuredClone(entry.value);
+    return { value, stale: entry.freshUntil <= now, text: entry.text };
   }
 
   /** A fresh answer (a copy), or undefined when there is none. */
@@ -202,7 +230,7 @@ export class ReadCache {
     const freshUntil = options?.stale || change === 'expired' ? 0 : at + policy.fresh;
     this.entries.set(key, {
       path,
-      value: structuredClone(value),
+      value: options?.owned ? value : structuredClone(value),
       text,
       fetchedAt: at,
       readSeq: readSeq ?? null,
@@ -228,10 +256,17 @@ export class ReadCache {
     return found;
   }
 
-  /** An own write (or a logout): drops what it may have changed. */
-  drop(matches: PathMatch = EVERYTHING): void {
-    for (const [key, entry] of this.entries) if (matches(entry.path)) this.entries.delete(key);
+  /** An own write (or a logout): drops what it may have changed. Returns whether any entry was removed. */
+  drop(matches: PathMatch = EVERYTHING): boolean {
+    let removed = false;
+    for (const [key, entry] of this.entries) {
+      if (matches(entry.path)) {
+        this.entries.delete(key);
+        removed = true;
+      }
+    }
     this.remember('dropped', matches);
+    return removed;
   }
 
   /** A change made elsewhere: what it may have changed stays showable but is no longer fresh. */

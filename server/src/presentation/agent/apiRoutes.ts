@@ -85,6 +85,10 @@ import type { DeleteKbDocument } from '../../application/kb/DeleteKbDocument.js'
 import type { GetMyAccount } from '../../application/agent/GetMyAccount.js';
 import type { DeleteProject } from '../../application/project/DeleteProject.js';
 import type { ListMyDispatchedProjects } from '../../application/agent/ListMyDispatchedProjects.js';
+import {
+  computeDispatchedProjectsSignature,
+  type GetDispatchedProjectsSignature,
+} from '../../application/agent/GetDispatchedProjectsSignature.js';
 import type { GetAutomationForDispatcher } from '../../application/automation/GetAutomationForDispatcher.js';
 import type { RecordAutomationTask } from '../../application/automation/RecordAutomationTask.js';
 import type { AutomationForDispatcher } from '../../application/automation/automationView.js';
@@ -98,7 +102,7 @@ import type {
   LogTails,
   SnapshotMetrics,
 } from '../../domain/monitoring/ServerSnapshot.js';
-import type { InMemoryRateLimiter } from '../../infrastructure/ratelimit/InMemoryRateLimiter.js';
+import type { RateLimiter } from '../../application/ports/RateLimiter.js';
 import { normalizeGitUrl } from '../../application/project/gitUrl.js';
 import type { Frontmatter } from '../../domain/kb/Frontmatter.js';
 import type { Project } from '../../domain/project/Project.js';
@@ -200,13 +204,14 @@ type Deps = {
   readonly getMyAccount: GetMyAccount;
   readonly deleteProject: DeleteProject;
   readonly listMyDispatchedProjects: ListMyDispatchedProjects;
+  readonly getDispatchedProjectsSignature: GetDispatchedProjectsSignature;
   readonly getAutomationForDispatcher: GetAutomationForDispatcher;
   readonly recordAutomationTask: RecordAutomationTask;
   readonly ingestAgentSnapshot: IngestAgentSnapshot;
   readonly listMonitoredServers: ListMonitoredServers;
   readonly setProjectDispatcher: SetProjectDispatcher;
   readonly getDelegatedGitToken: GetDelegatedGitToken;
-  readonly rateLimiter: InMemoryRateLimiter;
+  readonly rateLimiter: RateLimiter;
   // Email-оповещения команде (источник 'mcp' — действия агента). Fire-and-forget.
   readonly notifier: ProjectNotificationService;
   // Оркестратор уведомлений по комментарию: email+TG адресно + журнал доставки.
@@ -1939,6 +1944,7 @@ export function agentApiRouter(deps: Deps): Router {
       const me = req.user!.id;
       const list = await deps.listMyDispatchedProjects.execute(me);
       res.json({
+        signature: computeDispatchedProjectsSignature(list.map((d) => d.project)),
         projects: list.map((d) => ({
           ...projectToAgentDto(d.project, me),
           openTaskCount: d.openTaskCount,
@@ -1952,6 +1958,20 @@ export function agentApiRouter(deps: Deps): Router {
       next(e);
     }
   });
+
+  // Сверхлёгкая сигнатура состава проектов диспетчера (1 SQL-запрос, без задач/AI-очередей/автоматизации).
+  // Ralph опрашивает этот эндпоинт в авто-синке каждую минуту и запускает полный sync только при смене signature.
+  router.get(
+    '/me/dispatched-projects/signature',
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const result = await deps.getDispatchedProjectsSignature.execute(req.user!.id);
+        res.json(result);
+      } catch (e) {
+        next(e);
+      }
+    },
+  );
 
   // Конфиг автоматизации проекта для диспетчера: shouldRun + следующий критерий с промптом.
   // Только назначенный диспетчер проекта (requireDispatcherAccess внутри use-case).

@@ -1,5 +1,17 @@
-import { createContext, useContext, useState, type ReactNode } from 'react';
-import { UpgradeDialog } from './UpgradeDialog';
+import {
+  Suspense,
+  createContext,
+  lazy,
+  useCallback,
+  useContext,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
+
+const LazyUpgradeDialog = lazy(() =>
+  import('./UpgradeDialog').then((m) => ({ default: m.UpgradeDialog })),
+);
 
 type UpgradeDialogContextValue = {
   open: () => void;
@@ -9,11 +21,24 @@ const UpgradeDialogCtx = createContext<UpgradeDialogContextValue | null>(null);
 
 // Один экземпляр таблицы тарифов на приложение; любой компонент зовёт open() через хук.
 export function UpgradeDialogProvider({ children }: { children: ReactNode }): React.ReactElement {
+  const [mounted, setMounted] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
+
+  const open = useCallback(() => {
+    setMounted(true);
+    setIsOpen(true);
+  }, []);
+
+  const value = useMemo<UpgradeDialogContextValue>(() => ({ open }), [open]);
+
   return (
-    <UpgradeDialogCtx.Provider value={{ open: () => setIsOpen(true) }}>
+    <UpgradeDialogCtx.Provider value={value}>
       {children}
-      <UpgradeDialog open={isOpen} onOpenChange={setIsOpen} />
+      {mounted && (
+        <Suspense fallback={null}>
+          <LazyUpgradeDialog open={isOpen} onOpenChange={setIsOpen} />
+        </Suspense>
+      )}
     </UpgradeDialogCtx.Provider>
   );
 }

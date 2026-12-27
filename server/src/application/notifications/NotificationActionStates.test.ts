@@ -64,8 +64,55 @@ test('уборка гасит только то, на что отвечать у
       old: { acceptedAt: null, expiresAt: new Date('2026-10-01') },
     },
   });
-  await states.reconcile('owner', 'ws1');
+  const resolved = await states.reconcile('owner', 'ws1');
   assert.deepEqual(marked, ['stale', 'expired']);
-  const listed = await states.attach(open);
+  const listed = await states.attach(open, resolved);
   assert.deepEqual(listed.map((n) => n.actionState), ['declined', 'pending', 'expired']);
+});
+
+test('reconcile + attach batches entity lookups and does not re-evaluate resolved states', async () => {
+  const open = [
+    notice('n1', { type: 'join_request', joinRequestId: 'jr1' }),
+    notice('n2', { type: 'project_invite', inviteId: 'pi1', projectId: 'p1' }),
+    notice('n3', { type: 'project_invite', inviteId: 'pi2', projectId: 'p1' }),
+  ];
+  let jrBatchCalls = 0;
+  let piBatchCalls = 0;
+  let accessCalls = 0;
+  const states = new NotificationActionStates({
+    repo: { listByUser: async () => open, markRead: async () => true },
+    joinRequests: {
+      getById: async () => { throw new Error('expected batch getByIds'); },
+      getByIds: async (ids) => {
+        jrBatchCalls += 1;
+        assert.deepEqual(ids, ['jr1']);
+        return new Map([['jr1', { status: 'declined', projectId: 'p1', requesterUserId: 'u2' }]]);
+      },
+    },
+    projectInvites: {
+      getById: async () => { throw new Error('expected batch getByIds'); },
+      getByIds: async (ids) => {
+        piBatchCalls += 1;
+        assert.deepEqual(ids, ['pi1', 'pi2']);
+        return new Map([
+          ['pi1', { acceptedAt: null, expiresAt: new Date('2026-11-01') }],
+          ['pi2', { acceptedAt: null, expiresAt: new Date('2026-10-01') }],
+        ]);
+      },
+    },
+    workspaceInvites: { getById: async () => null },
+    hasProjectAccess: async () => {
+      accessCalls += 1;
+      return false;
+    },
+    isWorkspaceMember: async () => false,
+    now: () => NOW,
+  });
+
+  const precomputed = await states.reconcile('owner', 'ws1');
+  const attached = await states.attach(open, precomputed);
+  assert.deepEqual(attached.map((n) => n.actionState), ['declined', 'pending', 'expired']);
+  assert.equal(jrBatchCalls, 1);
+  assert.equal(piBatchCalls, 1);
+  assert.equal(accessCalls, 1);
 });

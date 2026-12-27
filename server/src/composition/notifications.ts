@@ -175,6 +175,7 @@ export const projectEventBroadcaster: ProjectEventBroadcaster = new ProjectEvent
   members: projectMemberRepo,
   publisher: realtimeHub,
   currentTabId: () => requestTabContext.current(),
+  getProjectWorkspaceIds: (projectId: string) => projectSharingRepo.workspaceIdsOf(projectId),
   // Общий проект (db/182): события задачи — только тем, кому она видна. taskRepo объявлен
   // ниже — берём через замыкание (к моменту событий уже инициализирован).
   taskAudience: async (projectId: string, taskId: string, userIds: readonly string[]): Promise<string[]> => {

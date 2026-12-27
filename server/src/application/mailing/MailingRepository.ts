@@ -60,6 +60,8 @@ export interface MailingRepository {
   cancelCampaign(id: string, now: Date): Promise<boolean>;
 
   // --- queue (RunMailingQueue) ---
+  /** Fast check to short-circuit idle queue ticks when no campaign is in 'sending' state. */
+  hasSendingCampaign?(): Promise<boolean>;
   /** `sending` claims older than `before` → failed (delivery unknown, never resent). */
   failStaleClaims(before: Date, error: string): Promise<number>;
   /** Letters handed to the sender since `since`, claims in flight included. */

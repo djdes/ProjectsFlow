@@ -15,7 +15,7 @@ import { idGenerator } from '../infrastructure/id/idGenerator.js';
 import { late } from './late.js';
 import { now, projectMemberRepo, projectRepo, taskVisibility, userRepo, workerPolicy, workspaceRepo } from './core.js';
 import { activityRecorder, notificationRepo, notifyTaskChanged } from './notifications.js';
-import { appBaseUrl, automationRepo, digestSettingsRepo, emailSender, repoAccessSecret, sendAgentTelegramNotification, taskApprovalService, taskCommentRepo, taskRepo, telegramClient, telegramMessageTaskRepo, workspaceAssigneeDigestRepo } from './taskServices.js';
+import { advanceUnblockedDependents, appBaseUrl, automationRepo, digestSettingsRepo, emailSender, repoAccessSecret, sendAgentTelegramNotification, taskApprovalService, taskCommentRepo, taskRepo, telegramClient, telegramMessageTaskRepo, workspaceAssigneeDigestRepo } from './taskServices.js';
 import { createTaskCommentUseCase } from './messaging.js';
 import { createEmailActionToken, emailActionTokenRepo, telegramDigestActionDeliveryRepo } from './automationJobs.js';
 
@@ -32,6 +32,7 @@ export const emailActionService = new EmailActionService({
     members: projectMemberRepo,
     tasks: taskRepo,
     activityRecorder,
+    advanceUnblockedDependents,
   }),
   createTaskComment: createTaskCommentUseCase,
   now,

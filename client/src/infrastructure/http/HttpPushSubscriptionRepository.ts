@@ -1,18 +1,20 @@
 import type { PushSubscriptionRepository } from '@/application/push/PushSubscriptionRepository';
 import { DevicePushError } from '@/application/push/DevicePushNotifications';
 import type { DevicePushSubscription } from '@/domain/push/DevicePush';
-import { HttpError, httpClient } from './httpClient';
+import { HttpError, httpClient, type HttpClient } from './httpClient';
 
 // /api/push: device subscriptions of the current person (cookie session).
 export class HttpPushSubscriptionRepository implements PushSubscriptionRepository {
+  constructor(private readonly client: HttpClient = httpClient) {}
+
   async getPublicKey(): Promise<string> {
-    const { publicKey } = await httpClient.get<{ publicKey: string }>('/push/public-key');
+    const { publicKey } = await this.client.get<{ publicKey: string }>('/push/public-key');
     return publicKey;
   }
 
   async save(subscription: DevicePushSubscription): Promise<void> {
     try {
-      await httpClient.post<void>('/push/subscriptions', {
+      await this.client.post<void>('/push/subscriptions', {
         endpoint: subscription.endpoint,
         keys: subscription.keys,
       });
@@ -22,11 +24,11 @@ export class HttpPushSubscriptionRepository implements PushSubscriptionRepositor
   }
 
   async remove(endpoint: string): Promise<void> {
-    await httpClient.delete<void>('/push/subscriptions', { endpoint });
+    await this.client.delete<void>('/push/subscriptions', { endpoint });
   }
 
   async sendTest(endpoint: string): Promise<void> {
-    await httpClient.post<void>('/push/test', { endpoint });
+    await this.client.post<void>('/push/test', { endpoint });
   }
 }
 

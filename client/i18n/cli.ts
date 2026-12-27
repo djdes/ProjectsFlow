@@ -10,7 +10,7 @@ import { idOf, isTranslatable, serverMessages, transform, type Message } from '.
 // npm run i18n -- check                   placeholders, plural forms, id collisions (CI)
 // npm run i18n -- prune                   drop translations of texts that no longer exist
 
-type Source = { plural: boolean; where: string[] };
+export type Source = { plural: boolean; where: string[] };
 const root = path.resolve(import.meta.dirname, '..');
 
 export function collect(): Map<string, Source> {
@@ -51,7 +51,7 @@ export function problem(locale: string, key: string, plural: boolean, value: Tra
   return placeholders(value) === placeholders(key) ? null : `placeholders differ: ${value}`;
 }
 
-const save = (locale: string, catalog: SourceCatalog): void => {
+export const save = (locale: string, catalog: SourceCatalog): void => {
   const sorted = Object.fromEntries(Object.entries(catalog).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
   writeFileSync(path.join(CATALOG_DIR, `${locale}.json`), `${JSON.stringify(sorted, null, 1)}\n`);
 };

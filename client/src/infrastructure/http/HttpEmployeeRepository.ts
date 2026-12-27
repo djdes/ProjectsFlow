@@ -4,7 +4,7 @@ import type {
   EmployeePatch,
   EmployeeRepository,
 } from '@/application/finance/FinanceRepository';
-import { httpClient } from './httpClient';
+import { httpClient, type HttpClient } from './httpClient';
 
 type EmployeeDto = {
   id: string;
@@ -25,22 +25,24 @@ function fromDto(dto: EmployeeDto): Employee {
 }
 
 export class HttpEmployeeRepository implements EmployeeRepository {
+  constructor(private readonly client: HttpClient = httpClient) {}
+
   async list(): Promise<Employee[]> {
-    const { employees } = await httpClient.get<{ employees: EmployeeDto[] }>('/employees');
+    const { employees } = await this.client.get<{ employees: EmployeeDto[] }>('/employees');
     return employees.map(fromDto);
   }
 
   async create(input: EmployeeInput): Promise<Employee> {
-    const { employee } = await httpClient.post<{ employee: EmployeeDto }>('/employees', input);
+    const { employee } = await this.client.post<{ employee: EmployeeDto }>('/employees', input);
     return fromDto(employee);
   }
 
   async update(id: string, patch: EmployeePatch): Promise<Employee> {
-    const { employee } = await httpClient.patch<{ employee: EmployeeDto }>(`/employees/${id}`, patch);
+    const { employee } = await this.client.patch<{ employee: EmployeeDto }>(`/employees/${id}`, patch);
     return fromDto(employee);
   }
 
   async archive(id: string): Promise<void> {
-    await httpClient.delete<void>(`/employees/${id}`);
+    await this.client.delete<void>(`/employees/${id}`);
   }
 }

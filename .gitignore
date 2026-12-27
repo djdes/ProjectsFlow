@@ -49,3 +49,6 @@ reference/
 
 # Smoke-test failure screenshots and logs (npm run test:smoke).
 e2e/smoke/.artifacts/
+
+# Ad-hoc root debug screenshots
+/*.png

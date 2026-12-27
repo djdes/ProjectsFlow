@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, Archive, ArrowDown, CheckCircle2, ChevronDown, Copy, FileText, Image, Loader2, MoreHorizontal, PanelRightClose, PanelRightOpen, Paperclip, Pencil, Plus, RefreshCw, Share2, Sparkles, ThumbsDown, ThumbsUp, Trash2, User } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import ReactMarkdown from 'react-markdown';
@@ -30,6 +30,17 @@ import { AiArtifactsPanel } from './AiArtifactsPanel';
 import { AiSelectionChip } from './AiSelectionChip';
 import { AiSuggestionChips } from './AiSuggestionChips';
 import { formatRelativeTime } from './relativeTime';
+
+const REMARK_PLUGINS = [remarkGfm, remarkBreaks];
+const EXACT_TIME_FMT = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'medium', timeStyle: 'short' });
+
+function latestAssistantSuggestions(messages: readonly AiMessage[]): ReturnType<typeof readAiSuggestions> {
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    const msg = messages[i]!;
+    if (msg.role === 'assistant') return readAiSuggestions(msg.metadata);
+  }
+  return readAiSuggestions(undefined);
+}
 
 /**
  * Одна ли это зона. Сравниваем маршрут и селектор: собственного id у зоны нет, а
@@ -90,16 +101,16 @@ export function AiConversationView({
 
   // Поле не управляется React — текст в него кладём через нонс-токен, а не перемонтируя
   // композер: после клика по чипу-подсказке фокус обязан остаться на чипе (референс R2.2).
-  const fillComposer = (text: string, focus: boolean): void => {
+  const fillComposer = useCallback((text: string, focus: boolean): void => {
     setInsert((current) => ({
       conversationId,
       text,
       focus,
       token: (current?.conversationId === conversationId ? current.token : 0) + 1,
     }));
-  };
+  }, [conversationId]);
 
-  const send = async (body: string, mode: AiComposerMode): Promise<void> => {
+  const send = useCallback(async (body: string, mode: AiComposerMode): Promise<void> => {
     // Своё сообщение всегда на виду: даже если ленту листали вверх, после отправки она
     // прилипает к низу и показывает вопрос и ответ по мере стрима.
     wasNearBottom.current = true;
@@ -126,14 +137,14 @@ export function AiConversationView({
       return;
     }
     await state.send(body, projectName ? 'studio_plan' : 'chat');
-  };
+  }, [onBuild, projectName, selection, state]);
 
   /**
    * Повтор неудавшегося ответа. У правки элемента путь принципиально другой: сайт меняет
    * только канал «Правка», а обычное сообщение в чат создало бы текстовый ответ ПРО
    * изменение — пользователь считал бы, что повторил, хотя на сайте ничего не произошло.
    */
-  const retry = async (body: string, zone: AiSelectionRef | null): Promise<void> => {
+  const retry = useCallback(async (body: string, zone: AiSelectionRef | null): Promise<void> => {
     if (!zone || !onBuild) {
       await state.send(body, projectName ? 'studio_plan' : 'chat');
       return;
@@ -156,7 +167,7 @@ export function AiConversationView({
     setComposerMode('build');
     fillComposer(body, false);
     toast.info('Зона открыта в предпросмотре — отправьте промпт, чтобы повторить правку.');
-  };
+  }, [fillComposer, onBuild, onOpenSelection, projectName, selection, send, state]);
 
   useEffect(() => {
     if (!projectName && state.conversation?.title) {
@@ -185,18 +196,38 @@ export function AiConversationView({
     // viewport is allowed to scroll when a new message arrives.
   }, [state.messages, images.jobs]);
 
+  // Подсказки — свойство последнего ответа: новый ход заменяет предыдущий набор,
+  // как в референсе. Сообщения без поля `suggestions` просто не дают блока.
+  const stateMessages = state.messages;
+  const imageJobs = images.jobs;
+  const suggestions = useMemo(() => latestAssistantSuggestions(stateMessages), [stateMessages]);
+
+  const lastMessage = stateMessages.at(-1);
+  const timeline = useMemo(() => {
+    let lastUserMessage: AiMessage | undefined;
+    const messageEntries = stateMessages.map((message) => {
+      const previousUser = lastUserMessage;
+      if (message.role === 'user') lastUserMessage = message;
+      return {
+        kind: 'message' as const,
+        message,
+        previousUser,
+        createdAtMs: Date.parse(message.createdAt),
+      };
+    });
+    const imageEntries = imageJobs.map((job) => ({
+      kind: 'image' as const,
+      job,
+      createdAtMs: Date.parse(job.createdAt),
+    }));
+    // Читаем lastMessage, чтобы deps совпадали с телом и реагировали на in-place замену в тестах.
+    void lastMessage;
+    return [...messageEntries, ...imageEntries].sort((a, b) => a.createdAtMs - b.createdAtMs);
+  }, [stateMessages, lastMessage, imageJobs]);
+
   if (state.loading && state.messages.length === 0) {
     return <PageSkeleton layout="chat" />;
   }
-
-  // Подсказки — свойство последнего ответа: новый ход заменяет предыдущий набор,
-  // как в референсе. Сообщения без поля `suggestions` просто не дают блока.
-  const lastAssistant = [...state.messages].reverse().find((message) => message.role === 'assistant');
-  const suggestions = readAiSuggestions(lastAssistant?.metadata);
-  const timeline = [
-    ...state.messages.map((message, index) => ({ kind: 'message' as const, message, index, createdAt: message.createdAt })),
-    ...images.jobs.map(job => ({ kind: 'image' as const, job, createdAt: job.createdAt })),
-  ].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
 
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-background">
@@ -251,8 +282,7 @@ export function AiConversationView({
                     onImageLoad={() => { if (wasNearBottom.current) scrollToLatest('auto'); }}
                     onRetry={prompt => { setImageMode({ conversationId, enabled: true }); fillComposer(prompt, true); }}
                   />;
-                  const { message, index } = entry;
-                  const previousUser = [...state.messages.slice(0, index)].reverse().find((item) => item.role === 'user');
+                  const { message, previousUser } = entry;
                   return (
                     <ConversationMessage
                       key={message.id}
@@ -445,7 +475,7 @@ function AiConversationHeader({
             <DropdownMenuItem onSelect={() => void archive()} disabled={busy}><Archive />В архив</DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem className="text-destructive focus:text-destructive" onSelect={() => setDeleteOpen(true)}><Trash2 />Удалить</DropdownMenuItem>
-            {conversation && <p className="px-2 py-1.5 text-2xs text-muted-foreground">Обновлён {new Intl.DateTimeFormat('ru-RU', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(conversation.updatedAt))}</p>}
+            {conversation && <p className="px-2 py-1.5 text-2xs text-muted-foreground">Обновлён {EXACT_TIME_FMT.format(new Date(conversation.updatedAt))}</p>}
           </DropdownMenuContent>
         </DropdownMenu>
       </header>
@@ -471,7 +501,7 @@ function AiConversationHeader({
   );
 }
 
-function ConversationMessage({ message, previousUser, sending, onRetry, projectId, onOpenSelection }: { message: AiMessage; previousUser?: AiMessage; sending: boolean; onRetry: (body: string, zone: AiSelectionRef | null) => Promise<void>; projectId?: string; onOpenSelection?: (selection: AiSelectionRef) => void }): React.ReactElement {
+const ConversationMessage = memo(function ConversationMessage({ message, previousUser, sending, onRetry, projectId, onOpenSelection }: { message: AiMessage; previousUser?: AiMessage; sending: boolean; onRetry: (body: string, zone: AiSelectionRef | null) => Promise<void>; projectId?: string; onOpenSelection?: (selection: AiSelectionRef) => void }): React.ReactElement {
   const [reaction, setReaction] = useState<'up' | 'down' | null>(null);
   // Статус батча поднят сюда только ради шага «Требуется подтверждение»: он обязан
   // стоять последним в блоке шагов, то есть НАД телом ответа, а сама карточка
@@ -522,7 +552,7 @@ function ConversationMessage({ message, previousUser, sending, onRetry, projectI
         {selection && <div className="mbe-1.5 flex flex-wrap items-center gap-1"><AiSelectionChip selection={selection} onOpen={onOpenSelection} /></div>}
         {message.body ? (
           <>
-            {actionResult.text && <div className="prose prose-sm max-w-none overflow-x-auto break-words dark:prose-invert prose-pre:overflow-x-auto prose-pre:rounded-xl prose-pre:bg-muted prose-pre:text-foreground"><ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]}>{actionResult.text}</ReactMarkdown></div>}
+            {actionResult.text && <div className="prose prose-sm max-w-none overflow-x-auto break-words dark:prose-invert prose-pre:overflow-x-auto prose-pre:rounded-xl prose-pre:bg-muted prose-pre:text-foreground"><ReactMarkdown remarkPlugins={REMARK_PLUGINS}>{actionResult.text}</ReactMarkdown></div>}
             {extracted.attachments.length > 0 && <MessageAttachments attachments={extracted.attachments} />}
             {actionResult.plan && <AiActionPlanCard plan={actionResult.plan} defaultProjectId={projectId} messageId={message.id} conversationId={message.conversationId} onBatchStatusChange={setBatchStatus} />}
           </>
@@ -544,7 +574,7 @@ function ConversationMessage({ message, previousUser, sending, onRetry, projectI
       )}
     </article>
   );
-}
+});
 
 /**
  * Ряд действий под сообщением. Ключевое из референса (§2): ряд смонтирован ВСЕГДА и
@@ -567,7 +597,7 @@ function MessageActions({
 }): React.ReactElement {
   const createdAt = Date.parse(message.createdAt);
   const exact = Number.isFinite(createdAt)
-    ? new Intl.DateTimeFormat('ru-RU', { dateStyle: 'medium', timeStyle: 'short' }).format(createdAt)
+    ? EXACT_TIME_FMT.format(createdAt)
     : '';
   return (
     // На сенсорных экранах наведения нет: ряд «время · копировать · оценка» виден всегда —
