@@ -4,7 +4,7 @@ import type {
   IncidentTaskLink,
 } from '@/domain/incidents/IncidentPolicy';
 import type { IncidentPolicyRepository } from '@/application/incidents/IncidentPolicyRepository';
-import { httpClient } from './httpClient';
+import { httpClient, type HttpClient } from './httpClient';
 
 type RawPolicy = Omit<IncidentPolicy, 'updatedAt'> & {
   updatedAt: string | null;
@@ -31,15 +31,17 @@ function mapLink(raw: RawLink): IncidentTaskLink {
 }
 
 export class HttpIncidentPolicyRepository implements IncidentPolicyRepository {
+  constructor(private readonly client: HttpClient = httpClient) {}
+
   async getPolicy(projectId: string): Promise<IncidentPolicy> {
-    const { policy } = await httpClient.get<{ policy: RawPolicy }>(
+    const { policy } = await this.client.get<{ policy: RawPolicy }>(
       `/projects/${projectId}/incident-policy`,
     );
     return mapPolicy(policy);
   }
 
   async savePolicy(projectId: string, input: IncidentPolicyInput): Promise<IncidentPolicy> {
-    const { policy } = await httpClient.put<{ policy: RawPolicy }>(
+    const { policy } = await this.client.put<{ policy: RawPolicy }>(
       `/projects/${projectId}/incident-policy`,
       input,
     );
@@ -47,7 +49,7 @@ export class HttpIncidentPolicyRepository implements IncidentPolicyRepository {
   }
 
   async listLinks(projectId: string, limit = 50): Promise<IncidentTaskLink[]> {
-    const { links } = await httpClient.get<{ links: RawLink[] }>(
+    const { links } = await this.client.get<{ links: RawLink[] }>(
       `/projects/${projectId}/incident-links?limit=${limit}`,
     );
     return links.map(mapLink);
