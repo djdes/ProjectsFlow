@@ -10,7 +10,11 @@ const { toast } = await import('sonner');
 const { Toaster } = await import('@/components/ui/sonner');
 const { ThemeProvider } = await import('@/presentation/components/theme/ThemeProvider');
 const { renderToStaticMarkup } = await import('react-dom/server');
-const { useNotificationStream } = await import('./useNotificationStream');
+const {
+  NOTIFICATIONS_CHANGED_EVENT,
+  REALTIME_CONNECTED_EVENT,
+  useNotificationStream,
+} = await import('./useNotificationStream');
 Object.assign(globalThis, { React, IS_REACT_ACT_ENVIRONMENT: true });
 
 test('clicking the new-comment toast navigates to the exact task and comment', async (t) => {
@@ -131,4 +135,47 @@ test('a real comment toast opens its workspace before navigating and keeps the c
     await act(async () => { release(); await switching; });
     assert.equal(host.querySelector('#destination')!.textContent, '/projects/project-b/tasks/task-b#comment-comment-b');
   } finally { release(); await act(async () => root.unmount()); toast.dismiss(); host.remove(); }
+});
+
+test('initial SSE open does not trigger reconnect storm; subsequent reconnect open dispatches events', async (t) => {
+  const listeners = new Map<string, (event?: unknown) => void>();
+  class Source {
+    addEventListener(name: string, callback: (event?: unknown) => void) { listeners.set(name, callback); }
+    close() {}
+  }
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'EventSource');
+  Object.defineProperty(globalThis, 'EventSource', { value: Source, configurable: true });
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, 'EventSource', original);
+    else Reflect.deleteProperty(globalThis, 'EventSource');
+  });
+  let connectedEvents = 0;
+  let notificationEvents = 0;
+  const onConnected = () => { connectedEvents++; };
+  const onNotifications = () => { notificationEvents++; };
+  window.addEventListener(REALTIME_CONNECTED_EVENT, onConnected);
+  window.addEventListener(NOTIFICATIONS_CHANGED_EVENT, onNotifications);
+  t.after(() => {
+    window.removeEventListener(REALTIME_CONNECTED_EVENT, onConnected);
+    window.removeEventListener(NOTIFICATIONS_CHANGED_EVENT, onNotifications);
+  });
+  function Probe() {
+    useNotificationStream('workspace-a');
+    return null;
+  }
+  const host = document.createElement('div'); document.body.append(host); const root = createRoot(host);
+  try {
+    await act(async () => root.render(React.createElement(MemoryRouter, null, React.createElement(Probe))));
+    // First open: initial connection — must NOT trigger redundant refetch storm.
+    await act(async () => listeners.get('open')!());
+    assert.equal(connectedEvents, 0);
+    assert.equal(notificationEvents, 0);
+    // Second open: reconnection after drop — MUST trigger snapshot recovery.
+    await act(async () => listeners.get('open')!());
+    assert.equal(connectedEvents, 1);
+    assert.equal(notificationEvents, 1);
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
 });

@@ -14,7 +14,7 @@ import type {
   FeedPage,
   FeedTab,
 } from '@/application/activity/ActivityRepository';
-import { httpClient } from './httpClient';
+import { httpClient, type HttpClient } from './httpClient';
 
 type ActivityDto = {
   type: 'activity';
@@ -83,6 +83,8 @@ function fromDto(dto: FeedItemDto): FeedItem {
 }
 
 export class HttpActivityRepository implements ActivityRepository {
+  constructor(private readonly client: HttpClient = httpClient) {}
+
   async getFeed(
     workspaceId: string,
     opts: { tab: FeedTab; before?: string; limit?: number },
@@ -91,7 +93,7 @@ export class HttpActivityRepository implements ActivityRepository {
     params.set('tab', opts.tab);
     if (opts.before) params.set('before', opts.before);
     if (opts.limit) params.set('limit', String(opts.limit));
-    const { items, nextBefore } = await httpClient.get<{ items: FeedItemDto[]; nextBefore: string | null }>(
+    const { items, nextBefore } = await this.client.get<{ items: FeedItemDto[]; nextBefore: string | null }>(
       `/workspaces/${workspaceId}/feed?${params.toString()}`,
     );
     return { items: items.map(fromDto), nextBefore };

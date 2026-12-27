@@ -1,8 +1,10 @@
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useState,
   type ReactNode,
 } from 'react';
@@ -62,17 +64,24 @@ export function MotionProvider({
   useLayoutEffect(() => {
     document.documentElement.classList.toggle('pf-no-motion', preference === 'off');
   }, [preference]);
-  const setAnimations = (value: boolean): void => {
-    const next = value ? 'on' : 'off';
-    try {
-      localStorage.setItem(storageKey, next);
-    } catch {
-      /* Preference still works in memory. */
-    }
-    setPreference(next);
-  };
+  const setAnimations = useCallback(
+    (value: boolean): void => {
+      const next = value ? 'on' : 'off';
+      try {
+        localStorage.setItem(storageKey, next);
+      } catch {
+        /* Preference still works in memory. */
+      }
+      setPreference(next);
+    },
+    [storageKey],
+  );
+  const value = useMemo<MotionContextValue>(
+    () => ({ animations, setAnimations }),
+    [animations, setAnimations],
+  );
   return (
-    <MotionCtx.Provider value={{ animations, setAnimations }}>
+    <MotionCtx.Provider value={value}>
       <MotionConfig reducedMotion={animations ? 'never' : 'always'}>
         {children}
       </MotionConfig>

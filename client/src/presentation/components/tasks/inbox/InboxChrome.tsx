@@ -267,7 +267,7 @@ export function InboxSectionSwitch({
       <span
         ref={pillRef}
         aria-hidden
-        className="pointer-events-none absolute start-0 top-0 rounded-md bg-background opacity-0 shadow-[0_1px_2px_oklch(16.84%_0_none/0.12)] dark:bg-raised dark:shadow-none"
+        className="pointer-events-none absolute start-0 inset-bs-0 rounded-md bg-background opacity-0 shadow-[0_1px_2px_oklch(16.84%_0_none/0.12)] dark:bg-raised dark:shadow-none"
       />
       {item('now', 'В работе', nowCount, nowAttention)}
       {item('queue', 'Очередь', queueCount)}

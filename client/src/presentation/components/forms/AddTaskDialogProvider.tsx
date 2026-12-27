@@ -1,7 +1,19 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import {
+  Suspense,
+  createContext,
+  lazy,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { composeSharedTaskText } from '@/lib/sharedTaskText';
-import { AddTaskDialog } from './AddTaskDialog';
+
+const LazyAddTaskDialog = lazy(() =>
+  import('./AddTaskDialog').then((m) => ({ default: m.AddTaskDialog })),
+);
 
 type AddTaskDialogContextValue = {
   open: () => void;
@@ -10,6 +22,25 @@ type AddTaskDialogContextValue = {
 };
 
 const AddTaskDialogCtx = createContext<AddTaskDialogContextValue | null>(null);
+
+// Leaf listener for ?share= so route changes never re-render AddTaskDialogProvider or its subtree.
+function ShareTargetListener({ onShare }: { onShare: (text: string) => void }): null {
+  const location = useLocation();
+  const navigate = useNavigate();
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const shared = params.get('share');
+    if (shared === null) return;
+    params.delete('share');
+    const search = params.toString();
+    navigate(
+      { pathname: location.pathname, search: search ? `?${search}` : '', hash: location.hash },
+      { replace: true },
+    );
+    if (shared.trim()) onShare(shared);
+  }, [location.search, location.pathname, location.hash, navigate, onShare]);
+  return null;
+}
 
 /**
  * Монтируется один раз на уровне приложения. Хранит единственный экземпляр диалога
@@ -20,44 +51,42 @@ const AddTaskDialogCtx = createContext<AddTaskDialogContextValue | null>(null);
  * текстом и параметр убирается из адреса (повторное открытие страницы не плодит окна).
  */
 export function AddTaskDialogProvider({ children }: { children: ReactNode }): React.ReactElement {
+  const [mounted, setMounted] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
   const [initialText, setInitialText] = useState<string | null>(null);
-  const location = useLocation();
-  const navigate = useNavigate();
-  useEffect(() => {
-    const params = new URLSearchParams(location.search);
-    const shared = params.get('share');
-    if (shared === null) return;
-    params.delete('share');
-    const search = params.toString();
-    navigate({ pathname: location.pathname, search: search ? `?${search}` : '', hash: location.hash }, { replace: true });
-    if (shared.trim()) {
-      setInitialText(shared);
-      setIsOpen(true);
-    }
-  }, [location.search, location.pathname, location.hash, navigate]);
+
+  const open = useCallback(() => {
+    setInitialText(null);
+    setMounted(true);
+    setIsOpen(true);
+  }, []);
+
+  const openWith = useCallback((text: string) => {
+    setInitialText(text);
+    setMounted(true);
+    setIsOpen(true);
+  }, []);
+
+  const handleOpenChange = useCallback((next: boolean) => {
+    setIsOpen(next);
+    if (!next) setInitialText(null);
+  }, []);
+
+  const value = useMemo<AddTaskDialogContextValue>(() => ({ open, openWith }), [open, openWith]);
+
   return (
-    <AddTaskDialogCtx.Provider
-      value={{
-        open: () => {
-          setInitialText(null);
-          setIsOpen(true);
-        },
-        openWith: (text) => {
-          setInitialText(text);
-          setIsOpen(true);
-        },
-      }}
-    >
+    <AddTaskDialogCtx.Provider value={value}>
+      <ShareTargetListener onShare={openWith} />
       {children}
-      <AddTaskDialog
-        open={isOpen}
-        initialDescription={initialText}
-        onOpenChange={(next) => {
-          setIsOpen(next);
-          if (!next) setInitialText(null);
-        }}
-      />
+      {mounted && (
+        <Suspense fallback={null}>
+          <LazyAddTaskDialog
+            open={isOpen}
+            initialDescription={initialText}
+            onOpenChange={handleOpenChange}
+          />
+        </Suspense>
+      )}
     </AddTaskDialogCtx.Provider>
   );
 }
@@ -68,11 +97,4 @@ export function useAddTaskDialog(): AddTaskDialogContextValue {
     throw new Error('useAddTaskDialog must be used inside <AddTaskDialogProvider>');
   }
   return c;
-}
-
-// Маршрут /share (цель «Поделиться»): собираем текст задачи и уводим на «Входящие».
-export function sharedTaskSearch(search: string): string {
-  const params = new URLSearchParams(search);
-  const text = composeSharedTaskText({ title: params.get('title'), text: params.get('text'), url: params.get('url') });
-  return text ? `?share=${encodeURIComponent(text)}` : '';
 }

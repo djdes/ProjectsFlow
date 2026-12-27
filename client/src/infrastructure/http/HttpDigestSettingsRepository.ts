@@ -4,18 +4,20 @@ import type {
   DigestSettingsRepository,
   SaveDigestSettingsInput,
 } from '@/application/digest/DigestSettingsRepository';
-import { httpClient } from './httpClient';
+import { httpClient, type HttpClient } from './httpClient';
 
 export class HttpDigestSettingsRepository implements DigestSettingsRepository {
+  constructor(private readonly client: HttpClient = httpClient) {}
+
   async get(projectId: string): Promise<DigestSettings> {
-    const { settings } = await httpClient.get<{ settings: DigestSettings }>(
+    const { settings } = await this.client.get<{ settings: DigestSettings }>(
       `/projects/${projectId}/digest-settings`,
     );
     return settings;
   }
 
   async save(projectId: string, input: SaveDigestSettingsInput): Promise<DigestSettings> {
-    const { settings } = await httpClient.put<{ settings: DigestSettings }>(
+    const { settings } = await this.client.put<{ settings: DigestSettings }>(
       `/projects/${projectId}/digest-settings`,
       input,
     );
@@ -23,21 +25,21 @@ export class HttpDigestSettingsRepository implements DigestSettingsRepository {
   }
 
   async sendNow(projectId: string): Promise<{ taskCount: number }> {
-    return httpClient.post<{ taskCount: number }>(
+    return this.client.post<{ taskCount: number }>(
       `/projects/${projectId}/digest-settings/send-now`,
       {},
     );
   }
 
   async listGroups(projectId: string): Promise<DigestGroupHistory[]> {
-    const { groups } = await httpClient.get<{ groups: DigestGroupHistory[] }>(
+    const { groups } = await this.client.get<{ groups: DigestGroupHistory[] }>(
       `/projects/${projectId}/telegram-group-history`,
     );
     return groups;
   }
 
   async resolveGroupTitle(projectId: string, chatId: number): Promise<{ title: string | null }> {
-    return httpClient.post<{ title: string | null }>(
+    return this.client.post<{ title: string | null }>(
       `/projects/${projectId}/telegram-group/resolve`,
       { chatId },
     );

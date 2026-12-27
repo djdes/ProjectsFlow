@@ -10,7 +10,7 @@ import { Label } from '@/components/ui/label';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { toast } from '@/components/ui/sonner';
 import { planNameRu } from '@/presentation/usage/usageFormat';
-import { pluralRu } from '@/presentation/components/admin/mailing/mailingFormat';
+import { plural } from '@/lib/i18n/runtime';
 
 type Props = { user: AdminUser; onClose: () => void; onSaved: () => void };
 
@@ -96,7 +96,7 @@ function currentPlanLabel(user: Pick<AdminUser, 'plan' | 'subscriptionExpiresAt'
   const date = expires.toLocaleString('ru-RU', DATE_RU);
   if (expires.getTime() <= now) return `Срок ${planNameRu(user.plan)} истёк ${date}`;
   const days = Math.ceil((expires.getTime() - now) / DAY_MS);
-  return `Сейчас: ${planNameRu(user.plan)} до ${date} (${days} ${pluralRu(days, 'день', 'дня', 'дней')})`;
+  return `Сейчас: ${planNameRu(user.plan)} до ${date} (${days} ${plural(days, 'день', 'дня', 'дней')})`;
 }
 
 // Extensions add to the date in the field while it is in the future, otherwise to now.
@@ -178,7 +178,7 @@ export function UserPlanDialog({ user, onClose, onSaved }: Props): React.ReactEl
 function blockerText(blocker: AdminUserDeletionBlocker): string {
   if (blocker.kind === 'self') return 'Это ваша учётная запись.';
   if (blocker.kind === 'admin') return 'Пользователь — администратор. Сначала снимите права администратора.';
-  return `Пространство «${blocker.name}» (${blocker.members} ${pluralRu(blocker.members, 'участник', 'участника', 'участников')}): `
+  return `Пространство «${blocker.name}» (${blocker.members} ${plural(blocker.members, 'участник', 'участника', 'участников')}): `
     + 'назначьте другого владельца в настройках пространства, например через «Войти как».';
 }
 
@@ -189,11 +189,11 @@ function DeletionSummary({ preview }: { preview: AdminUserDeletionPreview }): Re
       <p className="font-medium">Будет удалено безвозвратно:</p>
       <ul className="list-disc space-y-1 ps-5 text-muted-foreground">
         {workspaces.length > 0 && <li className="break-words">
-          {pluralRu(workspaces.length, 'Пространство', 'Пространства', 'Пространства')} {workspaces.join(', ')}
+          {plural(workspaces.length, 'Пространство', 'Пространства', 'Пространства')} {workspaces.join(', ')}
         </li>}
         <li>
-          {preview.removedProjects} {pluralRu(preview.removedProjects, 'проект', 'проекта', 'проектов')} с «Входящими»
-          {' '}и {preview.removedTasks} {pluralRu(preview.removedTasks, 'задача', 'задачи', 'задач')}
+          {preview.removedProjects} {plural(preview.removedProjects, 'проект', 'проекта', 'проектов')} с «Входящими»
+          {' '}и {preview.removedTasks} {plural(preview.removedTasks, 'задача', 'задачи', 'задач')}
         </li>
         <li>Вход, сессии, токены агентов, GitHub, Telegram, подключения ИИ и уведомления</li>
       </ul>
@@ -201,7 +201,7 @@ function DeletionSummary({ preview }: { preview: AdminUserDeletionPreview }): Re
         <p className="font-medium">Останется у команды:</p>
         <ul className="list-disc space-y-1 ps-5 text-muted-foreground">
           {preview.reassignedTasks > 0 && <li>
-            {preview.reassignedTasks} {pluralRu(preview.reassignedTasks, 'задача перейдёт', 'задачи перейдут', 'задач перейдут')} владельцам пространств
+            {preview.reassignedTasks} {plural(preview.reassignedTasks, 'задача перейдёт', 'задачи перейдут', 'задач перейдут')} владельцам пространств
           </li>}
           {preview.leftWorkspaces.map((w) => (
             <li key={w.name} className="break-words">«{w.name}» — выход из участников{w.successorName ? `, задачи и проекты получит ${w.successorName}` : ''}</li>

@@ -168,7 +168,7 @@ export function BoardColumnTabs({ columns, scrollerRef, className }: Props): Rea
         <span
           ref={pillRef}
           aria-hidden
-          className="pointer-events-none absolute start-0 top-0 rounded-md border border-primary bg-primary-soft opacity-0"
+          className="pointer-events-none absolute start-0 inset-bs-0 rounded-md border border-primary bg-primary-soft opacity-0"
         />
         {columns.map((column) => {
           const current = column.status === active;

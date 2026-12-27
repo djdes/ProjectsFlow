@@ -17,7 +17,7 @@ import {
 } from '@/application/admin/AdminRepository';
 import { useContainer } from '@/infrastructure/di/container';
 import { AdminEmpty, AdminError, AdminLoading, errorText } from '@/presentation/components/admin/AdminState';
-import { pluralRu } from '@/presentation/components/admin/mailing/mailingFormat';
+import { plural } from '@/lib/i18n/runtime';
 import { AdminUserDrawer, UserAvatar, UserBadges } from './AdminUserDrawer';
 import { BulkPlanDialog } from './AdminUserActionDialogs';
 import { useAdminUserActions, type AdminUserActions } from './useAdminUserActions';
@@ -188,7 +188,7 @@ export function AdminUsersConsole({ onMailSelected }: { onMailSelected: (userIds
       {bulkPlan && (
         <BulkPlanDialog count={selection.length} onClose={() => setBulkPlan(false)} onSubmit={async (input) => {
           const result = await adminRepository.bulkSetPlan({ userIds: selection.map((u) => u.id), ...input });
-          toast.success(`Тариф изменён у ${result.updated} ${pluralRu(result.updated, 'пользователя', 'пользователей', 'пользователей')}`
+          toast.success(`Тариф изменён у ${result.updated} ${plural(result.updated, 'пользователя', 'пользователей', 'пользователей')}`
             + (result.missing.length > 0 ? `, не найдено: ${result.missing.length}` : ''));
           setSelected(new Map());
           refresh();
@@ -425,7 +425,7 @@ function UsersCards({ users, selected, pageSelected, someSelected, onToggle, onT
                   <span className="block truncate text-meta text-muted-foreground">{u.email}</span>
                   <span className="mbs-1 flex flex-wrap items-center gap-1"><UserBadges user={u} now={now} /></span>
                   <span className="mbs-1 block text-meta text-muted-foreground">
-                    {u.projectCount} {pluralRu(u.projectCount, 'проект', 'проекта', 'проектов')} · {activityText(u.lastActivityAt, now)}
+                    {u.projectCount} {plural(u.projectCount, 'проект', 'проекта', 'проектов')} · {activityText(u.lastActivityAt, now)}
                     {u.telegramLinked ? ' · Telegram' : ''}
                   </span>
                 </span>

@@ -1,4 +1,10 @@
 import { DEADLINE_ERROR } from './fetchWithDeadline';
+export {
+  readOfflineOwner,
+  writeOfflineOwner,
+  readLastWorkspace,
+  writeLastWorkspace,
+} from '@/lib/offlineHint';
 
 // Offline reading (phone PWA): the last successful GET of each read endpoint is kept in the
 // page's Cache Storage, keyed by account and workspace, and served when the network is gone.
@@ -19,7 +25,6 @@ const SAVED_AT_HEADER = 'X-Pf-Saved-At';
 
 const CACHE_NAME = 'pf-offline-reads-v1';
 const MAX_BYTES = 400_000;
-const OWNER_KEY = 'pf-offline-owner';
 
 /** Read endpoints worth keeping: JSON lists and cards, not auth flows, streams or files. */
 export function isOfflineCacheable(path: string): boolean {
@@ -92,21 +97,4 @@ export function cacheStorageStore(): OfflineStore | null {
       await caches.delete(CACHE_NAME);
     },
   };
-}
-
-export function readOfflineOwner(): string | null {
-  try {
-    return localStorage.getItem(OWNER_KEY);
-  } catch {
-    return null;
-  }
-}
-
-export function writeOfflineOwner(owner: string | null): void {
-  try {
-    if (owner) localStorage.setItem(OWNER_KEY, owner);
-    else localStorage.removeItem(OWNER_KEY);
-  } catch {
-    /* storage unavailable — offline reading just stays off */
-  }
 }

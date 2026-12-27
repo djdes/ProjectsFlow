@@ -122,6 +122,13 @@ type Change = {
 export type StoreOptions = {
   /** Force the entry to be stored as stale (e.g. device copies on cold start must still revalidate). */
   readonly stale?: boolean;
+  /** Caller guarantees the stored object is freshly created and will never be mutated externally. */
+  readonly owned?: boolean;
+};
+
+export type LookupOptions = {
+  /** Set false when the caller treats the value as read-only (e.g. memoByAnswer DTO mappers). */
+  readonly clone?: boolean;
 };
 
 // Expiries matter only to reads that were in flight across them (requests time out well before).
@@ -147,8 +154,19 @@ export class ReadCache {
     return this.seq;
   }
 
-  /** The cached answer (a copy) and whether it is past its fresh window; undefined past `keep`. */
-  lookup(key: string): CacheHit | undefined {
+  /** Existence check without cloning (drops expired entries past `keep`). */
+  has(key: string): boolean {
+    const entry = this.entries.get(key);
+    if (!entry) return false;
+    if (entry.keepUntil <= this.now()) {
+      this.entries.delete(key);
+      return false;
+    }
+    return true;
+  }
+
+  /** The cached answer (a copy unless `clone: false`) and whether it is past its fresh window; undefined past `keep`. */
+  lookup(key: string, options?: LookupOptions): CacheHit | undefined {
     const entry = this.entries.get(key);
     if (!entry) return undefined;
     const now = this.now();
@@ -156,8 +174,8 @@ export class ReadCache {
       this.entries.delete(key);
       return undefined;
     }
-    // Callers may sort or edit what they get: every reader receives its own copy.
-    return { value: structuredClone(entry.value), stale: entry.freshUntil <= now, text: entry.text };
+    const value = options?.clone === false ? entry.value : structuredClone(entry.value);
+    return { value, stale: entry.freshUntil <= now, text: entry.text };
   }
 
   /** A fresh answer (a copy), or undefined when there is none. */
@@ -201,7 +219,7 @@ export class ReadCache {
     const freshUntil = options?.stale || change === 'expired' ? 0 : at + policy.fresh;
     this.entries.set(key, {
       path,
-      value: structuredClone(value),
+      value: options?.owned ? value : structuredClone(value),
       text,
       fetchedAt: at,
       readSeq: readSeq ?? null,
@@ -227,10 +245,17 @@ export class ReadCache {
     return found;
   }
 
-  /** An own write (or a logout): drops what it may have changed. */
-  drop(matches: PathMatch = EVERYTHING): void {
-    for (const [key, entry] of this.entries) if (matches(entry.path)) this.entries.delete(key);
+  /** An own write (or a logout): drops what it may have changed. Returns whether any entry was removed. */
+  drop(matches: PathMatch = EVERYTHING): boolean {
+    let removed = false;
+    for (const [key, entry] of this.entries) {
+      if (matches(entry.path)) {
+        this.entries.delete(key);
+        removed = true;
+      }
+    }
     this.remember('dropped', matches);
+    return removed;
   }
 
   /** A change made elsewhere: what it may have changed stays showable but is no longer fresh. */

@@ -5,7 +5,7 @@ import type {
   InviteTelegramStep,
 } from '@/domain/invite/InvitePreview';
 import type { InviteRepository } from '@/application/project/InviteRepository';
-import { httpClient } from './httpClient';
+import { httpClient, type HttpClient } from './httpClient';
 
 // Сервер отдаёт kind/targetName (dual-token: workspace-инвайт или legacy project-инвайт) +
 // legacy-алиас projectName=targetName для обратной совместимости — используем kind/targetName.
@@ -21,8 +21,10 @@ type PreviewDto = {
 };
 
 export class HttpInviteRepository implements InviteRepository {
+  constructor(private readonly client: HttpClient = httpClient) {}
+
   async getPreview(token: string): Promise<InvitePreview> {
-    const { preview } = await httpClient.get<{ preview: PreviewDto }>(`/invites/${token}`);
+    const { preview } = await this.client.get<{ preview: PreviewDto }>(`/invites/${token}`);
     return {
       kind: preview.kind ?? 'project',
       targetName: preview.targetName ?? preview.projectName ?? '',
@@ -35,7 +37,7 @@ export class HttpInviteRepository implements InviteRepository {
   }
 
   async accept(token: string): Promise<InviteAcceptResult> {
-    const res = await httpClient.post<{
+    const res = await this.client.post<{
       workspaceId?: string | null;
       projectId?: string | null;
       telegram?: InviteTelegramStep;

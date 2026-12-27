@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -103,59 +104,72 @@ export function ProjectsProvider({ children }: { children: ReactNode }): React.R
     };
   }, [refresh]);
 
-  const value: ProjectsContextValue = {
-    data,
-    loading: data === null && error === null,
-    error,
-    applyAppend: (project) => {
-      setData((prev) => (prev === null ? [project] : [project, ...prev]));
-    },
-    applyReplace: (project) => {
-      setData((prev) => (prev === null ? [project] : prev.map((p) => (p.id === project.id ? project : p))));
-    },
-    applyReorder: (orderedIds) => {
-      setData((prev) => {
-        if (prev === null) return prev;
-        const byId = new Map(prev.map((p) => [p.id, p]));
-        const reordered = orderedIds
-          .map((id) => byId.get(id))
-          .filter((p): p is Project => p !== undefined);
-        const idSet = new Set(orderedIds);
-        const rest = prev.filter((p) => !idSet.has(p.id));
-        return [...reordered, ...rest];
+  const applyAppend = useCallback((project: Project): void => {
+    setData((prev) => (prev === null ? [project] : [project, ...prev]));
+  }, []);
+
+  const applyReplace = useCallback((project: Project): void => {
+    setData((prev) => (prev === null ? [project] : prev.map((p) => (p.id === project.id ? project : p))));
+  }, []);
+
+  const applyReorder = useCallback((orderedIds: readonly string[]): void => {
+    setData((prev) => {
+      if (prev === null) return prev;
+      const byId = new Map(prev.map((p) => [p.id, p]));
+      const reordered = orderedIds
+        .map((id) => byId.get(id))
+        .filter((p): p is Project => p !== undefined);
+      const idSet = new Set(orderedIds);
+      const rest = prev.filter((p) => !idSet.has(p.id));
+      return [...reordered, ...rest];
+    });
+  }, []);
+
+  const applyToggleFavorite = useCallback((projectId: string, favorite: boolean): void => {
+    setData((prev) => {
+      if (prev === null) return prev;
+      // При favorite=true: новый favoriteSortOrder = MAX(существующие) + 1. Это
+      // дублирует серверную логику; на следующем refresh подтянем авторитетные значения.
+      const maxFavOrder = prev
+        .filter((p) => p.isFavorite)
+        .reduce((max, p) => Math.max(max, p.favoriteSortOrder), -1);
+      return prev.map((p) => {
+        if (p.id !== projectId) return p;
+        return favorite
+          ? { ...p, isFavorite: true, favoriteSortOrder: maxFavOrder + 1 }
+          : { ...p, isFavorite: false };
       });
-    },
-    applyToggleFavorite: (projectId, favorite) => {
-      setData((prev) => {
-        if (prev === null) return prev;
-        // При favorite=true: новый favoriteSortOrder = MAX(существующие) + 1. Это
-        // дублирует серверную логику; на следующем refresh подтянем авторитетные значения.
-        const maxFavOrder = prev
-          .filter((p) => p.isFavorite)
-          .reduce((max, p) => Math.max(max, p.favoriteSortOrder), -1);
-        return prev.map((p) => {
-          if (p.id !== projectId) return p;
-          return favorite
-            ? { ...p, isFavorite: true, favoriteSortOrder: maxFavOrder + 1 }
-            : { ...p, isFavorite: false };
-        });
+    });
+  }, []);
+
+  const applyReorderFavorites = useCallback((orderedIds: readonly string[]): void => {
+    setData((prev) => {
+      if (prev === null) return prev;
+      // Назначаем favoriteSortOrder по позиции в orderedIds; не-favorites не трогаем.
+      const orderById = new Map(orderedIds.map((id, i) => [id, i] as const));
+      return prev.map((p) => {
+        const idx = orderById.get(p.id);
+        return idx !== undefined && p.isFavorite
+          ? { ...p, favoriteSortOrder: idx }
+          : p;
       });
-    },
-    applyReorderFavorites: (orderedIds) => {
-      setData((prev) => {
-        if (prev === null) return prev;
-        // Назначаем favoriteSortOrder по позиции в orderedIds; не-favorites не трогаем.
-        const orderById = new Map(orderedIds.map((id, i) => [id, i] as const));
-        return prev.map((p) => {
-          const idx = orderById.get(p.id);
-          return idx !== undefined && p.isFavorite
-            ? { ...p, favoriteSortOrder: idx }
-            : p;
-        });
-      });
-    },
-    refresh,
-  };
+    });
+  }, []);
+
+  const value = useMemo<ProjectsContextValue>(
+    () => ({
+      data,
+      loading: data === null && error === null,
+      error,
+      applyAppend,
+      applyReplace,
+      applyReorder,
+      applyToggleFavorite,
+      applyReorderFavorites,
+      refresh,
+    }),
+    [data, error, applyAppend, applyReplace, applyReorder, applyToggleFavorite, applyReorderFavorites, refresh],
+  );
 
   return <ProjectsCtx.Provider value={value}>{children}</ProjectsCtx.Provider>;
 }
