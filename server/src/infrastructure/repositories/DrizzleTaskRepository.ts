@@ -207,6 +207,29 @@ export class DrizzleTaskRepository implements TaskRepository, TaskRecurrenceLedg
     return rows.map((r) => toTask(r as TaskRowJoined));
   }
 
+  async countOpenByProjectIds(projectIds: readonly string[]): Promise<Map<string, number>> {
+    const counts = new Map<string, number>();
+    const uniqueIds = [...new Set(projectIds)];
+    if (uniqueIds.length === 0) return counts;
+    const rows = await this.db
+      .select({
+        projectId: tasks.projectId,
+        n: sql<number>`COUNT(*)`,
+      })
+      .from(tasks)
+      .where(
+        activeTasks(
+          inArray(tasks.projectId, uniqueIds),
+          inArray(tasks.status, ['todo', 'in_progress', 'awaiting_clarification']),
+        ),
+      )
+      .groupBy(tasks.projectId);
+    for (const row of rows) {
+      counts.set(row.projectId, Number(row.n));
+    }
+    return counts;
+  }
+
   async listAssignedTo(userId: string): Promise<Task[]> {
     const rows = await this.baseSelect()
       .where(activeTasks(eq(tasks.assigneeUserId, userId)))

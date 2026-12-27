@@ -33,6 +33,7 @@ import { LinkCommit } from '../../application/task/LinkCommit.js';
 import { ListAgentTokens } from '../../application/agent/ListAgentTokens.js';
 import { ListKbDocuments } from '../../application/kb/ListKbDocuments.js';
 import { ListMyDispatchedProjects } from '../../application/agent/ListMyDispatchedProjects.js';
+import { GetDispatchedProjectsSignature } from '../../application/agent/GetDispatchedProjectsSignature.js';
 import { ListPendingAiPromptJobs } from '../../application/ai-prompt/ListPendingAiPromptJobs.js';
 import { ListProjectMembers } from '../../application/project/ListProjectMembers.js';
 import { ListProjects } from '../../application/project/ListProjects.js';
@@ -341,6 +342,9 @@ export const agentHttpDeps: AppDeps['agent'] = {
     tasks: taskRepo,
     aiPromptJobs: aiPromptJobRepo,
     automation: automationRepo,
+  }),
+  getDispatchedProjectsSignature: new GetDispatchedProjectsSignature({
+    projects: projectRepo,
   }),
   // Автоматизация проектов (см. план virtual-exploring-pascal.md). Site-side (config/save)
   // и agent-side (dispatcher view / record-task) use-case'ы — все через automationRepo.

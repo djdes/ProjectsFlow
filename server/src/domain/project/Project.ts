@@ -75,6 +75,9 @@ export type Project = {
   // воркером отдаётся заглушка, после — статика. NULL у inbox-проекта (сайта нет).
   readonly siteSlug: string | null;
   readonly createdAt: Date;
+  // Метка последнего обновления строки проекта (projects.updated_at). Опциональна для
+  // обратной совместимости со старыми тестовыми фабриками.
+  readonly updatedAt?: Date;
 };
 
 // Имя проекта для людей (уведомления, письма, Telegram): личные «Входящие» в пространствах
