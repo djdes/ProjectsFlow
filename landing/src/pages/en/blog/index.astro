@@ -1,12 +1,11 @@
 ---
-import { getCollection } from 'astro:content';
+import { publishedPosts } from '@/lib/posts';
 import BaseLayout from '@/layouts/BaseLayout.astro';
 import { enBlogMeta, enTopicLabel } from '@/data/en/blog';
+import { SITE_NAME, SITE_URL } from '@/data/en/site';
 import { formatDate, readingMinutes } from '@/lib/blog';
 
-const posts = (await getCollection('blog', ({ data }) => !data.draft)).sort(
-  (a, b) => b.data.date.valueOf() - a.data.date.valueOf(),
-);
+const posts = await publishedPosts();
 
 const cards = posts.map((post) => {
   const meta = enBlogMeta(post.id, {
@@ -31,12 +30,22 @@ const topics = Array.from(new Set(cards.map((c) => c.topic))).map((t) => ({
 }));
 
 const appBase = (import.meta.env.PUBLIC_APP_ORIGIN ?? '').replace(/\/$/, '');
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'BreadcrumbList',
+  itemListElement: [
+    { '@type': 'ListItem', position: 1, name: SITE_NAME, item: `${SITE_URL}/` },
+    { '@type': 'ListItem', position: 2, name: 'English', item: `${SITE_URL}/en/` },
+    { '@type': 'ListItem', position: 3, name: 'Journal', item: `${SITE_URL}/en/blog/` },
+  ],
+};
 ---
 
 <BaseLayout
   locale="en"
   title="ProjectsFlow Journal — building products with AI"
   description="Practical playbooks on architecture, unit economics, and AI agents for founders and makers shipping digital products."
+  jsonLd={jsonLd}
   markdownPath="/en/index.md"
 >
   <div
@@ -91,11 +100,11 @@ const appBase = (import.meta.env.PUBLIC_APP_ORIGIN ?? '').replace(/\/$/, '');
             <span>1 hour of Prime free</span>
           </a>
           <a
-            href={`${appBase}/projects`}
+            href={`${appBase}/`}
             data-auth-authed=""
             class="inline-flex items-center gap-1.5 px-4 sm:px-5 py-2.5 rounded-xl bg-white text-[#12061c] font-extrabold text-xs hover:bg-rose-50 transition-all shadow-md"
           >
-            <span>Open projects</span>
+            <span>Open app</span>
           </a>
         </div>
       </div>

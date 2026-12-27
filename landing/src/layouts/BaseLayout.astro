@@ -42,12 +42,7 @@ const {
   alternates,
 } = Astro.props;
 const article = /^\/blog\/[^/]+\/$/.test(Astro.url.pathname);
-const ogImage = new URL(
-  Astro.url.pathname === '/' || Astro.url.pathname === '/en/' || Astro.url.pathname === '/en/blog/'
-    ? '/og.png'
-    : '/og' + Astro.url.pathname.slice(0, -1) + '.png',
-  SITE,
-).href;
+const ogImage = new URL(Astro.url.pathname === '/' ? '/og.png' : '/og' + Astro.url.pathname.slice(0, -1) + '.png', SITE).href;
 const canonical = new URL(Astro.url.pathname, SITE).href;
 const ogLocale = locale === 'en' ? 'en_US' : 'ru_RU';
 const ogAlternateLocale = locale === 'en' ? 'ru_RU' : 'en_US';

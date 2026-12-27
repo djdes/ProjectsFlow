@@ -2,7 +2,7 @@
 // English landing page (/en/): mirrors landing/src/pages/index.astro with English data & schema.org.
 import '@fontsource-variable/inter/opsz.css';
 import '@/styles/home.css';
-import { getCollection } from 'astro:content';
+import { publishedPosts } from '@/lib/posts';
 import BaseLayout from '@/layouts/BaseLayout.astro';
 import HomeDetails from '@/components/home/HomeDetails.astro';
 import HomeFaq from '@/components/home/HomeFaq.astro';
@@ -22,8 +22,7 @@ import { SITE_DESCRIPTION, SITE_NAME, SITE_TITLE, SITE_URL } from '@/data/en/sit
 
 const appBase = (import.meta.env.PUBLIC_APP_URL ?? '').replace(/\/+$/, '');
 
-const posts = (await getCollection('blog', ({ data }) => !data.draft))
-  .sort((a, b) => b.data.date.valueOf() - a.data.date.valueOf())
+const posts = (await publishedPosts())
   .slice(0, 3)
   .map((p) => {
     const meta = enBlogMeta(p.id, { title: p.data.title, description: p.data.description });
@@ -71,6 +70,14 @@ const jsonLd = [
       name: f.q,
       acceptedAnswer: { '@type': 'Answer', text: f.a },
     })),
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: SITE_NAME, item: `${SITE_URL}/` },
+      { '@type': 'ListItem', position: 2, name: 'English', item: `${SITE_URL}/en/` },
+    ],
   },
 ];
 ---

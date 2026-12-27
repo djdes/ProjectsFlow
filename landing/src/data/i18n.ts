@@ -175,7 +175,7 @@ export interface HomeUiCopy {
 
 const UI_RU: HomeUiCopy = {
   homeHref: '/',
-  blogHref: '/blog',
+  blogHref: '/blog/',
   nav: {
     brandAria: 'ProjectsFlow, на главную',
     sectionsAria: 'Разделы',
