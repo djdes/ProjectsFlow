@@ -46,7 +46,7 @@ const jsonLd = {
   title="ProjectsFlow Journal — building products with AI"
   description="Practical playbooks on architecture, unit economics, and AI agents for founders and makers shipping digital products."
   jsonLd={jsonLd}
-  markdownPath="/en/index.md"
+  markdownPath="/en/blog.md"
 >
   <div
     class="min-h-screen w-full text-white relative overflow-x-clip bg-[#050811]"
@@ -114,13 +114,13 @@ const jsonLd = {
       <!-- Header Banner -->
       <div class="glass-stage-card rounded-[28px] p-8 sm:p-12 border border-white/20 mb-10 relative overflow-hidden">
         <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/10 border border-white/20 text-xs font-mono uppercase tracking-widest text-rose-200 mb-4">
-          PROJECTSFLOW ENGINEERING JOURNAL · {cards.length} ARTICLES
+          PROJECTSFLOW ENGINEERING JOURNAL · <span data-blog-total>{cards.length}</span> ARTICLES
         </div>
         <h1 class="font-display font-black text-3xl sm:text-5xl tracking-tight text-white max-w-3xl leading-[1.06]">
           How to build and scale products with AI agents
         </h1>
         <p class="mt-4 text-sm sm:text-base text-white/75 max-w-2xl leading-relaxed">
-          Short practical deep dives into architecture, unit economics, deployment, and autonomous development in cloud sandboxes. Full article bodies are currently published in Russian.
+          Short practical deep dives into architecture, unit economics, deployment, and autonomous development in cloud sandboxes. Links in the topic catalogue open the original articles in Russian.
         </p>
 
         <!-- Topic Filters -->
@@ -131,7 +131,7 @@ const jsonLd = {
             data-topic-filter="All"
             aria-pressed="true"
           >
-            All <span class="ml-1 opacity-70">{cards.length}</span>
+            All <span class="ml-1 opacity-70" data-blog-total>{cards.length}</span>
           </button>
           {
             topics.map((t) => (
@@ -147,6 +147,8 @@ const jsonLd = {
           }
         </div>
       </div>
+
+      <div id="editorial-posts"></div>
 
       <!-- Cards Grid -->
       <ul class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 list-none p-0 m-0">
@@ -213,6 +215,8 @@ const jsonLd = {
   const empty = document.querySelector<HTMLElement>('[data-blog-empty]');
 
   const apply = (topic: string): void => {
+    const editorial = document.getElementById('editorial-posts');
+    if (editorial) editorial.hidden = topic !== 'All';
     let shown = 0;
     for (const el of items) {
       const match = topic === 'All' || el.dataset.topic === topic;
@@ -239,3 +243,10 @@ const jsonLd = {
     });
   }
 </script>
+
+<style is:global>
+  #editorial-posts { margin-block-end: 2rem; }
+  #editorial-posts h2 { font-size: 1.5rem; font-weight: 650; }
+  #editorial-posts li { padding-block: .75rem; border-block-end: 1px solid oklch(100% 0 0 / .2); display: flex; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
+  #editorial-posts a { text-decoration: underline; overflow-wrap: anywhere; }
+</style>

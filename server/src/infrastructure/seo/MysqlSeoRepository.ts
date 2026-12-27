@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import type { Pool, RowDataPacket, ResultSetHeader } from 'mysql2/promise';
 import type { SeoRepository } from '../../application/seo/ports.js';
 import { SeoError, type Article } from '../../domain/seo/Article.js';
-import { identity, type Kind, type Observation } from '../../domain/seo/Reports.js';
+import { identity, type Kind, type Observation, type SavedSummary, type StoredReport } from '../../domain/seo/Reports.js';
 
 function decode<T>(value: string | T): T {
   return typeof value === 'string' ? JSON.parse(value) as T : value;
@@ -50,7 +50,17 @@ export class MysqlSeoRepository implements SeoRepository {
     return rows.map(row => decode<Observation>(row.payload));
   }
 
-  async record(rows: Observation[], editorId: string) {
+  async summaries(): Promise<SavedSummary[]> {
+    const [rows] = await this.pool.query<RowDataPacket[]>(
+      `SELECT s.payload FROM seo_observations s
+       JOIN (SELECT provider, MAX(observed_on) AS latest FROM seo_observations WHERE kind='summary' GROUP BY provider) m
+         ON s.provider=m.provider AND s.observed_on=m.latest
+       WHERE s.kind='summary'`,
+    );
+    return rows.map(row => decode<SavedSummary>(row.payload));
+  }
+
+  async record(rows: StoredReport[], editorId: string) {
     if (!rows.length) return;
     const now = Date.now();
     const conn = await this.pool.getConnection();

@@ -18,6 +18,7 @@ test('the common parser leaves speech and text job bodies to their routes', asyn
     assert.deepEqual(await post('/api/ai/text-jobs'), { parsed: false });
     assert.deepEqual(await post('/api/agent/stt/'), { parsed: false });
     assert.deepEqual(await post('/api/admin/seo/records'), { parsed: false });
+    assert.deepEqual(await post('/api/admin/seo/report-file'), { parsed: false });
     assert.deepEqual(await post('/api/admin/seo/articles'), { parsed: true });
     assert.deepEqual(await post('/api/ai/conversations'), { parsed: true });
     assert.deepEqual(await post('/api/ai/text-jobsx'), { parsed: true });

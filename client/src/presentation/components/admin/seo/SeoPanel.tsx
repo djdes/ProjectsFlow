@@ -7,6 +7,7 @@ import { useContainer } from '@/infrastructure/di/container';
 import type { Health } from '@/domain/seo';
 import { ArticleEditor } from './ArticleEditor';
 import { ReportPanel } from './ReportPanel';
+import { Connections } from './Connections';
 import { useSeoData, Status, names } from './shared';
 
 const tabs = [
@@ -41,7 +42,7 @@ function SiteHealth() {
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         {[['Страницы', pages.length], ['Замечания по страницам', flagged.length],
           ['Внутренние переходы', pages.reduce((n,p) => n + p.links.length,0)],
-          ['Подключения', state.data.providers.length]].map(([label, count]) =>
+          ['Настроено источников', state.data.providers.length]].map(([label, count]) =>
           <div className="rounded-xl border border-border p-3" key={label}>
             <p className="text-muted-foreground">{label}</p><p className="text-xl font-semibold tabular-nums">{count}</p>
           </div>)}
@@ -51,6 +52,7 @@ function SiteHealth() {
         {' '}Проверки HTML, заголовков, ссылок, карты сайта и метаданных. Длина текста показана для редакторской проверки.
         {' '}Настроенные источники — {state.data.providers.map(p => names[p]).join(', ') || 'нет'}.
       </p>
+      <Connections health={state.data} onImported={state.reload} />
       {index ? <details className="min-w-0 rounded-lg border border-border p-3">
         <summary className="cursor-pointer">IndexNow · новых и изменённых {index.changes.length} · снятых {index.removed.length}</summary>
         <p className="my-2 text-muted-foreground">Адреса передаются поисковым системам по вашему подтверждению. Попадание в выдачу не гарантируется.</p>

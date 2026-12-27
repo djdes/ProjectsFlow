@@ -35,7 +35,9 @@ const rules = [...robots.matchAll(/^(Allow|Disallow):[ \t]*(\/\S*)/gmi)].map(([,
 for (const path of paths) {
   assert.notEqual(rules.find(r => path.startsWith(r.prefix))?.allowed, false, 'Blocked by robots.txt: ' + path);
 }
-assert.ok((await read('blog/index.html')).includes('<div id="editorial-posts"></div>'), 'Editorial insertion point missing');
+for (const journal of ['blog/', 'en/blog/']) {
+  assert.ok((await read(journal + 'index.html')).includes('<div id="editorial-posts"></div>'), journal + ' editorial insertion point missing');
+}
 assert.doesNotMatch(sitemap, /<changefreq>/);
 
 function* walk(node) {
@@ -101,7 +103,19 @@ for (const path of paths) {
   assert.equal(meta('twitter:image'), og);
   if (path !== '/') await card(new URL(og).pathname, h1, sections[path.split('/')[1]] ?? 'ProjectsFlow');
   const alternate = link('alternate');
-  assert.equal(alternate.filter(n => attr(n,'type') === 'text/markdown').length,1,path + ' Markdown');
+  const markdown = path === '/' || path === '/en/' ? path + 'index.md' : path.slice(0,-1) + '.md';
+  assert.deepEqual(alternate.filter(n => attr(n,'type') === 'text/markdown').map(n => attr(n,'href')),
+    [site + markdown], path + ' Markdown');
+  if (['/','/en/','/blog/','/en/blog/'].includes(path)) {
+    const ru = path.endsWith('/blog/') ? '/blog/' : '/';
+    const variants = {ru, en:'/en' + ru, 'x-default':ru};
+    const entry = sitemap.split('<url>').find(section => section.startsWith('<loc>' + site + path + '</loc>'))?.split('</url>')[0];
+    for (const [locale, url] of Object.entries(variants)) {
+      assert.deepEqual(alternate.filter(n => attr(n,'hreflang') === locale).map(n => attr(n,'href')),
+        [site + url], path + ' hreflang ' + locale);
+      assert.ok(entry?.includes('hreflang="' + locale + '" href="' + site + url + '"'), path + ' sitemap ' + locale);
+    }
+  }
   for (const node of alternate) {
     const target = new URL(attr(node, 'href'), site);
     if (target.origin === site) await access(join(dist, target.pathname));

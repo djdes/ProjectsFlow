@@ -18,26 +18,40 @@ function articleMarkdown(p: PublicArticle) {
   return ['# ' + p.title, '', '> ' + p.description, '', href(p), '', p.body, ''].join('\n');
 }
 
-export function includeEditorialText(text: string, posts: readonly PublicArticle[], full = false) {
-  const entries = originals(posts);
+export function includeEditorialText(text: string, posts: readonly PublicArticle[], full = false, locale: 'ru'|'en' = 'ru') {
+  const entries = posts.filter(p => p.locale === locale);
   if (!entries.length) return text;
   const items = entries.map(p => full ? articleMarkdown(p) :
     '- [' + p.title.replace(/[\[\]\\]/g,'\\$&') + '](' + href(p) + ') — ' + p.description);
-  return text + '\n\n## Публикации редакции\n\n' + items.join(full ? '\n---\n\n' : '\n') + '\n';
+  return text + '\n\n## ' + (locale === 'en' ? 'Editorial articles' : 'Публикации редакции') + '\n\n' + items.join(full ? '\n---\n\n' : '\n') + '\n';
 }
 
-export function includeEditorialLinks(html: string, posts: readonly PublicArticle[]) {
-  const links = originals(posts).map(p =>
+export function includeEditorialLinks(html: string, posts: readonly PublicArticle[], locale: 'ru'|'en' = 'ru') {
+  const title = locale === 'en' ? 'Editorial articles' : 'Публикации редакции';
+  const links = posts.filter(p => p.locale === locale).map(p =>
     `<li><a href="${articlePath(p)}">${esc(p.title)}</a> <time datetime="${iso(p.at)}">${iso(p.at).slice(0,10)}</time></li>`);
   if (!links.length) return html;
   return html.replace(/data-blog-total(?:="")?>(\d+)</g, (_, n) => 'data-blog-total>' + (Number(n) + links.length) + '<')
     .replace('<div id="editorial-posts"></div>', () =>
-      `<section id="editorial-posts"><h2>Публикации редакции</h2><ul>${links.join('')}</ul></section>`);
+      `<section id="editorial-posts"><h2>${title}</h2><ul>${links.join('')}</ul></section>`);
 }
 
 export function includeEditorialSitemap(xml: string, posts: readonly PublicArticle[]) {
-  return xml.replace('</urlset>', () => posts.map(p =>
-    `<url><loc>${esc(href(p))}</loc><lastmod>${iso(p.at)}</lastmod></url>`).join('\n') + '\n</urlset>');
+  if (!posts.length) return xml;
+  const bySlug = new Map<string, PublicArticle[]>();
+  for (const post of posts) {
+    const list = bySlug.get(post.slug) ?? [];
+    list.push(post);
+    bySlug.set(post.slug, list);
+  }
+  const sitemap = xml.includes('xmlns:xhtml=') ? xml : xml.replace('<urlset', '<urlset xmlns:xhtml="http://www.w3.org/1999/xhtml"');
+  const entry = (p: PublicArticle) => {
+    const links = bySlug.get(p.slug)!.map(v =>
+      `<xhtml:link rel="alternate" hreflang="${v.locale}" href="${esc(href(v))}" />`).join('');
+    const fallback = `<xhtml:link rel="alternate" hreflang="x-default" href="${site}/blog/posts/${p.slug}/" />`;
+    return `<url><loc>${esc(href(p))}</loc><lastmod>${iso(p.at)}</lastmod>${links}${fallback}</url>`;
+  };
+  return sitemap.replace('</urlset>', () => posts.map(entry).join('\n') + '\n</urlset>');
 }
 
 export function includeEditorialRss(xml: string, posts: readonly PublicArticle[]) {
@@ -54,6 +68,8 @@ const labels = {
 export function renderArticle(p: PublicArticle, variants: readonly PublicArticle[]) {
   const url = href(p);
   const [journal, open] = labels[p.locale];
+  const home = p.locale === 'en' ? '/en/' : '/';
+  const blog = home + 'blog/';
   const body = p.body.split(/\r?\n\s*\r?\n/).map(block => block.startsWith('## ')
     ? `<h2>${esc(block.slice(3))}</h2>` : `<p>${esc(block)}</p>`).join('\n');
   const title = esc(p.title);
@@ -65,8 +81,8 @@ export function renderArticle(p: PublicArticle, variants: readonly PublicArticle
       url, inLanguage: p.locale, image: site + '/og.png', datePublished: iso(p.firstPublishedAt), dateModified: iso(p.at),
       author: { '@type': 'Organization', name: 'ProjectsFlow' } },
     { '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [
-      { '@type':'ListItem', name: 'ProjectsFlow', position: 1, item: site + '/' },
-      { '@type':'ListItem', name: journal, position: 2, item: site + '/blog/' },
+      { '@type':'ListItem', name: 'ProjectsFlow', position: 1, item: site + home },
+      { '@type':'ListItem', name: journal, position: 2, item: site + blog },
       { '@type':'ListItem', name: p.title, position: 3, item: url },
     ] },
   ];
@@ -88,9 +104,9 @@ export function renderArticle(p: PublicArticle, variants: readonly PublicArticle
   h1{font-size:clamp(32px,5vw,52px);line-height:1.12;letter-spacing:-.03em}
   h2{line-height:1.25;margin-block-start:2em}p{white-space:pre-line}time,header p{color:oklch(77% .017 240)}
   footer{margin-block:3em}</style></head>
-  <body><nav><a href="/blog/">← ${journal}</a><span>${links}</span></nav><main><article>
+  <body><nav><a href="${blog}">← ${journal}</a><span>${links}</span></nav><main><article>
   <header><h1>${title}</h1><time datetime="${iso(p.at)}">${iso(p.at).slice(0,10)}</time><p>${description}</p></header>
-  ${body}</article></main><footer><a href="/">${open} →</a></footer></body></html>`;
+  ${body}</article></main><footer><a href="${home}">${open} →</a></footer></body></html>`;
 }
 
 export function mountArticles(app: Express, seo: SeoService, dist: string, production = process.env.NODE_ENV === 'production') {
@@ -98,7 +114,7 @@ export function mountArticles(app: Express, seo: SeoService, dist: string, produ
   // if its old HTML or Markdown is still on disk. Keep dev rebuilds visible without a restart.
   if (production) {
     const inventory = seo.files.audit().then(a => new Set(a.pages.map(p => p.path))).catch(() => null);
-    app.get(/^\/(?:index\.html|(?:blog|pricing|resources|templates|tools|knowledge|solutions|features|compare|glossary)(?:\/[a-z0-9-]+)?(?:\/index\.html|\.md|\/)?)$/, (req,res,next) => {
+    app.get(/^\/(?:index\.html|(?:en(?:\/blog)?|(?:blog|pricing|resources|templates|tools|knowledge|solutions|features|compare|glossary)(?:\/[a-z0-9-]+)?)(?:\/index\.html|\.md|\/)?)$/, (req,res,next) => {
       void inventory.then(paths => {
         const path = req.path === '/index.html' ? '/' : req.path.replace(/(?:\/index\.html|\.md|\/)?$/, '/');
         if (paths && !paths.has(path)) {
@@ -118,14 +134,16 @@ export function mountArticles(app: Express, seo: SeoService, dist: string, produ
   if (proof) app.get('/' + proof + '.txt', (_req, res) => {
     res.set('X-Robots-Tag','noindex').type('text').send(proof);
   });
-  app.get(['/llms.txt','/llms-full.txt','/blog.md','/blog/'], (req,res,next) => {
-    const listing = /^\/blog\/?$/.test(req.path);
+  app.get(['/llms.txt','/llms-full.txt','/blog.md','/blog/','/en/llms.txt','/en/llms-full.txt','/en/blog.md','/en/blog/'], (req,res,next) => {
+    const locale = req.path.startsWith('/en/') ? 'en' : 'ru';
+    const listing = /^\/(?:en\/)?blog\/?$/.test(req.path);
     if (listing && !prefersMarkdown(req.headers.accept)) return next();
-    const file = listing || req.path === '/blog.md' ? 'blog.md' : req.path === '/llms-full.txt' ? 'llms-full.txt' : 'llms.txt';
-    void readFile(resolve(dist,file),'utf8').then(text => {
-      if (req.path === '/blog.md') res.set('X-Robots-Tag','noindex, follow');
+    const explicit = req.path.endsWith('/blog.md');
+    const file = listing || explicit ? 'blog.md' : req.path.endsWith('/llms-full.txt') ? 'llms-full.txt' : 'llms.txt';
+    void readFile(resolve(dist, locale === 'en' ? 'en' : '.', file),'utf8').then(text => {
+      if (explicit) res.set('X-Robots-Tag','noindex, follow');
       res.vary('Accept').set('Cache-Control','no-cache').type(file === 'blog.md' ? 'text/markdown' : 'text/plain')
-        .send(includeEditorialText(text, seo.published(), file === 'llms-full.txt'));
+        .send(includeEditorialText(text, seo.published(), file === 'llms-full.txt', locale));
     }).catch(next);
   });
   app.get('/rss.xml', (_req, res, next) => {
@@ -146,7 +164,7 @@ export function mountArticles(app: Express, seo: SeoService, dist: string, produ
       res.type('text/markdown').send(articleMarkdown(post));
       return;
     }
-    const key = JSON.stringify(['article-v2', post, variants.map(v => v.locale)]);
+    const key = JSON.stringify(['article-v3', post, variants.map(v => v.locale)]);
     void seo.files.html(key, () => renderArticle(post, variants)).then(html => {
       res.type('html').set('Cache-Control', 'no-cache').send(withAnalytics(html));
     }).catch(next);

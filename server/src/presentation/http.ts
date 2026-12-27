@@ -1803,8 +1803,8 @@ export function createApp(deps: AppDeps): CreatedApp {
       const file = resolve(landingDist, rel, 'index.html');
       // Защита от path-traversal: не выходим за пределы landingDist.
       if (file.startsWith(landingDist + sep) && existsSync(file)) {
-        const enrich = rel === 'blog' && seo
-          ? (html: string) => includeEditorialLinks(html, seo.published()) : undefined;
+        const enrich = (rel === 'blog' || rel === 'en/blog') && seo
+          ? (html: string) => includeEditorialLinks(html, seo.published(), rel === 'en/blog' ? 'en' : 'ru') : undefined;
         void sendLandingHtmlWithAuth(res, file, isAuthed(req), enrich).catch(next);
         return;
       }

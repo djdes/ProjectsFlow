@@ -7,6 +7,30 @@ export const seoScenarios = [{
     const byName = name => p.getByRole('button', { name, exact:true });
     await t.goto('/admin/seo', { ready: () => p.getByText('Только с замечаниями'), readyName: 'отчёт SEO' });
     await t.screenshot('admin-seo-health');
+    await t.step('проверка доступа и целевых страниц', async () => {
+      await p.getByText('Счётчики и поисковые системы', {exact:true}).click();
+      await t.visible(p.getByText('Аналитика по согласию · Метрика 12345', {exact:false}), 'метка счётчика');
+      await byName('Проверить подключения').click();
+      await t.visible(p.getByText('Доступ подтверждён для 2 из 3 источников.'), 'частичный доступ');
+      await t.visible(p.getByText('Подтвердите права на сайт в Вебмастере.'), 'ошибка доступа');
+      await p.getByText('Целевые страницы · фраз 2 · требуют сверки 1').click();
+      await t.visible(p.getByText('Нет в каталоге · /missing/'), 'снятая страница');
+      t.assert(!(await p.locator('a[href="/missing/"]').count()), 'получилась битая ссылка');
+      await t.screenshot('admin-seo-connections');
+      await p.getByText('Загрузить локальный отчёт',{exact:true}).click();
+      const choose = host => p.getByLabel('Локальный отчёт SEO').setInputFiles({
+        name:'sample.pfseo', mimeType:'application/json',
+        buffer:Buffer.from(JSON.stringify({format:'projectsflow-seo-1',host,capturedAt:'2026-11-28T15:00:00.000Z',
+          from:'2026-11-01', to:'2026-11-27', sources:[{provider:'metrika', detail:'Сводка с компьютера'}],rows:[]})),
+      });
+      await choose('example.org');
+      await byName('Импортировать отчёт').click();
+      await t.visible(p.getByText('Ожидается выгрузка отчётов projectsflow.ru.'),'ошибка домена');
+      await choose('projectsflow.ru');
+      await byName('Импортировать отчёт').click();
+      await t.visible(p.getByText(/Из файла .*Сводка с компьютера/),'локальная сводка');
+      await p.getByText('Счётчики и поисковые системы', {exact:true}).click();
+    });
     await t.step('отбор страниц', async () => {
       await p.getByLabel('Только с замечаниями').check();
       await t.visible(p.getByText('Повтор описания'), 'дубль');

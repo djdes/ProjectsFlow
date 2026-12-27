@@ -17,7 +17,7 @@ export function rankHistory(rows: Observation[]) {
   const dates = new Set<string>();
   for (const row of rows) {
     if (row.kind !== 'positions') continue;
-    const key = JSON.stringify([row.provider,row.region,row.query]);
+    const key = JSON.stringify([row.provider,row.region,row.query,!!row.imported]);
     const days = groups.get(key) ?? new Map<string,Rank>();
     days.set(row.date,row);
     groups.set(key,days);

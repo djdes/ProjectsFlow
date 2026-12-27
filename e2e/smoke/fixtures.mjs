@@ -694,7 +694,8 @@ function getRoutes(state, workspaceId = WORKSPACE_ID) {
     [/^\/admin\/mailings\/audience\/workspaces$/, () => json({ workspaces: [{ id: WORKSPACE_ID, name: workspaceDto().name, memberCount: PEOPLE.length }] })],
     [/^\/admin\/mailings\/campaigns$/, () => json({ campaigns: mailingState(state).campaigns })],
     // Admin «Пользователи»: the list and the deletion summary of the confirm dialog.
-    [/^\/admin\/seo\/health$/, () => json({ providers: [], builtAt: '2026-12-01T10:00:00.000Z', pages: [
+    [/^\/admin\/seo\/health$/, () => json({ providers: ['metrika','topvisor','webmaster'], summaries:state.seoSummaries ?? [],
+      analytics:{ym:'12345',ga:'',googleTag:false,yandexTag:true}, builtAt: '2026-12-01T10:00:00.000Z', pages: [
       { path: '/features/', title: 'Возможности ProjectsFlow', h1: 'Возможности', description:'Тест', schemas:['CollectionPage'], bytes:1234, links:[], warnings:[] },
       { path: '/blog/', title: 'Журнал ProjectsFlow', h1: 'Журнал', description:'Тест', schemas:['CollectionPage'], bytes:1234, links:[], warnings:['Повтор описания'] },
     ] })],
@@ -913,6 +914,19 @@ function parseBody(request) {
 function mutate(state, method, path, body) {
   const mailing = mutateMailing(state, method, path, body);
   if (mailing) return mailing;
+  if (method === 'POST' && path === '/admin/seo/report-file') {
+    state.seoSummaries = body.sources.map(item => ({ ...item,capturedAt:body.capturedAt }));
+    return json({ count:body.rows.length, summaries:state.seoSummaries });
+  }
+  if (method === 'POST' && path === '/admin/seo/connections') {
+    return json({ sources:[
+      {provider:'metrika',ready:true,detail:'Цели · 3 из 3',metrics:[{label:'Визиты',value:0}]},
+      {provider:'webmaster',ready:false,detail:'Подтвердите права на сайт в Вебмастере.'},
+      {provider:'topvisor',ready:true,detail:'Яндекс · Москва',targets:[
+        {query:'возможности',group:'P1',path:'/features/'}, {query:'старая статья',group:'P2',path:'/missing/'},
+      ]},
+    ] });
+  }
   if (method === 'POST' && path === '/admin/seo/articles') {
     const {slug, locale, title, description, body: text} = body;
     const saved = { slug, locale, revision:1, draft:{title, description, body:text}, live:null, scheduled:null, updatedMs:Date.now() };

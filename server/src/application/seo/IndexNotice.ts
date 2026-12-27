@@ -32,7 +32,9 @@ export class IndexNotice {
       if (!publicPath.test(path)) throw new SeoError('invalid', 'Проверьте адрес публикации.');
       state[path] = digest([article, articles.filter(p => p.slug === article.slug).map(p => p.locale).sort()]);
     }
-    state['/blog/'] = digest([state['/blog/'], published.filter(p => p.startsWith('/blog/')).map(p => state[p])]);
+    for (const listing of ['/blog/', '/en/blog/']) {
+      if (state[listing]) state[listing] = digest([state[listing], published.filter(p => p.startsWith(listing)).map(p => state[p])]);
+    }
     const changes = Object.keys(state).filter(path => before[path] !== state[path]).sort();
     const removed = Object.keys(before).filter(path => publicPath.test(path) && !state[path]).sort();
     const preview = { changes, removed, version: digest([changes.map(p => [p,state[p]]), removed]),

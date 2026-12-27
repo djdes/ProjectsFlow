@@ -1,6 +1,6 @@
 // /en/index.md — clean English Markdown twin of the ProjectsFlow landing page for AI agents (0 SQL).
 import type { APIRoute } from 'astro';
-import { getCollection } from 'astro:content';
+import { publishedPosts } from '@/lib/posts';
 import { enBlogMeta } from '@/data/en/blog';
 import { FAQ } from '@/data/en/faq';
 import { BIG_FEATURES, DETAILS, GUARANTEES, PLATFORMS, STATEMENT, STEPS } from '@/data/en/home';
@@ -9,9 +9,7 @@ import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from '@/data/en/site';
 import { readingMinutes } from '@/lib/blog';
 
 export const GET: APIRoute = async () => {
-  const posts = (await getCollection('blog', ({ data }) => !data.draft)).sort(
-    (a, b) => b.data.date.valueOf() - a.data.date.valueOf(),
-  );
+  const posts = await publishedPosts();
 
   const lines: string[] = [
     `# ${SITE_NAME} — describe an idea, get a working product`,

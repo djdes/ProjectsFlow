@@ -6,7 +6,8 @@ import type { SeoService } from '../../application/seo/SeoService.js';
 import { requireAdmin } from '../middleware/requireAdmin.js';
 import { requireAuth } from '../middleware/requireAuth.js';
 import { renderArticle } from './public.js';
-import { articleEdit, manualRows, syncParams } from './schemas.js';
+import { publicAnalytics } from './analytics.js';
+import { articleEdit, manualRows, reportFile, syncParams } from './schemas.js';
 
 function handler(fn: (req: Request, res: Response) => Promise<unknown>) {
   return (req: Request, res: Response, next: (err?: unknown) => void) => {
@@ -30,7 +31,7 @@ export function seoRouter(seo: SeoService) {
     const posts = seo.published();
     const editorial = posts.map(p => ({
       path: articlePath(p), h1: p.title, title: p.title + ' · ProjectsFlow', description: p.description,
-      links: ['/blog/', '/'], schemas: ['BlogPosting', 'BreadcrumbList'],
+      links: p.locale === 'en' ? ['/en/blog/', '/en/'] : ['/blog/', '/'], schemas: ['BlogPosting', 'BreadcrumbList'],
       bytes: Buffer.byteLength(renderArticle(p, posts.filter(v => v.slug === p.slug))),
     }));
     const check = seo.check?.status();
@@ -39,10 +40,29 @@ export function seoRouter(seo: SeoService) {
       return { ...page, probe, warnings: [...page.warnings, ...(probe?.warnings ?? [])] };
     });
     const index = await seo.index?.preview(audit, posts);
+    const { ym, ga, google, yandex } = publicAnalytics(process.env);
     return { builtAt: audit.builtAt, pages, providers: seo.configured(), index,
+      analytics: { ym, ga, googleTag: !!google, yandexTag: !!yandex },
       check: check && { running: check.running, total: check.total, completed: check.completed, started: check.started } };
   }
-  router.get('/health', handler(async (_req, res) => res.json(await health())));
+  router.get('/health', handler(async (_req, res) => {
+    const [status, summaries] = await Promise.all([health(), seo.summaries()]);
+    res.json({ ...status, summaries });
+  }));
+  router.post('/report-file', json({limit:'4mb'}), handler(async (req, res) => {
+    const { sources, rows, capturedAt } = reportFile.parse(req.body);
+    const summaries = sources.map(s => ({ ...s, kind:'summary' as const, date:capturedAt.slice(0,10), capturedAt }));
+    await seo.record([...summaries, ...rows.map(r => ({ ...r, imported:true as const }))], req.user!.id);
+    res.json({ count: rows.length, summaries });
+  }));
+  router.post('/connections', handler(async (req, res) => {
+    z.object({}).strict().parse(req.body);
+    res.json({ sources: await seo.inspect() });
+  }));
+  router.post('/sitemap', handler(async (req, res) => {
+    const { engine } = z.object({ engine: z.enum(['google','webmaster']) }).strict().parse(req.body);
+    res.json(await seo.submitSitemap(engine));
+  }));
   router.post('/indexnow', handler(async (req, res) => {
     if (!seo.index) throw new SeoError('unavailable', 'IndexNow не настроен.');
     const { version } = z.object({ version:z.string().regex(/^[a-f0-9]{64}$/) }).strict().parse(req.body);

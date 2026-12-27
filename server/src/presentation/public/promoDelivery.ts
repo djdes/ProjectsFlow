@@ -229,6 +229,8 @@ export function resolveLandingMarkdownFile(landingDist: string, rawPath: string)
     rel = 'index.md';
   } else if (clean === '/en' || clean === '/en/index.md' || clean === '/en.md') {
     rel = 'en/index.md';
+  } else if (clean === '/en/blog' || clean === '/en/blog.md') {
+    rel = 'en/blog.md';
   } else if (clean === '/en/llms.txt') {
     rel = 'en/llms.txt';
   } else if (clean === '/en/llms-full.txt') {

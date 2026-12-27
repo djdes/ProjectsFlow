@@ -1235,7 +1235,34 @@ async function analyticsConsent({page, check, baseUrl}) {
   check('в целях нет введённых значений и параметров ссылок', !goals.leaked);
 }
 
+async function englishConsent({page, check, baseUrl}) {
+  await page.evaluate(src => new Promise(resolve => {
+    localStorage.setItem('pf.analytics.v1', 'yes:12345:');
+    window.startedCounters = [];
+    const append = document.head.append.bind(document.head);
+    document.head.append = node => {
+      if (node instanceof HTMLScriptElement && node.src.startsWith('https://')) window.startedCounters.push(node.src);
+      else append(node);
+    };
+    const script = document.createElement('script');
+    script.src = src;
+    script.dataset.ym = '12345';
+    script.dataset.ga = 'G-TEST00';
+    script.onload = () => resolve();
+    document.head.append(script);
+  }), baseUrl + '/seo-analytics.js');
+  const panel = page.getByRole('complementary', {name:'Site analytics'});
+  const bounds = await panel.boundingBox();
+  check('английский выбор целиком на мобильном экране', bounds && bounds.x >= 0 && bounds.x + bounds.width <= 320 &&
+    bounds.y >= 0 && bounds.y + bounds.height <= 720);
+  check('при добавлении GA4 запрашивается новое согласие', await page.evaluate(() => window.startedCounters.length === 0));
+  await panel.getByRole('button',{name:'Decline'}).click();
+  check('отказ сохраняется', await page.evaluate(() => localStorage.getItem('pf.analytics.v1') === 'no' && !window.startedCounters.length));
+  check('изменение настроек доступно на английском', await panel.getByRole('button',{name:'Analytics settings'}).isVisible());
+}
+
 const CASES = [
+  { id: 'seo-consent-en', title: 'Смена счётчика и английская версия', viewport: {width:320,height:720}, path:'/en/blog/', run:englishConsent },
   { id: 'seo-consent', title: 'Согласие на аналитику', viewport: {width: 390, height: 800}, path:'/blog/', run:analyticsConsent },
   { id: 'library', title: 'Библиотека, шаблоны, расчёты и вход из журнала', viewport: {width: 320, height: 720}, path: '/resources/', authed: true, run: library },
   { id: 'data', title: 'данные: /index.md, /llms-full.txt, без старой витрины', fsOnly: true, run: checkData },

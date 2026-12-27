@@ -49,6 +49,15 @@ jobs:
       - name: Build server
         run: npm run build:server
 
+      - name: Package public analytics IDs and ownership proofs
+        env:
+          SEO_PUBLIC_METRIKA: ${{ vars.SEO_PUBLIC_METRIKA }}
+          SEO_PUBLIC_GA4: ${{ vars.SEO_PUBLIC_GA4 }}
+          SEO_GOOGLE_VERIFICATION: ${{ vars.SEO_GOOGLE_VERIFICATION }}
+          SEO_YANDEX_VERIFICATION: ${{ vars.SEO_YANDEX_VERIFICATION }}
+          SEO_INDEXNOW_KEY: ${{ vars.SEO_INDEXNOW_KEY }}
+        run: node scripts/seo-public-config.mjs
+
       - name: Pack release tarball
         run: |
           mkdir -p .deploy
