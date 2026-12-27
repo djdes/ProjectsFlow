@@ -1,5 +1,6 @@
 // /index.md — чистая Markdown-версия главной страницы ProjectsFlow для ИИ-агентов (0 SQL).
 import type { APIRoute } from 'astro';
+import { sections } from '@/data/library';
 import { publishedPosts } from '@/lib/posts';
 import { FAQ } from '@/data/faq';
 import { PLANS, formatRub } from '@/data/pricing';
@@ -16,6 +17,7 @@ export const GET: APIRoute = async () => {
     `> ${SITE_DESCRIPTION}`,
     '',
     `- Канонический адрес: ${SITE_URL}/`,
+    ...sections.map(s => '- [' + s.name + '](' + SITE_URL + '/' + s.id + '/): ' + s.description),
     `- Журнал: ${SITE_URL}/blog/`,
     `- Справочники для ИИ: ${SITE_URL}/llms.txt | ${SITE_URL}/llms-full.txt`,
     '',

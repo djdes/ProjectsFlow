@@ -3,6 +3,7 @@
 // из тех же data-файлов и коллекции блога, что и видимые страницы.
 // Без этого файла адрес отдавал оболочку приложения (HTML с кодом 200).
 import type { APIRoute } from 'astro';
+import { sections } from '@/data/library';
 import { publishedPosts } from '@/lib/posts';
 import { FAQ } from '@/data/faq';
 import { PLANS, formatRub } from '@/data/pricing';
@@ -22,6 +23,7 @@ export const GET: APIRoute = async () => {
     '## Страницы',
     '',
     `- [Главная](${SITE_URL}/): что умеет платформа, тарифы, вопросы и ответы`,
+    ...sections.map(s => '- [' + s.name + '](' + SITE_URL + '/' + s.id + '/): ' + s.description),
     `- [Блог](${SITE_URL}/blog/): статьи о создании продуктов с AI`,
     '',
     '## Тарифы',

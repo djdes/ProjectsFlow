@@ -1,0 +1,42 @@
+---
+import '@fontsource-variable/inter/opsz.css';
+import '@/styles/library.css';
+import BaseLayout from './BaseLayout.astro';
+import { sections } from '@/data/library';
+import { breadcrumbs } from '@/lib/seo';
+import { SITE_URL } from '@/data/site';
+
+interface Props {
+  title: string;
+  description: string;
+  trail?: [string, string][];
+  schema?: object;
+}
+const { title, description, trail = [], schema } = Astro.props;
+const crumbs: [string, string][] = [['Библиотека', '/resources/'], ...trail];
+const app = (import.meta.env.PUBLIC_APP_URL ?? '').replace(/\/+$/, '');
+const page = schema ?? { '@context': 'https://schema.org', '@type': 'CollectionPage', name: title, description, url: SITE_URL + Astro.url.pathname };
+---
+<BaseLayout title={title.includes('ProjectsFlow') ? title : title + ' · ProjectsFlow'} description={description}
+  jsonLd={[page, breadcrumbs(crumbs)]} themeColor="#070809">
+  <div class="library">
+    <header>
+      <a href="/" class="wordmark"><img src="/favicon.svg" width="32" height="32" alt="" />ProjectsFlow</a>
+      <a class="journal-link" href="/blog/">Журнал</a>
+      <a class="pill" data-auth-anon href={app + '/register'}>Начать бесплатно</a>
+      <a class="pill" data-auth-authed href={app + '/'}>Открыть приложение</a>
+    </header>
+    <main id="main">
+      <nav class="crumbs" aria-label="Путь к странице">
+        <a href="/">Главная</a>
+        {crumbs.map(([label, url], i) => <Fragment><span aria-hidden="true">/</span>
+          {i === crumbs.length - 1 ? <span aria-current="page">{label}</span> : <a href={url}>{label}</a>}
+        </Fragment>)}
+      </nav>
+      <slot />
+    </main>
+    <footer><a class="wordmark" href="/resources/">Библиотека</a>
+      {sections.map(s => <a href={`/${s.id}/`}>{s.name}</a>)}<a href="/blog/">Журнал</a><a href="/rss.xml">RSS</a>
+    </footer>
+  </div>
+</BaseLayout>

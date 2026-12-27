@@ -1141,7 +1141,34 @@ async function fromBlog({ page, check }) {
   check('из журнала по ссылке «Тарифы»: раздел встаёт ровно под шапку', r.y > 0 && Math.abs(r.top - r.margin) <= 3 && r.heading >= r.header - 1, JSON.stringify(r));
 }
 
+async function library({page, check, baseUrl}) {
+  const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth &&
+    ![...document.querySelectorAll('.library main *')].some(n => n.getBoundingClientRect().right > innerWidth + 1));
+  check('библиотека помещается на телефоне', await fits());
+  await page.locator('.shelf a[href="/templates/"]').click();
+  await page.locator('.filter input').fill('неттакогослова');
+  check('пустая выдача', await page.locator('.shelf a:visible').count() === 0);
+  check('сообщение при пустом поиске', (await page.locator('.filter output').innerText()).includes('нет'));
+  await page.locator('.filter input').fill('ВОРКЕР');
+  await page.locator('.shelf a[href="/templates/ai-task/"]').click();
+  check('шаблон с Markdown', (await page.locator('[download]').getAttribute('download')) === 'ai-task.md' && await fits());
+  await page.goto(baseUrl + '/tools/budget/');
+  const out = () => page.locator('output').innerText().then(s => s.replace(/\s/g, ''));
+  check('бюджет с резервом', (await out()).startsWith('55200₽'));
+  await page.locator('input').first().fill('10');
+  check('пересчёт по вводу', (await out()).startsWith('17250₽') && await fits());
+  await page.locator('button[type=reset]').click();
+  await page.waitForFunction(() => document.querySelector('output').value.replace(/\s/g, '').startsWith('55200'));
+  await page.goto(baseUrl + '/tools/conversion/');
+  await page.locator('input').first().fill('3');
+  check('проверка количества заявок', (await out()).includes('больше'));
+  await page.goto(baseUrl + '/blog/');
+  const cta = page.locator('header a[data-auth-authed]');
+  check('из журнала в приложение без 404', await cta.isVisible() && await cta.getAttribute('href') === '/');
+}
+
 const CASES = [
+  { id: 'library', title: 'Библиотека, шаблоны, расчёты и вход из журнала', viewport: {width: 320, height: 720}, path: '/resources/', authed: true, run: library },
   { id: 'data', title: 'данные: /index.md, /llms-full.txt, без старой витрины', fsOnly: true, run: checkData },
   { id: 'desktop', title: 'ПК 1440: разметка и данные', viewport: DESKTOP, run: desktopStructure },
   { id: 'desktop-motion', title: 'ПК 1440: движение при прокрутке', viewport: DESKTOP, run: desktopMotion },

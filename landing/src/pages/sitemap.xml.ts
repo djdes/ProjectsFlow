@@ -2,7 +2,8 @@
 import type { APIRoute } from 'astro';
 import { publishedPosts } from '@/lib/posts';
 
-const SITE = 'https://projectsflow.ru';
+import { SITE_URL as SITE } from '@/data/site';
+import { libraryPaths } from '@/data/library';
 
 export const GET: APIRoute = async () => {
   const posts = await publishedPosts();
@@ -10,6 +11,7 @@ export const GET: APIRoute = async () => {
   const urls: { loc: string; priority: string; lastmod?: string }[] = [
     { loc: `${SITE}/`, priority: '1.0' },
     { loc: `${SITE}/blog/`, priority: '0.8' },
+    ...libraryPaths.map(path => ({ loc: SITE + path, priority: '0.7' })),
     ...posts.map((p) => ({
       loc: `${SITE}/blog/${p.id}/`,
       priority: '0.7',

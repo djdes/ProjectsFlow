@@ -1,0 +1,73 @@
+.library {
+  --ink: 97% .004 245;
+  --subtle: 77% .017 240;
+  --edge: 30% .012 255;
+  --accent: 84% .09 202;
+  --panel: 19% .012 255;
+  background: oklch(13% .005 255);
+  color: oklch(var(--ink));
+  font: 400 17px/1.65 "Inter Variable", sans-serif;
+  padding-inline: clamp(16px, 5vw, 72px);
+  min-block-size: 100dvh;
+  overflow-wrap: anywhere;
+}
+.library :where(header,main,footer) { max-inline-size: 1180px; margin-inline: auto; }
+.library :where(header,footer,.crumbs,.actions,.wordmark,.filter:not([hidden])) {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 12px 24px;
+}
+.library header { padding-block: 22px; border-block-end: 1px solid oklch(var(--edge)); font-size: 15px; }
+.library .wordmark { font-weight: 650; letter-spacing: -.04em; font-size: 21px; gap: 9px; margin-inline-end: auto; }
+.library :where(a,button,input):focus-visible { outline: 3px solid oklch(var(--accent)); outline-offset: 4px; }
+.library a:hover { color: oklch(var(--accent)); }
+.library :where(.pill,button) {
+  display: inline-flex; background: oklch(var(--ink)); color: oklch(15% .01 245);
+  font-size: 14px; font-weight: 580; border-radius: 100px; padding: 10px 18px; cursor: pointer;
+}
+.library :where(.pill,button):hover { background: oklch(var(--accent)); color: oklch(12% 0 0); }
+.library [hidden] { display: none !important; }
+.library .crumbs { gap: 8px; margin-block: 32px 54px; color: oklch(var(--subtle)); font-size: 14px; }
+.library .crumbs span[aria-current] { color: oklch(var(--ink)); }
+.library h1 { font-size: clamp(34px, 5vw, 65px); line-height: 1.08; letter-spacing: -.045em; font-weight: 530; text-wrap: balance; }
+.library h1 em { font-style: normal; color: oklch(var(--subtle)); }
+.library .lead { max-inline-size: 68ch; margin-block: 22px 40px; font-size: clamp(18px, 2vw, 22px); color: oklch(var(--subtle)); }
+.library .shelf { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 16px; }
+.library :where(.shelf a,aside,.paper,.calc) {
+  border-radius: 22px; padding: clamp(20px, 2.4vw, 32px);
+  background: oklch(var(--panel)); border: 1px solid oklch(var(--edge));
+}
+.library .shelf a { display: block; position: relative; }
+.library .shelf a:hover { border-color: oklch(var(--accent)); }
+.library .marker { color: oklch(var(--accent)); font: 500 14px "JetBrains Mono Variable", monospace; }
+.library .arrow { position: absolute; inset-block-start: 18px; inset-inline-end: 24px; font-size: 23px; }
+.library h2 { font-weight: 540; font-size: clamp(23px, 2.3vw, 32px); line-height: 1.24; letter-spacing: -.03em; margin-block: 40px 14px; }
+.library .shelf h2 { font-size: 24px; margin-block: 28px 12px; }
+.library .shelf p { color: oklch(var(--subtle)); font-size: 16px; }
+.library article { display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, 300px); gap: clamp(30px, 7vw, 108px); }
+.library aside { align-self: start; display: grid; gap: 16px; }
+.library aside a { padding-block-start: 14px; border-block-start: 1px solid oklch(var(--edge)); }
+.library article :where(p a,.actions a) { color: oklch(var(--accent)); text-decoration: underline; text-underline-offset: .2em; }
+.library ol { padding-inline-start: 1.6em; list-style: decimal; }
+.library li { margin-block-end: 14px; padding-inline-start: .45em; }
+.library li::marker { color: oklch(var(--accent)); }
+.library pre { white-space: pre-wrap; font: inherit; margin-block-end: 24px; user-select: all; }
+.library .calc { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 18px; }
+.library :where(.calc,.filter) { font-size: 15px; margin-block-end: 32px; }
+.library .calc label { display: grid; align-content: space-between; gap: 6px; }
+.library input { inline-size: 100%; padding: 12px 14px; font-size: 16px; background: oklch(13% .01 245); border-radius: 12px; border: 1px solid oklch(45% .016 245); }
+.library .filter input { max-inline-size: 380px; }
+.library output { color: oklch(var(--accent)); }
+.library .calc output { font-size: 21px; font-weight: 550; grid-column: 1/-1; }
+.library .calc button { justify-self: start; grid-column: 1/-1; }
+.library footer { margin-block-start: 80px; padding-block: 32px 54px; border-block-start: 1px solid oklch(var(--edge)); color: oklch(var(--subtle)); font-size: 14px; }
+@media (max-width: 820px) {
+  .library article { grid-template-columns: minmax(0,1fr); }
+  .library .crumbs { margin-block: 24px 36px; }
+}
+@media (max-width: 540px) {
+  .library header { gap: 8px; }
+  .library .wordmark { font-size: 16px; gap: 5px; }
+  .library .wordmark img { inline-size: 24px; }
+  .library .journal-link { display: none; }
+  .library .pill { font-size: 12px; padding: 10px; }
+  .library .calc { grid-template-columns: minmax(0,1fr); }
+}

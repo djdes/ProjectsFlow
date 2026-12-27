@@ -28,6 +28,7 @@ const year = new Date().getFullYear();
       <nav class="foot__col" aria-label="Журнал">
         <p class="foot__h">Журнал</p>
         <a href="/blog/">Все статьи</a>
+        <a href="/resources/">Библиотека и шаблоны</a>
         {posts.map((post) => <a href={`/blog/${post.slug}/`}>{post.title}</a>)}
       </nav>
       <nav class="foot__col" aria-label="Аккаунт">
