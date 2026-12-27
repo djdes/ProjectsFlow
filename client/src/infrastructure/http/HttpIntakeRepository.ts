@@ -35,10 +35,10 @@ export class HttpIntakeRepository implements IntakeRepository {
   constructor(private readonly client: HttpClient = httpClient) {}
 
   async listForms(projectId: string): Promise<IntakeForm[]> {
-    const res = await this.client.get<{ forms: IntakeForm[] }>(
+    const res = await this.client.get<{ forms?: IntakeForm[] }>(
       `/projects/${encodeURIComponent(projectId)}/intake-forms`,
     );
-    return res.forms;
+    return Array.isArray(res?.forms) ? res.forms : [];
   }
 
   async createForm(projectId: string, input: CreateIntakeFormInput): Promise<IntakeForm> {
