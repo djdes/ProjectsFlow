@@ -1,5 +1,5 @@
 import { SidebarSkeleton } from '@/presentation/components/loading/LoadingLayouts';
-import { Fragment, memo, useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   DndContext,
@@ -74,8 +74,21 @@ import { buildSidebarProjectMenu, type SidebarProjectMenuAction } from './sideba
 
 type MoveDir = 'up' | 'down';
 type Bucket = 'favorites' | 'main';
+type ProjectDialogState =
+  | { readonly kind: 'rename'; readonly project: Project }
+  | { readonly kind: 'delete'; readonly project: Project }
+  | { readonly kind: 'workspaceAccess'; readonly project: Project };
 
-type RowProps = {
+const NOOP_DRAG = (): void => {};
+const NOOP_MOVE = (): void => {};
+
+type RowDialogHandlers = {
+  onOpenRename: (project: Project) => void;
+  onOpenDelete: (project: Project) => void;
+  onOpenWorkspaceAccess: (project: Project) => void;
+};
+
+type RowProps = RowDialogHandlers & {
   project: Project;
   // Какой секции принадлежит эта строка. Один и тот же project.id может рендериться
   // в обеих секциях — bucket нужен для уникальных id (dnd-kit, React keys) и для
@@ -85,18 +98,18 @@ type RowProps = {
   reorderable: boolean;
   isFirst: boolean;
   isLast: boolean;
+  isActiveRoute: boolean;
   onMove: (projectId: string, dir: MoveDir) => void;
   // Активный поисковый запрос — подсвечиваем совпадение в имени проекта (пусто = без подсветки).
   highlightQuery?: string;
 };
 
 // Строка-обёртка для dnd-kit: useSortable перерисовывает её на каждом движении мыши во
-// время перетаскивания. Тяжёлое содержимое (меню, диалоги, ссылка) — в мемоизированном
+// время перетаскивания. Тяжёлое содержимое (меню, ссылка) — в мемоизированном
 // SidebarProjectRowBody: при перетаскивании оно перерисовывается только у самой
 // перетаскиваемой строки, а не у всех проектов списка на каждый пиксель.
-function SidebarProjectRow(props: RowProps): React.ReactElement {
-  const { project, bucket, reorderable } = props;
-  const location = useLocation();
+const SidebarProjectRow = memo(function SidebarProjectRow(props: RowProps): React.ReactElement {
+  const { project, bucket, reorderable, isActiveRoute } = props;
   const [menuOpen, setMenuOpen] = useState(false);
 
   // Один project.id может рендериться дважды (в favorites и в main); чтобы dnd-kit и
@@ -116,33 +129,45 @@ function SidebarProjectRow(props: RowProps): React.ReactElement {
   // Авто-скролл активного проекта в зону видимости — в длинном списке легко потерять
   // место. Композируем ref dnd-kit со своим, чтобы дотянуться до DOM-узла строки.
   const rowRef = useRef<HTMLDivElement | null>(null);
-  const setRefs = (node: HTMLDivElement | null): void => {
-    setNodeRef(node);
-    rowRef.current = node;
-  };
-  const isActiveRoute =
-    location.pathname === `/projects/${project.id}` ||
-    location.pathname.startsWith(`/projects/${project.id}/`);
+  const setRefs = useCallback(
+    (node: HTMLDivElement | null): void => {
+      setNodeRef(node);
+      rowRef.current = node;
+    },
+    [setNodeRef],
+  );
   useEffect(() => {
     if (isActiveRoute) rowRef.current?.scrollIntoView({ block: 'nearest' });
   }, [isActiveRoute]);
+
+  const handleContextMenu = useCallback((e: React.MouseEvent): void => {
+    e.preventDefault();
+    setMenuOpen(true);
+  }, []);
 
   return (
     <div
       ref={setRefs}
       style={style}
       // Правый клик по строке = открытие меню «три точки» (контекст-меню проекта).
-      onContextMenu={(e) => {
-        e.preventDefault();
-        setMenuOpen(true);
-      }}
+      onContextMenu={handleContextMenu}
       className={cn(
         'group relative flex items-center rounded-md',
         isDragging && 'z-10 opacity-60',
       )}
     >
       <SidebarProjectRowBody
-        {...props}
+        project={project}
+        bucket={bucket}
+        reorderable={reorderable}
+        isFirst={props.isFirst}
+        isLast={props.isLast}
+        isActiveRoute={isActiveRoute}
+        onMove={props.onMove}
+        highlightQuery={props.highlightQuery}
+        onOpenRename={props.onOpenRename}
+        onOpenDelete={props.onOpenDelete}
+        onOpenWorkspaceAccess={props.onOpenWorkspaceAccess}
         listeners={listeners}
         attributes={attributes}
         isDragging={isDragging}
@@ -151,7 +176,7 @@ function SidebarProjectRow(props: RowProps): React.ReactElement {
       />
     </div>
   );
-}
+});
 
 const SidebarProjectRowBody = memo(function SidebarProjectRowBody({
   project,
@@ -160,6 +185,9 @@ const SidebarProjectRowBody = memo(function SidebarProjectRowBody({
   isLast,
   onMove,
   highlightQuery,
+  onOpenRename,
+  onOpenDelete,
+  onOpenWorkspaceAccess,
   listeners,
   attributes,
   isDragging,
@@ -173,18 +201,11 @@ const SidebarProjectRowBody = memo(function SidebarProjectRowBody({
   setMenuOpen: (open: boolean) => void;
 }): React.ReactElement {
   const navigate = useNavigate();
-  const location = useLocation();
   const { refresh: refreshProjects, applyToggleFavorite } = useProjectsContext();
   const { toggleProjectFavorite } = useContainer();
   const { submit: updateProject } = useUpdateProject();
   const { submit: duplicateProject } = useDuplicateProject();
-  const [renameOpen, setRenameOpen] = useState(false);
-  const [deleteOpen, setDeleteOpen] = useState(false);
-  const [workspaceAccessOpen, setWorkspaceAccessOpen] = useState(false);
   const isArchived = project.status === 'archived';
-  // Удалить может только owner; inbox-проект (служебный, один на юзера) удалять
-  // нельзя в принципе — диалог не монтируем, пункт меню прячет buildSidebarProjectMenu.
-  const canDelete = hasOwnerRights(project.role) && !project.isInbox;
 
   const handleSetArchived = async (archived: boolean): Promise<void> => {
     try {
@@ -239,7 +260,7 @@ const SidebarProjectRowBody = memo(function SidebarProjectRowBody({
   const runMenuAction = (action: SidebarProjectMenuAction): void => {
     switch (action) {
       case 'rename':
-        setRenameOpen(true);
+        onOpenRename(project);
         return;
       case 'settings':
         navigate(`/projects/${project.id}/overview`);
@@ -254,7 +275,7 @@ const SidebarProjectRowBody = memo(function SidebarProjectRowBody({
         navigate(`/projects/${project.id}/overview`);
         return;
       case 'workspaceAccess':
-        setWorkspaceAccessOpen(true);
+        onOpenWorkspaceAccess(project);
         return;
       case 'moveUp':
         onMove(project.id, 'up');
@@ -269,7 +290,7 @@ const SidebarProjectRowBody = memo(function SidebarProjectRowBody({
         void handleSetArchived(!isArchived);
         return;
       case 'delete':
-        setDeleteOpen(true);
+        onOpenDelete(project);
         return;
     }
   };
@@ -304,9 +325,6 @@ const SidebarProjectRowBody = memo(function SidebarProjectRowBody({
       >
         {() => (
           <>
-            {/* Иконка: эмодзи проекта (если задана) или плитка-буква в тоне проекта — тот же
-                цвет, что у метки проекта во «Входящих» (lib/tone.ts). git-подключение —
-                маленькая зелёная точка-индикатор поверх. */}
             <span className="relative shrink-0">
               {project.icon ? (
                 <span className="grid size-5 place-items-center overflow-hidden text-base leading-none" aria-hidden>
@@ -333,8 +351,6 @@ const SidebarProjectRowBody = memo(function SidebarProjectRowBody({
             <span className="min-w-0 flex-1 truncate">
               <Highlight text={project.name} query={highlightQuery ?? ''} />
             </span>
-            {/* В покое справа — только иконка совместного проекта (ровный правый край).
-                По наведению она гаснет: на её место выезжают число задач + «три точки». */}
             {/* Общий проект (db/182) — в нескольких пространствах. */}
             {(project.sharedWorkspaces?.length ?? 0) > 1 && (
               <Network
@@ -413,61 +429,27 @@ const SidebarProjectRowBody = memo(function SidebarProjectRowBody({
           })}
         </DropdownMenuContent>
       </DropdownMenu>
-
-      <RenameProjectDialog
-        open={renameOpen}
-        onOpenChange={setRenameOpen}
-        projectId={project.id}
-        currentName={project.name}
-      />
-
-      {workspaceAccessOpen && (
-        <ProjectWorkspaceAccessDialog
-          open={workspaceAccessOpen}
-          onOpenChange={setWorkspaceAccessOpen}
-          projectId={project.id}
-          projectName={project.name}
-          onSaved={refreshProjects}
-        />
-      )}
-
-      {canDelete && (
-        <DeleteProjectDialog
-          open={deleteOpen}
-          onOpenChange={setDeleteOpen}
-          projectId={project.id}
-          projectName={project.name}
-          // memberCount включает самого юзера; «остальные» = на 1 меньше.
-          // Если поле не пришло (старый ответ) — считаем что других нет.
-          otherMemberCount={Math.max(0, (project.memberCount ?? 1) - 1)}
-          onDeleted={() => {
-            // Если удалили проект, на странице которого сейчас находимся — уведём на главную.
-            if (location.pathname.startsWith(`/projects/${project.id}`)) {
-              navigate('/');
-            }
-            // И руками просим список перечитать (realtime SSE тоже сработает, но
-            // мгновенное обновление UX лучше — пользователь видит результат сразу).
-            refreshProjects();
-          }}
-        />
-      )}
     </>
   );
 });
-
 
 // Один проект в секции. Хелпер выносит общий рендер строк (skeleton иначе разрастается).
 function ProjectGroup({
   projects,
   bucket,
   reorderable,
+  activeProjectId,
   onReorderEnd,
   onMove,
   highlightQuery,
-}: {
+  onOpenRename,
+  onOpenDelete,
+  onOpenWorkspaceAccess,
+}: RowDialogHandlers & {
   projects: readonly Project[];
   bucket: Bucket;
   reorderable: boolean;
+  activeProjectId: string | null;
   onReorderEnd: (event: DragEndEvent) => void;
   onMove: (projectId: string, dir: MoveDir) => void;
   highlightQuery?: string;
@@ -478,7 +460,7 @@ function ProjectGroup({
     useSensor(MouseSensor, { activationConstraint: { distance: 8 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 220, tolerance: 8 } }),
   );
-  const sortableIds = projects.map((p) => `${bucket}-${p.id}`);
+  const sortableIds = useMemo(() => projects.map((p) => `${bucket}-${p.id}`), [projects, bucket]);
   const suppressClick = useSuppressClickAfterDrag();
 
   const rows = (
@@ -491,8 +473,12 @@ function ProjectGroup({
           reorderable={reorderable}
           isFirst={idx === 0}
           isLast={idx === projects.length - 1}
+          isActiveRoute={activeProjectId === p.id}
           onMove={onMove}
           highlightQuery={highlightQuery}
+          onOpenRename={onOpenRename}
+          onOpenDelete={onOpenDelete}
+          onOpenWorkspaceAccess={onOpenWorkspaceAccess}
         />
       ))}
     </div>
@@ -518,18 +504,13 @@ function ProjectGroup({
   );
 }
 
-// Клик, которым заканчивается перетаскивание строки. dnd-kit гасит его через
-// stopPropagation на document — до React он не доходит, но у ссылки остаётся действие по
-// умолчанию: браузер уходил по href строки и перезагружал всё приложение в этот проект
-// («фризы, когда передвигаю проекты»). Отменяем действие раньше, на window.
+// Клик, которым заканчивается перетаскивание строки.
 function useSuppressClickAfterDrag(): { start: () => void; release: () => void } {
   const blockRef = useRef<((event: MouseEvent) => void) | null>(null);
   const release = useCallback((): void => {
     const block = blockRef.current;
     if (!block) return;
     blockRef.current = null;
-    // Клик приходит после mouseup, в котором dnd-kit зовёт onDragEnd, — снимаем с запасом,
-    // как сам dnd-kit снимает свои слушатели.
     window.setTimeout(() => window.removeEventListener('click', block, true), 50);
   }, []);
   const start = useCallback((): void => {
@@ -542,14 +523,16 @@ function useSuppressClickAfterDrag(): { start: () => void; release: () => void }
   return { start, release };
 }
 
-// Лимит проектов на тариф. Сейчас у всех безлимит → показываем ∞. Когда появятся
-// тарифы, значение придёт из профиля/подписки и рендер ниже подхватит число.
+// Лимит проектов на тариф. Сейчас у всех безлимит → показываем ∞.
 const PROJECT_LIMIT = Infinity;
 
-export function SidebarProjectList(): React.ReactElement {
+export const SidebarProjectList = memo(function SidebarProjectList(): React.ReactElement {
   const { data, loading, error } = useProjects();
+  const { refresh: refreshProjects } = useProjectsContext();
   const { reorder } = useReorderProjects();
   const { open: openNewProject } = useNewProjectDialog();
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
   const { collapsed: favCollapsed, toggle: toggleFavCollapsed } =
     useSidebarSectionCollapse('favorites');
   const { collapsed: mainCollapsed, toggle: toggleMainCollapsed } =
@@ -557,12 +540,79 @@ export function SidebarProjectList(): React.ReactElement {
   const { collapsed: archivedCollapsed, toggle: toggleArchivedCollapsed } =
     useSidebarSectionCollapse('archived', true);
   const [query, setQuery] = useState('');
-  // Список реально прокручен → сверху проявляется затухание (.pf-scroll-fade-top в
-  // globals.css). Постоянная верхняя маска гасила бы липкие заголовки секций, а в
-  // исходном положении у Notion верхнего затухания нет вовсе (MEASURED.md §5).
   const [listScrolled, setListScrolled] = useState(false);
-  // Поиск ищет И по проектам (по имени, мгновенно), И по задачам (по описанию, дебаунс).
+  // Single shared dialog state for the entire project list instead of mounting 2-3 Radix Dialogs per row.
+  const [activeDialog, setActiveDialog] = useState<ProjectDialogState | null>(null);
   const taskSearch = useSidebarTaskSearch(query);
+
+  const activeProjectId = useMemo(() => {
+    const match = /^\/projects\/([^/]+)(?:\/|$)/.exec(pathname);
+    return match ? match[1] : null;
+  }, [pathname]);
+
+  const onOpenRename = useCallback(
+    (project: Project): void => setActiveDialog({ kind: 'rename', project }),
+    [],
+  );
+  const onOpenDelete = useCallback(
+    (project: Project): void => setActiveDialog({ kind: 'delete', project }),
+    [],
+  );
+  const onOpenWorkspaceAccess = useCallback(
+    (project: Project): void => setActiveDialog({ kind: 'workspaceAccess', project }),
+    [],
+  );
+  const handleDialogOpenChange = useCallback((open: boolean): void => {
+    if (!open) setActiveDialog(null);
+  }, []);
+
+  // Inbox-проект скрываем — он рендерится отдельным пунктом в Sidebar.
+  const all = useMemo(() => (data ?? []).filter((p) => !p.isInbox), [data]);
+  const visible = useMemo(() => all.filter((p) => p.status !== 'archived'), [all]);
+  const archived = useMemo(() => all.filter((p) => p.status === 'archived'), [all]);
+
+  const q = query.trim();
+  const searching = q.length > 0;
+  const favoritesAll = useMemo(() => visible.filter((p) => p.isFavorite), [visible]);
+  const favorites = useMemo(
+    () => (searching ? favoritesAll.filter((p) => matchesKeyboardLayoutQuery(p.name, q)) : favoritesAll),
+    [searching, favoritesAll, q],
+  );
+  const regular = useMemo(
+    () => (searching ? visible.filter((p) => matchesKeyboardLayoutQuery(p.name, q)) : visible),
+    [searching, visible, q],
+  );
+
+  const regularIdsRef = useRef<readonly string[]>([]);
+  useEffect(() => {
+    regularIdsRef.current = regular.map((p) => p.id);
+  }, [regular]);
+
+  const handleRegularDragEnd = useCallback(
+    (event: DragEndEvent): void => {
+      const { active, over } = event;
+      if (!over || active.id === over.id) return;
+      const ids = regularIdsRef.current;
+      const oldIndex = ids.indexOf(stripBucket(String(active.id)));
+      const newIndex = ids.indexOf(stripBucket(String(over.id)));
+      if (oldIndex < 0 || newIndex < 0) return;
+      const next = arrayMove([...ids], oldIndex, newIndex);
+      void reorder([...ids], next);
+    },
+    [reorder],
+  );
+
+  const moveInRegular = useCallback(
+    (projectId: string, dir: MoveDir): void => {
+      const ids = regularIdsRef.current;
+      const i = ids.indexOf(projectId);
+      const j = dir === 'up' ? i - 1 : i + 1;
+      if (i < 0 || j < 0 || j >= ids.length) return;
+      const next = arrayMove([...ids], i, j);
+      void reorder([...ids], next);
+    },
+    [reorder],
+  );
 
   if (loading) return <SidebarSkeleton />;
 
@@ -574,18 +624,6 @@ export function SidebarProjectList(): React.ReactElement {
     );
   }
 
-  // Inbox-проект скрываем — он рендерится отдельным пунктом в Sidebar.
-  const all = (data ?? []).filter((p) => !p.isInbox);
-  // Активные проекты идут в «Избранное»/«Мои проекты», архивные — в отдельную секцию ниже.
-  const visible = all.filter((p) => p.status !== 'archived');
-  const archived = all.filter((p) => p.status === 'archived');
-
-  // Шапка «Мои проекты» (заголовок + счётчик + «+») рендерится всегда, чтобы юзер мог
-  // создать первый проект. Сам заголовок кликается — сворачивает секцию (как в Todoist).
-  // Фон заголовков — СПЛОШНОЙ, без bg-sidebar/90 + backdrop-blur-sm: mask-image на
-  // скролл-контейнере (.pf-scroll-fade) отключает backdrop-filter, и сквозь полупрозрачный
-  // фон читался уезжающий под заголовок текст. Проверено рендером: с блюром — чёткий
-  // «призрак» названия проекта поверх заголовка, со сплошным фоном — чисто.
   const myProjectsHeader = (
     <div className="sticky inset-bs-0 z-10 flex items-center justify-between gap-1 rounded bg-sidebar px-2 py-1.5">
       <button
@@ -601,7 +639,6 @@ export function SidebarProjectList(): React.ReactElement {
           )}
         />
         <span>Мои проекты</span>
-        {/* Лимит показываем только когда он реально есть (тарифы); «/∞» — дев-шум. */}
         <span className="ms-1.5 tabular-nums opacity-70">
           {PROJECT_LIMIT === Infinity ? visible.length : `${visible.length}/${PROJECT_LIMIT}`}
         </span>
@@ -626,59 +663,20 @@ export function SidebarProjectList(): React.ReactElement {
     );
   }
 
-  const q = query.trim();
-  const searching = q.length > 0;
-  const matches = (p: Project): boolean => matchesKeyboardLayoutQuery(p.name, q);
-
-  // Секция «Избранное» — ВЫЧИСЛЯЕМАЯ: проекты, где у пользователя есть незавершённая
-  // назначенная задача, с ручной поправкой из меню проекта «Добавить в избранное / Убрать
-  // из избранного» (isFavorite приходит с сервера уже вычисленным; обновляется на
-  // TASK_CHANGED — ProjectsProvider перечитывает список). Порядок — как в основном списке
-  // (sort_order), ручной reorder убран. Дубликат project.id ожидаем — проект виден И в
-  // «Избранное», И в «Мои проекты».
-  const favoritesAll = visible.filter((p) => p.isFavorite);
-
-  const favorites = searching ? favoritesAll.filter(matches) : favoritesAll;
-  const regular = searching ? visible.filter(matches) : visible;
-  // Секцию «Избранное» показываем только когда есть favorites И мы не в режиме поиска.
-  // При поиске сворачиваем в плоский результат, чтобы не было дублей в выдаче.
   const showFavoritesSection = !searching && favoritesAll.length > 0;
-
-  // В режиме поиска DnD выключен (как и в исходной логике).
   const reorderable = !searching;
-
-  const handleRegularDragEnd = (event: DragEndEvent): void => {
-    const { active, over } = event;
-    if (!over || active.id === over.id) return;
-    const ids = regular.map((p) => p.id);
-    const oldIndex = ids.indexOf(stripBucket(String(active.id)));
-    const newIndex = ids.indexOf(stripBucket(String(over.id)));
-    if (oldIndex < 0 || newIndex < 0) return;
-    const next = arrayMove(ids, oldIndex, newIndex);
-    void reorder(ids, next);
-  };
-
-  const moveInRegular = (projectId: string, dir: MoveDir): void => {
-    const ids = regular.map((p) => p.id);
-    const i = ids.indexOf(projectId);
-    const j = dir === 'up' ? i - 1 : i + 1;
-    if (i < 0 || j < 0 || j >= ids.length) return;
-    const next = arrayMove(ids, i, j);
-    void reorder(ids, next);
-  };
-
   const hasTaskMatches = taskSearch.results.length > 0;
   const hasProjectMatches = regular.length > 0;
-  // Совсем ничего не нашли — ни в задачах, ни в проектах — и поиск задач уже отработал.
   const nothingFound = searching && !taskSearch.loading && !hasTaskMatches && !hasProjectMatches;
+  const deleteProject =
+    activeDialog?.kind === 'delete' &&
+    hasOwnerRights(activeDialog.project.role) &&
+    !activeDialog.project.isInbox
+      ? activeDialog.project
+      : null;
 
   return (
-    // Колонка на всю высоту: поиск закреплён сверху (его focus-ring не обрезается
-    // overflow-контейнером), список проектов скроллится в своём min-h-0 боксе — профиль
-    // снизу остаётся видимым при любом числе проектов.
     <div className="flex h-full flex-col gap-2">
-      {/* Поиск закреплён сверху (его focus-ring не обрезается overflow-контейнером) и НЕ
-          скроллится. «Недавнее» переехало вниз — внутрь скролла, над списком проектов. */}
       {visible.length > 1 && (
         <div className="relative shrink-0">
           <FolderSearch className="pointer-events-none absolute start-2 inset-bs-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
@@ -695,116 +693,154 @@ export function SidebarProjectList(): React.ReactElement {
       <div
         className="pf-scroll-visible pf-scroll-fade pf-scroll-fade-top -mx-1 min-h-0 flex-1 space-y-4 px-1"
         data-pf-list-scrolled={listScrolled ? 'true' : 'false'}
-        // Флаг переключается только на границе 0↔1 — лишних ре-рендеров на каждый кадр
-        // прокрутки нет.
         onScroll={(e) => {
           const next = e.currentTarget.scrollTop > 0;
           setListScrolled((v) => (v === next ? v : next));
         }}
       >
-        {/* Вне поиска — «Недавнее» (недавно открытые задачи). В поиске — найденные задачи
-            (блок «Задачи»: 3 → «ещё» до 10, сортировка по дате создания, подсветка). */}
         {searching ? (
           hasTaskMatches && <SidebarTaskResults results={taskSearch.results} query={query} />
         ) : (
           <RecentTasksBlock />
         )}
 
-      {/* «Избранное» — самостоятельная секция НАД «Мои проекты». Скрывается в режиме поиска
-          (тогда выдача плоская, без дублей). Заголовок кликается — сворачивает секцию. */}
-      {showFavoritesSection && favorites.length > 0 && (
-        <div className="space-y-1 pbe-1">
-          <button
-            type="button"
-            onClick={toggleFavCollapsed}
-            aria-expanded={!favCollapsed}
-            className="group sticky inset-bs-0 z-10 flex w-full items-center rounded bg-sidebar px-2 py-1.5 text-start text-xs font-medium text-muted-foreground/80 hover:text-foreground"
-          >
-            <ChevronDown
-              className={cn(
-                'order-last ms-1.5 h-3 w-3 shrink-0 opacity-0 transition-opacity duration-200 ease-out motion-safe:transition-[opacity,transform] group-hover:opacity-100 group-focus-visible:opacity-100',
-                favCollapsed && '-rotate-90',
-              )}
-            />
-            <span>Избранное</span>
-          </button>
-          <Collapse open={!favCollapsed}>
-            {/* Избранное авто-вычисляемое → ручной reorder убран (reorderable=false). */}
-            <ProjectGroup
-              projects={favorites}
-              bucket="favorites"
-              reorderable={false}
-              onReorderEnd={() => {}}
-              onMove={() => {}}
-            />
-          </Collapse>
-        </div>
-      )}
-
-      {/* «Мои проекты». В поиске показываем только если есть совпадения по проектам —
-          при «только задачи» блок проектов скрыт целиком (как и просили). */}
-      {(!searching || hasProjectMatches) && (
-        <div className="space-y-1">
-          {myProjectsHeader}
-          <Collapse open={!mainCollapsed}>
-            {regular.length > 0 ? (
-              <ProjectGroup
-                projects={regular}
-                bucket="main"
-                reorderable={reorderable}
-                onReorderEnd={handleRegularDragEnd}
-                onMove={moveInRegular}
-                highlightQuery={searching ? query : undefined}
+        {showFavoritesSection && favorites.length > 0 && (
+          <div className="space-y-1 pbe-1">
+            <button
+              type="button"
+              onClick={toggleFavCollapsed}
+              aria-expanded={!favCollapsed}
+              className="group sticky inset-bs-0 z-10 flex w-full items-center rounded bg-sidebar px-2 py-1.5 text-start text-xs font-medium text-muted-foreground/80 hover:text-foreground"
+            >
+              <ChevronDown
+                className={cn(
+                  'order-last ms-1.5 h-3 w-3 shrink-0 opacity-0 transition-opacity duration-200 ease-out motion-safe:transition-[opacity,transform] group-hover:opacity-100 group-focus-visible:opacity-100',
+                  favCollapsed && '-rotate-90',
+                )}
               />
-            ) : null}
-          </Collapse>
-        </div>
-      )}
-
-      {/* Совсем ничего не нашлось — ни в задачах, ни в проектах. */}
-      {nothingFound && (
-        <p className="px-2 py-1.5 text-sm text-muted-foreground">Ничего не найдено.</p>
-      )}
-
-      {/* «Архивные» — спрятанные проекты. Показываем ВСЕГДА (вне поиска), чтобы пункт был
-          обнаружим даже без архивных. По умолчанию свёрнута; «Вернуть из архива» — в меню строки. */}
-      {!searching && (
-        <div className="space-y-1 pbs-1">
-          <button
-            type="button"
-            onClick={toggleArchivedCollapsed}
-            aria-expanded={!archivedCollapsed}
-            className="group sticky inset-bs-0 z-10 flex w-full items-center rounded bg-sidebar px-2 py-1.5 text-start text-xs font-medium text-muted-foreground/80 hover:text-foreground"
-          >
-            <ChevronDown
-              className={cn('order-last ms-1.5 h-3 w-3 shrink-0 opacity-0 transition-opacity duration-200 ease-out motion-safe:transition-[opacity,transform] group-hover:opacity-100 group-focus-visible:opacity-100', archivedCollapsed && '-rotate-90')}
-            />
-            <span>Архивные</span>
-            {archived.length > 0 && <span className="ms-1.5 tabular-nums opacity-70">{archived.length}</span>}
-          </button>
-          <Collapse open={!archivedCollapsed}>
-            {archived.length > 0 ? (
+              <span>Избранное</span>
+            </button>
+            <Collapse open={!favCollapsed}>
               <ProjectGroup
-                projects={archived}
-                bucket="main"
+                projects={favorites}
+                bucket="favorites"
                 reorderable={false}
-                onReorderEnd={() => {}}
-                onMove={() => {}}
+                activeProjectId={activeProjectId}
+                onReorderEnd={NOOP_DRAG}
+                onMove={NOOP_MOVE}
+                onOpenRename={onOpenRename}
+                onOpenDelete={onOpenDelete}
+                onOpenWorkspaceAccess={onOpenWorkspaceAccess}
               />
-            ) : (
-              <p className="px-2 py-1.5 text-xs text-muted-foreground/70">Нет архивных проектов.</p>
-            )}
-          </Collapse>
-        </div>
-      )}
+            </Collapse>
+          </div>
+        )}
+
+        {(!searching || hasProjectMatches) && (
+          <div className="space-y-1">
+            {myProjectsHeader}
+            <Collapse open={!mainCollapsed}>
+              {regular.length > 0 ? (
+                <ProjectGroup
+                  projects={regular}
+                  bucket="main"
+                  reorderable={reorderable}
+                  activeProjectId={activeProjectId}
+                  onReorderEnd={handleRegularDragEnd}
+                  onMove={moveInRegular}
+                  highlightQuery={searching ? query : undefined}
+                  onOpenRename={onOpenRename}
+                  onOpenDelete={onOpenDelete}
+                  onOpenWorkspaceAccess={onOpenWorkspaceAccess}
+                />
+              ) : null}
+            </Collapse>
+          </div>
+        )}
+
+        {nothingFound && (
+          <p className="px-2 py-1.5 text-sm text-muted-foreground">Ничего не найдено.</p>
+        )}
+
+        {!searching && (
+          <div className="space-y-1 pbs-1">
+            <button
+              type="button"
+              onClick={toggleArchivedCollapsed}
+              aria-expanded={!archivedCollapsed}
+              className="group sticky inset-bs-0 z-10 flex w-full items-center rounded bg-sidebar px-2 py-1.5 text-start text-xs font-medium text-muted-foreground/80 hover:text-foreground"
+            >
+              <ChevronDown
+                className={cn(
+                  'order-last ms-1.5 h-3 w-3 shrink-0 opacity-0 transition-opacity duration-200 ease-out motion-safe:transition-[opacity,transform] group-hover:opacity-100 group-focus-visible:opacity-100',
+                  archivedCollapsed && '-rotate-90',
+                )}
+              />
+              <span>Архивные</span>
+              {archived.length > 0 && (
+                <span className="ms-1.5 tabular-nums opacity-70">{archived.length}</span>
+              )}
+            </button>
+            <Collapse open={!archivedCollapsed}>
+              {archived.length > 0 ? (
+                <ProjectGroup
+                  projects={archived}
+                  bucket="main"
+                  reorderable={false}
+                  activeProjectId={activeProjectId}
+                  onReorderEnd={NOOP_DRAG}
+                  onMove={NOOP_MOVE}
+                  onOpenRename={onOpenRename}
+                  onOpenDelete={onOpenDelete}
+                  onOpenWorkspaceAccess={onOpenWorkspaceAccess}
+                />
+              ) : (
+                <p className="px-2 py-1.5 text-xs text-muted-foreground/70">Нет архивных проектов.</p>
+              )}
+            </Collapse>
+          </div>
+        )}
       </div>
+
+      {activeDialog?.kind === 'rename' && (
+        <RenameProjectDialog
+          open
+          onOpenChange={handleDialogOpenChange}
+          projectId={activeDialog.project.id}
+          currentName={activeDialog.project.name}
+        />
+      )}
+
+      {activeDialog?.kind === 'workspaceAccess' && (
+        <ProjectWorkspaceAccessDialog
+          open
+          onOpenChange={handleDialogOpenChange}
+          projectId={activeDialog.project.id}
+          projectName={activeDialog.project.name}
+          onSaved={refreshProjects}
+        />
+      )}
+
+      {deleteProject && (
+        <DeleteProjectDialog
+          open
+          onOpenChange={handleDialogOpenChange}
+          projectId={deleteProject.id}
+          projectName={deleteProject.name}
+          otherMemberCount={Math.max(0, (deleteProject.memberCount ?? 1) - 1)}
+          onDeleted={() => {
+            if (window.location.pathname.startsWith(`/projects/${deleteProject.id}`)) {
+              navigate('/');
+            }
+            refreshProjects();
+          }}
+        />
+      )}
     </div>
   );
-}
+});
 
-// `${bucket}-${projectId}` → `projectId`. Bucket — фиксированный список ('favorites'|'main'),
-// поэтому split по первому `-` корректен (UUID не содержит `-` в первом сегменте... содержит,
-// поэтому ищем именно префикс).
+// `${bucket}-${projectId}` → `projectId`.
 function stripBucket(sortableId: string): string {
   if (sortableId.startsWith('favorites-')) return sortableId.slice('favorites-'.length);
   if (sortableId.startsWith('main-')) return sortableId.slice('main-'.length);

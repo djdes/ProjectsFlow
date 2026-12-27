@@ -37,6 +37,13 @@ export class RequestMemo {
     return value;
   }
 
+  /** Pre-populates a memo entry when inside an active GET/HEAD request scope. */
+  seed<T>(key: string, value: T): void {
+    const scope = this.storage.getStore();
+    if (!scope?.active()) return;
+    scope.values.set(key, Promise.resolve(value));
+  }
+
   /** Returns a per-request value synchronously when inside an active GET scope, or null outside. */
   getOrCreateSync<T>(key: string, create: () => T): T | null {
     const scope = this.storage.getStore();

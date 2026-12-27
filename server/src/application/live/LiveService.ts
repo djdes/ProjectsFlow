@@ -15,6 +15,8 @@ import type { TaskBillingAttributionRepository } from '../usage/TaskBillingAttri
 import type { TaskRepository } from '../task/TaskRepository.js';
 import type { ReportTelegramWorkerResult } from '../telegram/ReportTelegramWorkerResult.js';
 import type { GetTaskRunDiffs } from './GetTaskRunDiffs.js';
+import type { EvaluateWorkerBudgetGuard } from '../worker-budget/EvaluateWorkerBudgetGuard.js';
+import { WorkerBudgetExceededError } from '../../domain/worker-budget/WorkerBudget.js';
 
 export type LiveServiceDeps = {
   readonly repo: LiveRepository;
@@ -37,6 +39,8 @@ export type LiveServiceDeps = {
   readonly tasks: TaskRepository;
   readonly workerResults?: Pick<ReportTelegramWorkerResult, 'request'>;
   readonly runDiffs?: Pick<GetTaskRunDiffs, 'execute'>;
+  // Проектные лимиты воркера ($/задача, попытки, дневной бюджет) — опционально.
+  readonly budgetGuard?: Pick<EvaluateWorkerBudgetGuard, 'execute'>;
   // TTL retention сессии (lazy-GC по expires_at). default 30 дней.
   readonly sessionTtlSeconds?: number;
 };
@@ -117,6 +121,12 @@ export class LiveService {
     const billedUserId = task?.createdBy ?? legacyCreator;
     if (billedUserId) {
       await assertDispatcherAllowed(this.deps.checkBudget, billedUserId);
+    }
+    if (this.deps.budgetGuard) {
+      const verdict = await this.deps.budgetGuard.execute(projectId, userId, taskId);
+      if (!verdict.allowed) {
+        throw new WorkerBudgetExceededError(verdict.reason, verdict.message);
+      }
     }
     // Если предыдущий прогон этой же задачи остался незакрытым (например, ранний выход на
     // уточнение или обрыв связи диспетчера), закрываем его при старте новой попытки.

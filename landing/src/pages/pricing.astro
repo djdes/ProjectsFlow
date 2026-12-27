@@ -1,0 +1,82 @@
+---
+import Library from '@/layouts/Library.astro';
+import { PLANS, formatRub } from '@/data/pricing';
+import { SITE_URL } from '@/data/site';
+
+const app = (import.meta.env.PUBLIC_APP_URL ?? '').replace(/\/+$/, '');
+const description = 'Сравните тарифы ProjectsFlow, условия подключения Claude и расходы за несколько месяцев. Рассчитайте стоимость до регистрации.';
+const schema = {
+  '@context': 'https://schema.org', '@type': 'SoftwareApplication',
+  name: 'ProjectsFlow', url: SITE_URL + '/pricing/', applicationCategory: 'BusinessApplication',
+  operatingSystem: 'Web', description,
+  offers: PLANS.map(p => ({
+    '@type': 'Offer', name: p.name, price: String(p.priceRub), priceCurrency: 'RUB',
+    url: SITE_URL + '/pricing/#' + p.id, description: p.tagline,
+  })),
+};
+---
+<Library title="Тарифы ProjectsFlow и расчёт стоимости" description={description} trail={[[ 'Тарифы', '/pricing/' ]]} schema={schema}>
+  <h1>Тарифы <em>ProjectsFlow</em></h1>
+  <p class="lead">Выберите, как подключить Claude. Можно использовать свою подписку или взять тариф со встроенным доступом и бюджетом на задачи.</p>
+  <div class="shelf">
+    {PLANS.map(plan => <section id={plan.id} class="paper offer">
+      <span class="marker">{plan.requestOnly ? 'По запросу' : plan.trialCta || 'Старт без карты'}</span>
+      <h2>{plan.name}</h2>
+      <div class="price">{formatRub(plan.priceRub)} ₽ <small>{plan.priceNote}</small></div>
+      <ul>{plan.features.map(feature => <li>{feature}</li>)}</ul>
+      <div><a class="pill" data-auth-anon href={app + plan.href}>{plan.cta}</a>
+        <a class="pill" data-auth-authed href={app + '/'}>Открыть приложение</a></div>
+    </section>)}
+  </div>
+  <h2>Сколько заложить на проект</h2>
+  <p class="lead">Расчёт на одну подписку по текущей цене. Для бесплатного тарифа впишите свои расходы на Claude. Суммы нужны только для сравнения и остаются в браузере.</p>
+  <div class="calc">
+    <label>Месяцев работы<input id="months" type="number" min="1" max="60" step="1" value="3" required /></label>
+    <label>Своя подписка Claude, ₽ в месяц<input id="personal" type="number" min="0" max="1000000" step="0.01" value="0" required /></label>
+    <output for="months personal" aria-live="polite">
+      {PLANS.map(plan => <span class="total" data-price={plan.priceRub} data-id={plan.id}>
+        {plan.name} <strong>{formatRub(3 * plan.priceRub)} ₽</strong>
+      </span>)}
+    </output>
+    <p id="invalid-cost" role="alert" hidden>Укажите от 1 до 60 целых месяцев и расходы от 0 до 1 000 000 ₽ в месяц с точностью до копейки.</p>
+  </div>
+  <article>
+    <div><h2>Как проверить тариф на своей задаче</h2>
+      <ol>
+        <li>Выберите изменение с проверяемым результатом. Например, на форме заявки нужно показать понятную ошибку, если адрес не заполнен.</li>
+        <li>На пробном часе Прайма запустите задачу и посмотрите, сколько потребовалось уточнений и сколько бюджета ушло на повторные попытки.</li>
+        <li>Сопоставьте расход с числом похожих задач в неделю. Учтите отдельно время команды на проверку. Для задач с разным объёмом кода расход может отличаться.</li>
+      </ol>
+    </div>
+    <aside><strong>Для расчёта сметы</strong>
+      <a href="/tools/budget/">Бюджет работ с резервом →</a>
+      <a href="/templates/ai-task/">Шаблон задачи для ИИ →</a>
+      <a href="/#faq">Частые вопросы →</a>
+    </aside>
+  </article>
+</Library>
+<style>
+  .offer { display: flex; flex-direction: column; }
+  .offer ul { list-style: disc; padding-inline-start: 1.1em; margin-block: 22px; flex: 1; }
+  .price { font-size: 30px; letter-spacing: -.03em; }
+  .price small { font-size: 16px; color: oklch(var(--subtle)); }
+  .total { display: flex; flex-wrap: wrap; gap: .5em; justify-content: space-between; padding-block: 8px; }
+  #invalid-cost { grid-column: 1/-1; }
+</style>
+<script>
+  const months = document.querySelector<HTMLInputElement>('#months')!;
+  const personal = document.querySelector<HTMLInputElement>('#personal')!;
+  const output = document.querySelector<HTMLOutputElement>('.calc output')!;
+  const error = document.querySelector<HTMLElement>('#invalid-cost')!;
+  function recalculate() {
+    output.hidden = !months.validity.valid || !personal.validity.valid;
+    error.hidden = !output.hidden;
+    if (output.hidden) return;
+    for (const row of output.querySelectorAll<HTMLElement>('[data-price]')) {
+      const rate = row.dataset.id === 'free' ? personal.valueAsNumber : Number(row.dataset.price);
+      row.querySelector('strong')!.textContent = (months.valueAsNumber * rate).toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + ' ₽';
+    }
+  }
+  for (const input of [months,personal]) input.addEventListener('input',recalculate);
+  recalculate();
+</script>

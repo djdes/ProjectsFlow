@@ -41,6 +41,14 @@ self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     const keep = new Set([SHELL_CACHE, ASSET_CACHE]);
     const names = await caches.keys();
+    // Keep up to 1 immediately previous pf-assets-* cache so open tabs still running the
+    // previous build can load its lazy chunks without 404/network failures until they reload.
+    const previousAssetCaches = names.filter(
+      (name) => name.startsWith(`${CACHE_PREFIX}assets-`) && name !== ASSET_CACHE,
+    );
+    if (previousAssetCaches.length > 0) {
+      keep.add(previousAssetCaches[previousAssetCaches.length - 1]);
+    }
     await Promise.all(names
       .filter((name) => name.startsWith(CACHE_PREFIX) && !keep.has(name))
       .map((name) => caches.delete(name)));
@@ -131,6 +139,14 @@ async function asset(event, path) {
   const cache = await caches.open(ASSET_CACHE);
   const cached = await cache.match(path);
   if (cached) return cached;
+  // Open tabs on the previous build may still request its content-hashed lazy chunks.
+  const names = await caches.keys();
+  for (const name of names) {
+    if (!name.startsWith(`${CACHE_PREFIX}assets-`) || name === ASSET_CACHE) continue;
+    const prev = await caches.open(name);
+    const prevHit = await prev.match(path);
+    if (prevHit) return prevHit;
+  }
   const response = await fetch(event.request);
   if (cacheable(response)) {
     event.waitUntil(cache.put(path, response.clone()).catch(() => undefined));

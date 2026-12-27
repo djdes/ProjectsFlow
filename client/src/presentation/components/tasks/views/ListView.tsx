@@ -22,10 +22,13 @@ import {
 import { splitTitleBody } from '@/lib/taskTitleBody';
 import { cn } from '@/lib/utils';
 import type { Task } from '@/domain/task/Task';
+import type { TaskBlockedState } from '@/domain/task/TaskDependency';
 import { TASK_PRIORITIES } from '@/domain/task/Task';
 import { PRIORITY_META } from '@/domain/task/priorityMeta';
 import { useContainer } from '@/infrastructure/di/container';
 import { useTasks } from '@/presentation/hooks/useTasks';
+import { useProjectDependencies } from '@/presentation/hooks/useProjectDependencies';
+import { BlockedBadge } from '../BlockedBadge';
 import { useBulkTaskActions, type BulkResult } from '@/presentation/hooks/useBulkTaskActions';
 import { ProjectIconView } from '@/presentation/components/project/projectIconView';
 import { UserAvatar } from '@/presentation/components/user/UserAvatar';
@@ -94,6 +97,7 @@ export function ListView({
 }: Props): React.ReactElement {
   const tasksApi = useTasks(projectId);
   const { tasks, loading, error, create, update, move, remove, refetch } = tasksApi;
+  const { blockedByTaskId } = useProjectDependencies(projectId);
   const { taskTemplateRepository } = useContainer();
   const isShared = (memberCount ?? 0) > 1;
   const [drawer, setDrawer] = useState<TaskDrawerState | null>(null);
@@ -384,6 +388,7 @@ export function ListView({
           <Fragment key={task.id}>
             <ListRow
               task={task}
+              blocked={blockedByTaskId[task.id] ?? null}
               depth={depth}
               hasChildren={hasChildren}
               expanded={expandedTasks.has(task.id)}
@@ -485,6 +490,7 @@ export function ListView({
 // Строка списка: droppable (вставка ПЕРЕД — синяя линия сверху) + drag за «⋮⋮».
 function ListRow({
   task,
+  blocked = null,
   depth = 0,
   hasChildren = false,
   expanded = false,
@@ -506,6 +512,7 @@ function ListRow({
   menu,
 }: {
   task: Task;
+  blocked?: TaskBlockedState | null;
   depth?: number;
   hasChildren?: boolean;
   expanded?: boolean;
@@ -694,6 +701,7 @@ function ListRow({
           {/* Тихие свойства справа: срок / приоритет / статус / ответственный.
               На телефоне — вторая строка, под названием (отступ = иконка + зазор). */}
           <span className="flex shrink-0 items-center gap-1.5 text-2xs text-muted-foreground max-sm:w-full max-sm:flex-wrap max-sm:ps-[1.375rem]">
+            <BlockedBadge blocked={blocked} taskStatus={task.status} />
             {task.deadline && <DeadlineBadge deadline={task.deadline} status={task.status} />}
             {task.priority !== null &&
               task.priority !== undefined &&

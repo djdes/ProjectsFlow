@@ -63,7 +63,7 @@ export function TabsList({
         aria-hidden="true"
         data-pf-indicator={indicator}
         className={cn(
-          'pf-tab-indicator pointer-events-none absolute start-0 top-0 opacity-0',
+          'pf-tab-indicator pointer-events-none absolute start-0 inset-bs-0 opacity-0',
           indicator === 'underline'
             ? 'rounded-full bg-foreground'
             : 'rounded-md bg-background shadow-[0_1px_2px_oklch(16.84%_0_none/0.12)] dark:bg-raised dark:shadow-none',

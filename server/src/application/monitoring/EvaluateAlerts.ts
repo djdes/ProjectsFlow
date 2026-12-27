@@ -35,6 +35,12 @@ type Deps = {
     serverId: string;
     alertId: string;
   }) => Promise<void>;
+  // Автореакция на инцидент при срабатывании алерта (optional). Best-effort, не блокирует.
+  readonly onAlertFired?: (input: {
+    projectId: string;
+    server: ProjectServer;
+    alert: ServerAlert;
+  }) => Promise<void>;
 };
 
 const SNAPSHOT_RULES: AlertKind[] = [
@@ -202,6 +208,18 @@ export class EvaluateAlerts {
             });
           } catch (err) {
             console.warn('[monitoring-alert] auto-analyze failed for', alert.id, err);
+          }
+        }
+        // Автореакция на инцидент (создание/дедупликация задачи). Best-effort, не блокирует.
+        if (this.deps.onAlertFired) {
+          try {
+            await this.deps.onAlertFired({
+              projectId: server.projectId,
+              server,
+              alert,
+            });
+          } catch (err) {
+            console.warn('[monitoring-alert] incident auto-response failed for', alert.id, err);
           }
         }
       } else {

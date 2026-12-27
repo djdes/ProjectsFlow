@@ -3,11 +3,11 @@ import { Paperclip, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useContainer } from '@/infrastructure/di/container';
+import type { Task } from '@/domain/task/Task';
 import type { TaskComment } from '@/domain/task/TaskComment';
 import { CommentBody } from '../CommentBody';
 import { isRalphConversationComment } from '../RalphQuestionControls';
 import type { SharedMember } from '@/application/project/ProjectRepository';
-import { type InboxBlockTask } from '../inboxBlockTasks';
 
 // Диалог возврата работы из приёмки: причина обязательна. Кнопка неактивна, пока поле
 // пустое, — правило видно сразу, а не после отказа сервера.
@@ -18,12 +18,12 @@ type RejectFile = { id: string; file: File; previewUrl: string | null };
 
 export function RejectApprovalDialog({
   task,
-  members,
+  members = [],
   onCancel,
   onSubmit,
 }: {
-  task: InboxBlockTask | null;
-  members: readonly SharedMember[];
+  task: Pick<Task, 'id' | 'projectId' | 'assignee'> | null;
+  members?: readonly SharedMember[];
   onCancel: () => void;
   onSubmit: (comment: string, files: readonly File[], replyToCommentId: string | null) => Promise<void>;
 }): React.ReactElement {

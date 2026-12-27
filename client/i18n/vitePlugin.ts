@@ -37,7 +37,9 @@ export function i18n(): Plugin {
     transformIndexHtml() {
       // document.write is deliberate: a parser-blocking script is guaranteed to run before the
       // deferred modules, so texts created at import time are already translated.
-      const script = `(function(){var u=${JSON.stringify(urls)};window.__PF_LOCALES__=Object.keys(u);try{var l=localStorage.getItem('pf-locale');if(l&&u.hasOwnProperty(l)){document.documentElement.lang=l;document.write('<script src="'+u[l]+'"><\\/script>')}}catch(_){}})();`;
+      // When no explicit choice exists in localStorage, detect the best match from navigator.languages
+      // against offered catalogs without overriding an explicit choice or causing reloads.
+      const script = `(function(){var u=${JSON.stringify(urls)};window.__PF_LOCALES__=Object.keys(u);try{var l=localStorage.getItem('pf-locale');if(!l){var ns=navigator.languages&&navigator.languages.length?navigator.languages:(navigator.language?[navigator.language]:[]);for(var i=0;i<ns.length;i++){var raw=String(ns[i]||'').trim().toLowerCase().replace(/_/g,'-');if(!raw)continue;var base=raw.split('-')[0];if(raw==='ru'||base==='ru'){l='ru';break}if(Object.prototype.hasOwnProperty.call(u,raw)){l=raw;break}if(Object.prototype.hasOwnProperty.call(u,base)){l=base;break}}}if(l&&Object.prototype.hasOwnProperty.call(u,l)){document.documentElement.lang=l;document.write('<script src="'+u[l]+'"><\\/script>')}}catch(_){}})();`;
       return [{ tag: 'script', children: script, injectTo: 'head' as const }];
     },
     configureServer(server) {

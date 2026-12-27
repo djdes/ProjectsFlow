@@ -156,6 +156,8 @@ export type Task = {
   readonly startDate: string | null;
   // Подзадачи (db/107): id родительской задачи. null = верхний уровень.
   readonly parentTaskId: string | null;
+  // Релиз / спринт (db/204): id записи из project_milestones. null = без релиза.
+  readonly milestoneId?: string | null;
   // Приоритет 1..4 (1=urgent, 4=low). null = без приоритета. См. db/041.
   readonly priority: TaskPriority | null;
   // Тип задачи ('feature' | 'bug'). null = не определён. См. db/153.
@@ -168,6 +170,8 @@ export type Task = {
   // Правило повтора (db/185). null = не повторяется. Выполнили задачу — сервер сам ставит
   // следующую. Optional — старые кэши/фикстуры поля не знают.
   readonly recurrence?: TaskRecurrence | null;
+  // Автозапуск воркера после снятия всех зависимостей-блокеров (db/200).
+  readonly autoStartOnUnblock?: boolean;
 };
 
 // Откуда пришла задача: рабочая Telegram-группа (db/190). Снимки названия группы и имени

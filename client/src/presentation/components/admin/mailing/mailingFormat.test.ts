@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  audienceSummary, campaignProgress, canPreview, contentOf, offerOf, pluralRu, previewZoom, sameDraft, variableHints,
+  audienceSummary, campaignProgress, canPreview, contentOf, offerOf, previewZoom, sameDraft, variableHints,
   EMPTY_DRAFT, MAILING_LAYOUT_OPTIONS,
 } from './mailingFormat';
 
@@ -18,14 +18,12 @@ test('campaign progress counts everything the queue is done with', () => {
   assert.equal(campaignProgress({ counts: { ...counts, queued: 0, sending: 0 }, totalCount: 0 }).percent, 100);
 });
 
-test('audience summary and Russian plurals', () => {
+test('audience summary', () => {
   const ws = [{ id: 'w1', name: 'Ромашка', memberCount: 3 }];
   assert.equal(audienceSummary({ kind: 'all' }, ws), 'Все пользователи');
   assert.equal(audienceSummary({ kind: 'workspace', workspaceId: 'w1' }, ws), 'Пространство «Ромашка»');
   assert.equal(audienceSummary({ kind: 'plan', plans: ['free', 'vip'] }, ws), 'Тариф: Free, VIP');
   assert.equal(audienceSummary({ kind: 'users', userIds: ['a', 'b'] }, ws), 'Выбранные пользователи: 2');
-  assert.deepEqual([1, 2, 5, 11, 21, 104].map((n) => pluralRu(n, 'письмо', 'письма', 'писем')),
-    ['письмо', 'письма', 'писем', 'писем', 'письмо', 'письма']);
 });
 
 test('draft comparison treats empty CTA fields as absent; preview needs subject and body', () => {

@@ -1,5 +1,5 @@
 import { cn } from '@/lib/utils';
-import { EMOJI } from '@/presentation/components/project/ProjectIconPicker';
+import { EMOJI } from '@/presentation/components/project/curatedEmoji';
 
 type Props = {
   value: string | null;

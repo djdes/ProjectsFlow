@@ -37,3 +37,26 @@ test('reconnect includes recent comments from accessible workspaces, excluding r
   });
   assert.deepEqual((await alerts.listSince('me', new Date('2026-10-23T12:00:00Z'))).map(n => n.id), ['accessible']);
 });
+
+test('listSince deduplicates workspace membership checks across many alerts', async () => {
+  const rows = [
+    notice('a1', 'ws-1'),
+    notice('a2', 'ws-1'),
+    notice('a3', 'ws-1'),
+    notice('b1', 'ws-2'),
+    notice('b2', 'ws-2'),
+  ];
+  let membershipCalls = 0;
+  const alerts = new NotificationAlerts({
+    repo: { listByUser: async () => rows },
+    workspaces: {
+      getMembership: async (workspaceId) => {
+        membershipCalls += 1;
+        return workspaceId === 'ws-1' ? ({} as never) : null;
+      },
+    },
+  });
+  const got = await alerts.listSince('me', new Date('2026-10-23T12:00:00Z'));
+  assert.deepEqual(got.map((n) => n.id), ['a1', 'a2', 'a3']);
+  assert.equal(membershipCalls, 2);
+});

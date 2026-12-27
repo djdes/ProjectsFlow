@@ -9,6 +9,7 @@ import { requireTaskModifyAccess } from './taskAuthorization.js';
 import type { ActivityRecorder } from '../activity/ActivityRecorder.js';
 import type { TaskApprovalService } from './TaskApprovalService.js';
 import type { WorkerPolicy } from '../workspace/WorkerPolicy.js';
+import type { AdvanceUnblockedDependents } from './AdvanceUnblockedDependents.js';
 
 type Deps = {
   readonly projects: ProjectRepository;
@@ -20,6 +21,8 @@ type Deps = {
   readonly workerPolicy?: WorkerPolicy;
   // Лента действий (best-effort). Опционально.
   readonly activityRecorder?: ActivityRecorder;
+  // DAG автозапуск зависимых задач при переходе в 'done' (db/200). Опционально.
+  readonly advanceUnblockedDependents?: Pick<AdvanceUnblockedDependents, 'execute'>;
   // Снимок версии при смене статуса (для окна версий + restore).
 };
 
@@ -186,6 +189,18 @@ export class MoveTask {
           newStatus: updated.status,
         },
       });
+      // DAG автозапуск: задача перешла в 'done' — проверяем зависимые с autoStartOnUnblock.
+      if (updated.status === 'done' && this.deps.advanceUnblockedDependents) {
+        try {
+          await this.deps.advanceUnblockedDependents.execute({
+            projectId: input.projectId,
+            completedTask: updated,
+            actorUserId: input.ownerUserId,
+          });
+        } catch (err) {
+          console.warn('[dag-pipeline] advanceUnblockedDependents failed', err);
+        }
+      }
     }
     return updated;
   }

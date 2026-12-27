@@ -4,7 +4,7 @@ import type { RequestAgentDeviceCode } from '../../application/agent/RequestAgen
 import type { ApproveAgentDeviceCode } from '../../application/agent/ApproveAgentDeviceCode.js';
 import type { PollAgentDeviceToken } from '../../application/agent/PollAgentDeviceToken.js';
 import type { GetAgentDeviceCodeInfo } from '../../application/agent/GetAgentDeviceCodeInfo.js';
-import type { InMemoryRateLimiter } from '../../infrastructure/ratelimit/InMemoryRateLimiter.js';
+import type { RateLimiter } from '../../application/ports/RateLimiter.js';
 import { requireAuth } from '../middleware/requireAuth.js';
 
 type Deps = {
@@ -12,7 +12,7 @@ type Deps = {
   readonly approve: ApproveAgentDeviceCode;
   readonly poll: PollAgentDeviceToken;
   readonly info: GetAgentDeviceCodeInfo;
-  readonly rateLimiter?: InMemoryRateLimiter;
+  readonly rateLimiter?: RateLimiter;
 };
 
 // The client address as reported by the local proxy (see trustLocalProxy).

@@ -55,7 +55,9 @@ export type ProjectAction =
   // Мониторинг серверов: просмотр метрик/логов/алертов (все участники) и управление
   // серверами (editor+). См. spec server-monitoring-design.md.
   | 'view_monitoring'
-  | 'manage_monitoring';
+  | 'manage_monitoring'
+  // Лимиты бюджета воркера и маршрутизация моделей проекта (db/202). Owner/lead.
+  | 'manage_worker_budget';
 
 const REQUIRED_ROLE: Record<ProjectAction, ProjectRole> = {
   read_project: 'viewer',
@@ -114,6 +116,8 @@ const REQUIRED_ROLE: Record<ProjectAction, ProjectRole> = {
   // Управление серверами (добавить/изменить/удалить, on-demand сбор, agent-ingest) — editor+.
   view_monitoring: 'viewer',
   manage_monitoring: 'editor',
+  // Лимиты бюджета воркера и маршрутизация моделей — владелец и руководитель (lead).
+  manage_worker_budget: 'owner',
 };
 
 // 'lead' (руководитель) стоит на одном уровне с владельцем: по решению заказчика у него

@@ -1,11 +1,13 @@
 import type { HelpRepository, SubmitSupportInput } from '@/application/help/HelpRepository';
 import { SubmitSupportError } from '@/application/help/SubmitSupport';
-import { HttpError, httpClient } from './httpClient';
+import { HttpError, httpClient, type HttpClient } from './httpClient';
 
 export class HttpHelpRepository implements HelpRepository {
+  constructor(private readonly client: HttpClient = httpClient) {}
+
   async submitSupport(input: SubmitSupportInput): Promise<void> {
     try {
-      await httpClient.post<{ ok: boolean }>('/help/contact-support', {
+      await this.client.post<{ ok: boolean }>('/help/contact-support', {
         message: input.message,
         source: input.source,
       });

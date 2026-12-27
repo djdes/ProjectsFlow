@@ -79,6 +79,11 @@ import {
   KbRepoConflictError,
 } from '../../domain/kb/errors.js';
 import {
+  ApprovalPrAlreadyClosedError,
+  ApprovalPrMergeConflictError,
+  ApprovalPrNotFoundError,
+} from '../../domain/approval-summary/errors.js';
+import {
   TaskAttachmentNotFoundError,
   TaskAttachmentTooLargeError,
   TaskAttachmentTypeNotAllowedError,
@@ -95,6 +100,7 @@ import {
   AssigneeNotSharedMemberError,
   TaskNotFoundError,
   TaskMergeError,
+  TaskDependencyError,
   TaskTemplateNotFoundError,
   InboxOwnerRequiredError,
 } from '../../domain/task/errors.js';
@@ -124,6 +130,7 @@ import {
 import {
   LlmDeviceAuthUnavailableError,
   LlmDeviceLoginNotFoundError,
+  LlmEmptyResponseError,
   LlmInvalidSettingsError,
   LlmNotConnectedError,
   LlmRateLimitedError,
@@ -131,6 +138,12 @@ import {
   LlmUpstreamBlockedError,
   LlmUpstreamError,
 } from '../../domain/llm/errors.js';
+import {
+  EmptyTranslatableContentError,
+  InvalidTranslationLocaleError,
+  TranslatableContentTooLongError,
+  TranslationUnavailableError,
+} from '../../domain/translation/ContentTranslation.js';
 import {
   AssignmentNotFoundError,
   EmployeeNotFoundError,
@@ -154,6 +167,10 @@ import {
   LiveSessionNotFoundError,
   LiveSessionGoneError,
 } from '../../domain/live/errors.js';
+import {
+  WorkerBudgetExceededError,
+  WorkerBudgetValidationError,
+} from '../../domain/worker-budget/WorkerBudget.js';
 import { PlanRequiredError, PrimeTrialUsedError, UsageBlockedError, VipNotSelfServeError } from '../../domain/usage/errors.js';
 import {
   WorkerDisabledError,
@@ -569,6 +586,10 @@ export function errorHandler(
     res.status(err.status).json({ error: err.code, message: err.message });
     return;
   }
+  if (err instanceof TaskDependencyError) {
+    res.status(err.status).json({ error: err.code, message: err.message });
+    return;
+  }
   if (err instanceof TaskNotFoundError) {
     res.status(404).json({ error: 'task_not_found' });
     return;
@@ -584,6 +605,18 @@ export function errorHandler(
   }
   if (err instanceof TaskNotPendingApprovalError) {
     res.status(409).json({ error: 'task_not_pending_approval', message: err.message });
+    return;
+  }
+  if (err instanceof ApprovalPrNotFoundError) {
+    res.status(409).json({ error: 'approval_pr_not_found', message: err.message });
+    return;
+  }
+  if (err instanceof ApprovalPrAlreadyClosedError) {
+    res.status(409).json({ error: 'approval_pr_closed', message: err.message });
+    return;
+  }
+  if (err instanceof ApprovalPrMergeConflictError) {
+    res.status(409).json({ error: 'approval_pr_merge_conflict', message: err.message });
     return;
   }
   if (err instanceof ApprovalCommentRequiredError) {
@@ -772,6 +805,28 @@ export function errorHandler(
   }
   if (err instanceof LlmUpstreamBlockedError || err instanceof LlmUpstreamError) {
     res.status(502).json({ error: 'llm_upstream_error', message: err.message });
+    return;
+  }
+  if (err instanceof LlmEmptyResponseError) {
+    res.status(502).json({ error: 'llm_empty_response', message: err.message });
+    return;
+  }
+
+  // Автоперевод описаний задач и комментариев (db/199).
+  if (err instanceof InvalidTranslationLocaleError) {
+    res.status(400).json({ error: 'invalid_translation_locale', message: err.message });
+    return;
+  }
+  if (err instanceof EmptyTranslatableContentError) {
+    res.status(400).json({ error: 'empty_translatable_content', message: err.message });
+    return;
+  }
+  if (err instanceof TranslatableContentTooLongError) {
+    res.status(400).json({ error: 'translatable_content_too_long', message: err.message });
+    return;
+  }
+  if (err instanceof TranslationUnavailableError) {
+    res.status(503).json({ error: 'translation_unavailable', message: err.message });
     return;
   }
 
@@ -1156,6 +1211,19 @@ export function errorHandler(
     res.status(409).json({
       error: 'app_duplicate_value',
       message: 'Запись с такими данными уже существует',
+    });
+    return;
+  }
+
+  if (err instanceof WorkerBudgetValidationError) {
+    res.status(400).json({ error: 'worker_budget_invalid', message: err.message });
+    return;
+  }
+  if (err instanceof WorkerBudgetExceededError) {
+    res.status(409).json({
+      error: 'worker_budget_exceeded',
+      reason: err.reason,
+      message: err.message,
     });
     return;
   }

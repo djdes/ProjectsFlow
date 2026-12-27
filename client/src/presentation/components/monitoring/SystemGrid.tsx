@@ -22,13 +22,13 @@ export function SystemGrid({ system }: { system: SystemSnapshot }): React.ReactE
         />
         {typeof system.swapTotalBytes === 'number' && system.swapTotalBytes > 0 && (
           <ResourceBar
-            label="Swap"
+            label="Подкачка"
             pct={system.swapUsedPct ?? null}
             sub={`${fmtBytes(system.swapUsedBytes)} / ${fmtBytes(system.swapTotalBytes)}`}
           />
         )}
         <div className="flex justify-between text-xs">
-          <span className="text-muted-foreground">Load average</span>
+          <span className="text-muted-foreground">Средняя нагрузка</span>
           <span className="font-medium tabular-nums">
             {system.load1 ?? '—'} / {system.load5 ?? '—'} / {system.load15 ?? '—'}
           </span>

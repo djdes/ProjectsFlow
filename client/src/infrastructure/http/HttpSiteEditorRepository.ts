@@ -7,7 +7,7 @@ import type {
   SiteEditorSession,
   SiteEditorSnapshot,
 } from '@/application/site-editor/SiteEditorRepository';
-import { httpClient } from './httpClient';
+import { httpClient, type HttpClient } from './httpClient';
 
 const base = (projectId: string): string => `/projects/${encodeURIComponent(projectId)}/site-editor`;
 
@@ -41,17 +41,19 @@ function toPatch(dto: PersistedPatchDto): SiteEditorPatch | null {
 }
 
 export class HttpSiteEditorRepository implements SiteEditorRepository {
+  constructor(private readonly client: HttpClient = httpClient) {}
+
   async openSession(projectId: string, input: { previewUrl: string; path: string }): Promise<SiteEditorSession> {
-    const result = await httpClient.post<{ session: SiteEditorSession }>(`${base(projectId)}/sessions`, input);
+    const result = await this.client.post<{ session: SiteEditorSession }>(`${base(projectId)}/sessions`, input);
     return result.session;
   }
 
   async closeSession(projectId: string, sessionId: string): Promise<void> {
-    await httpClient.delete<void>(`${base(projectId)}/sessions/${encodeURIComponent(sessionId)}`);
+    await this.client.delete<void>(`${base(projectId)}/sessions/${encodeURIComponent(sessionId)}`);
   }
 
   async getPatches(projectId: string, route: string): Promise<SiteEditorPatchSnapshot> {
-    const result = await httpClient.get<MutationStateDto & { patches: PersistedPatchDto[] }>(`${base(projectId)}/patches?route=${encodeURIComponent(route)}`);
+    const result = await this.client.get<MutationStateDto & { patches: PersistedPatchDto[] }>(`${base(projectId)}/patches?route=${encodeURIComponent(route)}`);
     return {
       revision: result.revision,
       patches: result.patches.flatMap((dto) => {
@@ -66,27 +68,27 @@ export class HttpSiteEditorRepository implements SiteEditorRepository {
   }
 
   async applyPatch(projectId: string, sessionId: string, input: { revision: number; snapshot: SiteEditorSnapshot; patch: SiteEditorPatch }): Promise<SiteEditorMutationState> {
-    return httpClient.post<MutationStateDto>(`${base(projectId)}/sessions/${encodeURIComponent(sessionId)}/patches`, input);
+    return this.client.post<MutationStateDto>(`${base(projectId)}/sessions/${encodeURIComponent(sessionId)}/patches`, input);
   }
 
   async undo(projectId: string, sessionId: string, revision: number): Promise<SiteEditorMutationState> {
-    return httpClient.post<MutationStateDto>(`${base(projectId)}/sessions/${encodeURIComponent(sessionId)}/undo`, { revision });
+    return this.client.post<MutationStateDto>(`${base(projectId)}/sessions/${encodeURIComponent(sessionId)}/undo`, { revision });
   }
 
   async redo(projectId: string, sessionId: string, revision: number): Promise<SiteEditorMutationState> {
-    return httpClient.post<MutationStateDto>(`${base(projectId)}/sessions/${encodeURIComponent(sessionId)}/redo`, { revision });
+    return this.client.post<MutationStateDto>(`${base(projectId)}/sessions/${encodeURIComponent(sessionId)}/redo`, { revision });
   }
 
   async publishDraft(projectId: string, sessionId: string, revision: number): Promise<SiteEditorMutationState & { job: SiteEditorAiJob }> {
-    return httpClient.post<MutationStateDto & { job: SiteEditorAiJob }>(`${base(projectId)}/sessions/${encodeURIComponent(sessionId)}/publish`, { revision });
+    return this.client.post<MutationStateDto & { job: SiteEditorAiJob }>(`${base(projectId)}/sessions/${encodeURIComponent(sessionId)}/publish`, { revision });
   }
 
   async rejectDraft(projectId: string, sessionId: string, revision: number): Promise<SiteEditorMutationState> {
-    return httpClient.post<MutationStateDto>(`${base(projectId)}/sessions/${encodeURIComponent(sessionId)}/reject`, { revision });
+    return this.client.post<MutationStateDto>(`${base(projectId)}/sessions/${encodeURIComponent(sessionId)}/reject`, { revision });
   }
 
   async startAiJob(projectId: string, sessionId: string, input: { prompt: string; snapshot: SiteEditorSnapshot; idempotencyKey: string }): Promise<SiteEditorAiJob> {
-    const result = await httpClient.post<{ job: SiteEditorAiJob }>(`${base(projectId)}/sessions/${encodeURIComponent(sessionId)}/jobs`, input);
+    const result = await this.client.post<{ job: SiteEditorAiJob }>(`${base(projectId)}/sessions/${encodeURIComponent(sessionId)}/jobs`, input);
     return result.job;
   }
 
@@ -95,7 +97,7 @@ export class HttpSiteEditorRepository implements SiteEditorRepository {
     // intentionally invalidates the editor session that created the job. Poll
     // through the project-scoped endpoint so its final state remains observable.
     void sessionId;
-    const result = await httpClient.get<{ job: {
+    const result = await this.client.get<{ job: {
       id: string;
       status: 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled';
       error?: string | null;

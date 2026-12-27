@@ -37,12 +37,15 @@ export type AlertCenterEntry = {
   readonly serverId: string;
   readonly serverName: string | null;
   readonly ruleKind: string;
+  readonly dedupKey?: string;
   readonly severity: AlertSeverity;
   readonly status: AlertStatus;
   readonly message: string;
   readonly firstSeenAt: Date;
   readonly lastSeenAt: Date;
   readonly resolvedAt: Date | null;
+  readonly incidentTaskId?: string | null;
+  readonly incidentOccurrenceCount?: number | null;
 };
 
 export type AlertCenter = {

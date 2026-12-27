@@ -43,6 +43,15 @@ test('SQL completion identity survives final approval and a missed LIVE finish d
     assert.equal((await h.repo.findCompletion('t','p'))?.key, 'session:session');
     assert.deepEqual(await h.repo.listRecoverable(now, 100), ['t']);
     assert.equal(await h.repo.findCompletion('t','other-project'), null);
+    // Once a delivery row is recorded for that completion, listRecoverable excludes the task.
+    await h.repo.enqueue({
+      id: 'd1', taskId: 't', projectId: 'p', completionKey: 'session:session',
+      source: 'origin', chatId: -100123, messageId: 42, requestedAt: now,
+    });
+    assert.deepEqual(await h.repo.listRecoverable(now, 100), []);
+    // A newer completion event after the previous delivery is still picked up for recovery.
+    h.event('event-2', 'dispatcher', 'in_progress', 'pending_approval', '2026-10-22 10:05:00');
+    assert.deepEqual(await h.repo.listRecoverable(new Date('2026-10-22T10:06:00Z'), 100), ['t']);
   } finally { h.db.close(); }
 });
 

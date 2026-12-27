@@ -7,6 +7,7 @@ export const BOARD_VIEW_TYPES = [
   'table',
   'list',
   'calendar',
+  'timeline',
 ] as const;
 
 export type BoardViewType = (typeof BOARD_VIEW_TYPES)[number];
@@ -16,6 +17,7 @@ export const BOARD_VIEW_LAYOUT_TYPES: readonly BoardViewType[] = [
   'kanban',
   'calendar',
   'list',
+  'timeline',
 ];
 
 export const BOARD_VIEW_TYPE_LABELS: Record<BoardViewType, string> = {
@@ -23,6 +25,7 @@ export const BOARD_VIEW_TYPE_LABELS: Record<BoardViewType, string> = {
   table: 'Таблица',
   list: 'Список',
   calendar: 'Календарь',
+  timeline: 'Таймлайн',
 };
 
 export type BoardView = {

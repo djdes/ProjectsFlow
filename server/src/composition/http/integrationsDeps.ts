@@ -1,4 +1,14 @@
 // Зависимости HTTP-слоя для createApp (см. index.ts): integrations, automation, siteEditor, search, telegram, llm, admin, finance, secrets, monitoring, kb.
+import { fileURLToPath } from 'node:url';
+import { pool } from '../../infrastructure/db/index.js';
+import { IndexNowGateway } from '../../infrastructure/seo/IndexNowGateway.js';
+import { IndexNotice } from '../../application/seo/IndexNotice.js';
+import { SiteCheck } from '../../application/seo/SiteCheck.js';
+import { PublicPageProbe } from '../../infrastructure/seo/PublicPageProbe.js';
+import { SeoService } from '../../application/seo/SeoService.js';
+import { LocalSeoFiles } from '../../infrastructure/seo/LocalSeoFiles.js';
+import { SearchReports } from '../../infrastructure/seo/SearchReports.js';
+import { MysqlSeoRepository } from '../../infrastructure/seo/MysqlSeoRepository.js';
 import type { AppDeps } from '../../presentation/http.js';
 import { BulkCreateCredential } from '../../application/kb/BulkCreateCredential.js';
 import { BulkSetPlanAsAdmin } from '../../application/admin/BulkSetPlanAsAdmin.js';
@@ -40,7 +50,7 @@ import { adminAuditLog, adminRepo, attachmentStorage, connectTelegramAccount, em
 import { supportTicketRepo } from '../messaging.js';
 import { handleTelegramWebhook } from '../telegramComposer.js';
 import { siteEditorService } from '../sitesAndApps.js';
-import { enqueueMonitoringAnalysisJob, listServerAnalysisHistory, listServersUseCase, manageAlertRules, manageServers, monitoringAlertCenter, monitoringOverview, monitoringQueries, waitForMonitoringAnalysisJob } from '../monitoring.js';
+import { enqueueMonitoringAnalysisJob, listServerAnalysisHistory, listServersUseCase, manageAlertRules, manageIncidentPolicy, manageServers, monitoringAlertCenter, monitoringOverview, monitoringQueries, waitForMonitoringAnalysisJob } from '../monitoring.js';
 import { requestPasswordReset } from '../automationJobs.js';
 
 export const integrationsHttpDeps: AppDeps['integrations'] = {
@@ -77,7 +87,18 @@ export const llmHttpDeps: AppDeps['llm'] = {
   text: llmTextGenerator,
 };
 
+const seoCache = fileURLToPath(new URL('../../../../.cache/seo/', import.meta.url));
+const production = process.env.NODE_ENV === 'production';
+const proof = process.env.SEO_INDEXNOW_KEY;
+export const seoService = new SeoService(new MysqlSeoRepository(pool),
+  new LocalSeoFiles(fileURLToPath(new URL('../../../../landing/dist/', import.meta.url)), seoCache),
+  new SearchReports(process.env), Date.now,
+  production ? new SiteCheck(new PublicPageProbe()) : undefined,
+  production && proof && /^[a-zA-Z0-9-]{8,128}$/.test(proof) && proof.toLowerCase() !== 'llms-full'
+    ? new IndexNotice(new IndexNowGateway(proof, seoCache)) : undefined);
+
 export const adminHttpDeps: AppDeps['admin'] = {
+  seo: seoService,
   getPlatformStats: new GetPlatformStats({ repo: platformStatsRepo, now }),
   listAllProjects: new ListAllProjects(adminRepo),
   listAllUsers: new ListAllUsers(adminRepo, now),
@@ -164,6 +185,10 @@ export const monitoringHttpDeps: AppDeps['monitoring'] = {
   analysisEnqueue: enqueueMonitoringAnalysisJob,
   analysisWaitFor: waitForMonitoringAnalysisJob,
   analysisHistory: listServerAnalysisHistory,
+};
+
+export const incidentsHttpDeps: NonNullable<AppDeps['incidents']> = {
+  manage: manageIncidentPolicy,
 };
 
 export const kbHttpDeps: AppDeps['kb'] = {
