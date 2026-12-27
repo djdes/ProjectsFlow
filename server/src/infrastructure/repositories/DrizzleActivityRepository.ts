@@ -51,8 +51,9 @@ export class DrizzleActivityRepository implements ActivityRepository {
     workspaceId: string,
     opts: { before?: Date; limit: number },
   ): Promise<ActivityEvent[]> {
-    const myProjects = await this.projectMembers.listProjectsForUserInWorkspace(userId, workspaceId);
-    const projectIds = myProjects.map((p) => p.id);
+    const projectIds = this.projectMembers.listAccessibleProjectIdsInWorkspace
+      ? await this.projectMembers.listAccessibleProjectIdsInWorkspace(userId, workspaceId)
+      : (await this.projectMembers.listProjectsForUserInWorkspace(userId, workspaceId)).map((p) => p.id);
     if (projectIds.length === 0) return [];
 
     const conds = [

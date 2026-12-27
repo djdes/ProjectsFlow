@@ -185,7 +185,7 @@ export function MobileBottomNav(): React.ReactElement {
         <span
           ref={indicatorRef}
           aria-hidden
-          className="pf-nav-glass pointer-events-none absolute start-0 top-0 rounded-lg bg-background opacity-0 shadow-[0_1px_2px_oklch(16.84%_0_none/0.12)] transition-opacity duration-200 dark:bg-raised dark:shadow-none"
+          className="pf-nav-glass pointer-events-none absolute start-0 inset-bs-0 rounded-lg bg-background opacity-0 shadow-[0_1px_2px_oklch(16.84%_0_none/0.12)] transition-opacity duration-200 dark:bg-raised dark:shadow-none"
         />
         {items.map((item, index) => (
           <button

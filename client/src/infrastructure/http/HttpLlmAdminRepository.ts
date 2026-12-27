@@ -6,36 +6,38 @@ import type {
   LlmSettings,
   LlmTestResult,
 } from '@/domain/llm/LlmConnection';
-import { httpClient } from './httpClient';
+import { httpClient, type HttpClient } from './httpClient';
 
 export class HttpLlmAdminRepository implements LlmAdminRepository {
+  constructor(private readonly client: HttpClient = httpClient) {}
+
   getStatus(): Promise<LlmAdminStatus> {
-    return httpClient.get<LlmAdminStatus>('/admin/llm');
+    return this.client.get<LlmAdminStatus>('/admin/llm');
   }
 
   async startLogin(): Promise<LlmPendingLogin> {
-    const { pendingLogin } = await httpClient.post<{ pendingLogin: LlmPendingLogin }>('/admin/llm/login', {});
+    const { pendingLogin } = await this.client.post<{ pendingLogin: LlmPendingLogin }>('/admin/llm/login', {});
     return pendingLogin;
   }
 
   pollLogin(): Promise<LlmLoginPollResult> {
-    return httpClient.post<LlmLoginPollResult>('/admin/llm/login/poll', {});
+    return this.client.post<LlmLoginPollResult>('/admin/llm/login/poll', {});
   }
 
   async cancelLogin(): Promise<void> {
-    await httpClient.delete<unknown>('/admin/llm/login');
+    await this.client.delete<unknown>('/admin/llm/login');
   }
 
   async disconnect(): Promise<void> {
-    await httpClient.delete<unknown>('/admin/llm');
+    await this.client.delete<unknown>('/admin/llm');
   }
 
   async updateSettings(patch: LlmSettingsPatch): Promise<LlmSettings> {
-    const { settings } = await httpClient.put<{ settings: LlmSettings }>('/admin/llm/settings', patch);
+    const { settings } = await this.client.put<{ settings: LlmSettings }>('/admin/llm/settings', patch);
     return settings;
   }
 
   test(): Promise<LlmTestResult> {
-    return httpClient.post<LlmTestResult>('/admin/llm/test', {});
+    return this.client.post<LlmTestResult>('/admin/llm/test', {});
   }
 }

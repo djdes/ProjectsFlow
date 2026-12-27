@@ -66,8 +66,11 @@ export function useTaskMerge(
   const [states, setStates] = useState<ReadonlyMap<string, MergeCardState>>(new Map());
   const tracker = useRef(createMergeHoverTracker());
   const armedRef = useRef<string | null>(null);
-  // Пока тащат: раз в 100 мс пересчитываем удержание — onDragMove молчит, если указатель стоит.
-  const holdTimer = useRef<ReturnType<typeof setInterval> | null>(null);
+  // Однократный таймер до MERGE_HOLD_MS на текущем кандидате (без 100мс polling-интервала).
+  const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const holdCandidateRef = useRef<string | null>(null);
+  const evalFrameRef = useRef<number | null>(null);
+  const activeTaskIdRef = useRef<string | null>(null);
   // Настоящее положение указателя (trackPointer): «старт + delta» dnd-kit уезжает при автопрокрутке.
   const pointer = useRef<{ x: number; y: number } | null>(null);
   const stopPointer = useRef<(() => void) | null>(null);
@@ -84,7 +87,8 @@ export function useTaskMerge(
     const pendingTimers = timers.current;
     return () => {
       pendingTimers.forEach(clearTimeout);
-      if (holdTimer.current) clearInterval(holdTimer.current);
+      if (holdTimer.current) clearTimeout(holdTimer.current);
+      if (evalFrameRef.current !== null) cancelAnimationFrame(evalFrameRef.current);
       stopPointer.current?.();
     };
   }, []);
@@ -161,6 +165,7 @@ export function useTaskMerge(
       pending,
       stateOf: (taskId) => states.get(taskId) ?? null,
       trackDrag(activeTaskId, x, y) {
+        activeTaskIdRef.current = activeTaskId;
         // Первое движение: начинаем слушать настоящий указатель; до первого события — то,
         // что прислал dnd-kit (в начале перетаскивания прокрутки ещё не было).
         if (!stopPointer.current) {
@@ -171,26 +176,55 @@ export function useTaskMerge(
         }
         const evaluate = (): void => {
           const p = pointer.current;
-          if (!p) return;
-          const hit = findCardUnderPointer(p.x, p.y, activeTaskId);
+          const activeId = activeTaskIdRef.current;
+          if (!p || !activeId) return;
+          const hit = findCardUnderPointer(p.x, p.y, activeId);
           // Карточку, которая уже сливается, не раскрываем.
           const blocked = hit ? statesRef.current.has(hit.taskId) : false;
-          const next = tracker.current.update(blocked ? null : hit, p.y, performance.now());
+          const now = performance.now();
+          const next = tracker.current.update(blocked ? null : hit, p.y, now);
           if (next !== armedRef.current) {
             armedRef.current = next;
             setArmedId(next);
           }
+          const pendingHold = next === null ? tracker.current.pendingHold(now) : null;
+          if (!pendingHold) {
+            if (holdTimer.current) {
+              clearTimeout(holdTimer.current);
+              holdTimer.current = null;
+            }
+            holdCandidateRef.current = null;
+          } else if (holdCandidateRef.current !== pendingHold.taskId || holdTimer.current === null) {
+            if (holdTimer.current) clearTimeout(holdTimer.current);
+            holdCandidateRef.current = pendingHold.taskId;
+            // Однократный таймер вместо polling-интервала каждые 100 мс: когда указатель
+            // стоит над центром карточки, сработает один раз ровно по истечении удержания.
+            holdTimer.current = setTimeout(() => {
+              holdTimer.current = null;
+              evaluate();
+            }, Math.ceil(pendingHold.remainingMs));
+          }
         };
-        evaluate();
-        // Указатель стоит, а колонка автопрокручивается или просто тикает удержание —
-        // onDragMove молчит, поэтому перепроверяем по таймеру.
-        holdTimer.current ??= setInterval(evaluate, 100);
+        // Троттлинг до 1 кадра rAF: не вызываем elementsFromPoint + getBoundingClientRect
+        // синхронно на каждом pointermove/onDragMove.
+        if (evalFrameRef.current === null) {
+          evalFrameRef.current = requestAnimationFrame(() => {
+            evalFrameRef.current = null;
+            evaluate();
+          });
+        }
       },
       finishDrag() {
+        if (evalFrameRef.current !== null) {
+          cancelAnimationFrame(evalFrameRef.current);
+          evalFrameRef.current = null;
+        }
         if (holdTimer.current) {
-          clearInterval(holdTimer.current);
+          clearTimeout(holdTimer.current);
           holdTimer.current = null;
         }
+        holdCandidateRef.current = null;
+        activeTaskIdRef.current = null;
         stopPointer.current?.();
         stopPointer.current = null;
         pointer.current = null;

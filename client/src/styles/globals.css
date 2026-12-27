@@ -916,10 +916,9 @@ html[data-pf-modality='pointer'] :focus-visible {
     0%, 100% { opacity: 1; transform: scale(1); }
     50% { opacity: 0.75; transform: scale(1.1); }
   }
-  /* Мягкое мерцание — узнаваемо как Claude, не отвлекает. Масштаб — движение, поэтому
-     только для тех, кто не просил его убрать (good-css «Opt-in motion»). */
+  /* Мягкое мерцание — только для активного воркера, а не на десятках исторических комментариев. */
   @media (prefers-reduced-motion: no-preference) {
-    .pf-claude-agent-icon {
+    .pf-claude-agent-icon[data-active='true'] {
       animation: pf-claude-pulse 3s ease-in-out infinite;
     }
   }
@@ -944,11 +943,11 @@ html[data-pf-modality='pointer'] :focus-visible {
   /* Конфетти при переносе задачи в «Готово» (см. ConfettiBurst.tsx). */
   @keyframes pf-confetti-fall {
     0% {
-      transform: translateY(-3vh) rotate(0deg);
+      transform: translateY(-3dvh) rotate(0deg);
       opacity: 1;
     }
     100% {
-      transform: translateY(55vh) rotate(540deg);
+      transform: translateY(55dvh) rotate(540deg);
       opacity: 0;
     }
   }
@@ -1531,14 +1530,15 @@ html[data-pf-modality='pointer'] :focus-visible {
   :is(input:not([type]), input[type='text'], input[type='search'], input[type='email'], input[type='password'], input[type='url'], input[type='tel'], input[type='number'], textarea).bg-field:focus {
     background-color: color-mix(in oklch, oklch(var(--primary)) 4%, oklch(var(--field)));
   }
-  :where(div, fieldset, section, li, form) > label,
+  label,
   label > span:first-child,
-  :where(.relative) > svg {
+  .relative > svg {
     transition: color 200ms var(--pf-ease);
   }
-  :where(div, fieldset, section, li, form):has(> :is(input:not([type]), input[type='text'], input[type='search'], input[type='email'], input[type='password'], input[type='url'], input[type='tel'], input[type='number'], textarea):focus) > label,
+  /* Targeted sibling :has() on label/svg avoids registering :has() invalidation on every div/li/section in the DOM. */
+  label:has(~ :is(input:not([type]), input[type='text'], input[type='search'], input[type='email'], input[type='password'], input[type='url'], input[type='tel'], input[type='number'], textarea):focus),
   label:has(> :is(input:not([type]), input[type='text'], input[type='search'], input[type='email'], input[type='password'], input[type='url'], input[type='tel'], input[type='number'], textarea):focus) > span:first-child,
-  :where(.relative):has(> :is(input:not([type]), input[type='text'], input[type='search'], input[type='email'], input[type='password'], input[type='url'], input[type='tel'], input[type='number'], textarea):focus) > svg {
+  .relative > svg:has(~ :is(input:not([type]), input[type='text'], input[type='search'], input[type='email'], input[type='password'], input[type='url'], input[type='tel'], input[type='number'], textarea):focus) {
     color: oklch(var(--primary));
   }
 

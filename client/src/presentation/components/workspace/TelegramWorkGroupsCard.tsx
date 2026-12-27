@@ -275,7 +275,7 @@ export function TelegramWorkGroupsCard({
                     <>
                       <div className="text-xs text-muted-foreground">Бота удалили из&nbsp;группы&nbsp;— задачи не&nbsp;принимаются.</div>
                       {group.transferRequest && (
-                        <div className="mt-2 flex flex-wrap items-center gap-2 rounded-md border border-approval/40 bg-approval/5 px-2 py-1.5 text-xs">
+                        <div className="mbs-2 flex flex-wrap items-center gap-2 rounded-md border border-approval/40 bg-approval/5 px-2 py-1.5 text-xs">
                           <span className="min-w-0 flex-1">
                             Пространство «{group.transferRequest.workspaceName ?? 'другое'}» просит перенести группу к&nbsp;себе.
                             {!isOwner && ' Решает владелец пространства.'}

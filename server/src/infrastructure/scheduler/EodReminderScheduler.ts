@@ -1,24 +1,6 @@
 import type { AutomationRepository } from '../../application/automation/AutomationRepository.js';
 import type { SendEodReminder } from '../../application/eod/SendEodReminder.js';
-
-// «Сейчас» в Europe/Moscow → { hour, minute, date 'YYYY-MM-DD' }. Зеркало CommitSyncScheduler.
-function mskNow(): { hour: number; minute: number; date: string } {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Europe/Moscow',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).formatToParts(new Date());
-  const get = (t: string): string => parts.find((p) => p.type === t)?.value ?? '';
-  return {
-    hour: Number(get('hour')) % 24,
-    minute: Number(get('minute')),
-    date: `${get('year')}-${get('month')}-${get('day')}`,
-  };
-}
+import { mskNow } from './mskClock.js';
 
 // Планировщик EOD-напоминаний (db/101, Фаза 2). Тик раз в минуту: по каждому проекту с
 // включённым eod_reminder — если МSK-время наступило и сегодня ещё не слали — шлёт напоминание
@@ -36,6 +18,7 @@ export class EodReminderScheduler {
     this.timer = setInterval(() => {
       void this.tick().catch((e) => console.warn('[eod-reminder] tick error', e));
     }, 60_000);
+    this.timer.unref();
     void this.tick().catch((e) => console.warn('[eod-reminder] tick error', e));
   }
 

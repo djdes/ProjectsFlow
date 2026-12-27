@@ -1,11 +1,11 @@
 // /blog/<slug>.md — чистый Markdown отдельной статьи журнала для ИИ-агентов (0 SQL).
 import type { APIRoute, GetStaticPaths } from 'astro';
-import { getCollection } from 'astro:content';
+import { publishedPosts } from '@/lib/posts';
 import { SITE_URL } from '@/data/site';
 import { readingMinutes } from '@/lib/blog';
 
 export const getStaticPaths: GetStaticPaths = async () => {
-  const posts = await getCollection('blog', ({ data }) => !data.draft);
+  const posts = await publishedPosts();
   return posts.map((post) => ({
     params: { slug: post.id },
     props: { post },

@@ -1,6 +1,6 @@
 import { MergeTasks } from '@/application/task/MergeTasks';
 import { HttpTaskMergeRepository } from '@/infrastructure/http/HttpTaskMergeRepository';
-import { workspaceHttpClient } from '@/infrastructure/http/httpClient';
+import { httpClient, warmSavedWorkspace, workspaceHttpClient, type HttpClient } from '@/infrastructure/http/httpClient';
 import { createContext, useContext, useMemo, type ReactNode } from "react";
 import type { ImageGenerationRepository } from '@/application/image-generation/ImageGenerationRepository';
 import { HttpImageGenerationRepository } from '@/infrastructure/http/HttpImageGenerationRepository';
@@ -23,6 +23,8 @@ import { HttpDesktopNotesRepository } from "@/infrastructure/http/HttpDesktopNot
 import { HttpAiPromptRepository } from "@/infrastructure/http/HttpAiPromptRepository";
 import { HttpAutomationRepository } from "@/infrastructure/http/HttpAutomationRepository";
 import { HttpWorkflowRepository } from "@/infrastructure/http/HttpWorkflowRepository";
+import { HttpSeoRepository } from "@/infrastructure/http/HttpSeoRepository";
+import type { SeoRepository } from "@/application/admin/SeoRepository";
 import { HttpAdminRepository } from "@/infrastructure/http/HttpAdminRepository";
 import { HttpLlmAdminRepository } from "@/infrastructure/http/HttpLlmAdminRepository";
 import { HttpMailingRepository } from "@/infrastructure/http/HttpMailingRepository";
@@ -115,6 +117,8 @@ import type { UsageRepository } from "@/application/usage/UsageRepository";
 import type { AiConversationRepository } from "@/application/ai-chat/AiConversationRepository";
 import type { AiActionBatchRepository } from "@/application/ai-action/AiActionBatchRepository";
 import { HttpAiActionBatchRepository } from "@/infrastructure/http/HttpAiActionBatchRepository";
+import type { IdeaPlannerRepository } from '@/application/ai-planner/IdeaPlannerRepository';
+import { HttpIdeaPlannerRepository } from '@/infrastructure/http/HttpIdeaPlannerRepository';
 import { HttpDeploymentRepository } from '@/infrastructure/http/HttpDeploymentRepository';
 import type { DeploymentRepository } from '@/application/deployment/DeploymentRepository';
 import { HttpApprovalSummaryRepository } from '@/infrastructure/http/HttpApprovalSummaryRepository';
@@ -155,6 +159,7 @@ type Container = {
   agentDeviceRepository: AgentDeviceRepository;
   desktopNotesRepository: DesktopNotesRepository;
   adminRepository: AdminRepository;
+  seoRepository: SeoRepository;
   // Подписка ChatGPT платформы: вход по коду, статус, очереди на сервере (только админ).
   llmAdminRepository: LlmAdminRepository;
   mailingRepository: MailingRepository;
@@ -168,6 +173,7 @@ type Container = {
   aiConversationRepository: AiConversationRepository;
   imageGenerationRepository: ImageGenerationRepository;
   aiActionBatchRepository: AiActionBatchRepository;
+  ideaPlannerRepository: IdeaPlannerRepository;
   improveTaskDescription: ImproveTaskDescription;
   mergeTasks: MergeTasks;
   composeTasks: ComposeTasks;
@@ -205,46 +211,46 @@ type Container = {
   devicePushNotifications: DevicePushNotifications;
 };
 
-function buildContainer(): Container {
-  const deploymentRepo = new HttpDeploymentRepository();
-  const projectRepo = new HttpProjectRepository();
-  const projectCodeRepo = new HttpProjectCodeRepository();
-  const userRepo = new HttpUserRepository();
-  const authRepo = new HttpAuthRepository();
-  const githubRepo = new HttpGithubRepository();
-  const kbRepo = new HttpKbRepository();
-  const secretsRepo = new HttpSecretsRepository();
-  const taskRepo = new HttpTaskRepository();
-  const taskAssigneeRepo = new HttpTaskAssigneeRepository();
-  const statsRepo = new HttpStatsRepository();
-  const digestSettingsRepo = new HttpDigestSettingsRepository();
-  const taskSearchRepo = new HttpTaskSearchRepository();
-  const inviteRepo = new HttpInviteRepository();
-  const notificationRepo = new HttpNotificationRepository();
-  const agentTokenRepo = new HttpAgentTokenRepository();
-  const agentDeviceRepo = new HttpAgentDeviceRepository();
-  const aiPromptRepo = new HttpAiPromptRepository();
-  const aiConversationRepo = new HttpAiConversationRepository();
-  const aiActionBatchRepo = new HttpAiActionBatchRepository();
-  const automationRepo = new HttpAutomationRepository();
-  const workflowRepo = new HttpWorkflowRepository();
-  const adminRepo = new HttpAdminRepository();
-  const employeeRepo = new HttpEmployeeRepository();
-  const projectFinanceRepo = new HttpProjectFinanceRepository();
-  const telegramRepo = new HttpTelegramRepository();
-  const monitoringRepo = new HttpMonitoringRepository();
-  const liveRepo = new HttpLiveRepository();
-  const chatRepo = new HttpChatRepository();
-  const workspaceRepo = new HttpWorkspaceRepository();
-  const activityRepo = new HttpActivityRepository();
-  const recentTaskViewRepo = new HttpRecentTaskViewRepository();
-  const helpRepo = new HttpHelpRepository();
-  const usageRepo = new HttpUsageRepository();
+function buildContainer(client: HttpClient = httpClient): Container {
+  const deploymentRepo = new HttpDeploymentRepository(client);
+  const projectRepo = new HttpProjectRepository(client);
+  const projectCodeRepo = new HttpProjectCodeRepository(client);
+  const userRepo = new HttpUserRepository(client);
+  const authRepo = new HttpAuthRepository(client);
+  const githubRepo = new HttpGithubRepository(client);
+  const kbRepo = new HttpKbRepository(client);
+  const secretsRepo = new HttpSecretsRepository(client);
+  const taskRepo = new HttpTaskRepository(client);
+  const taskAssigneeRepo = new HttpTaskAssigneeRepository(client);
+  const statsRepo = new HttpStatsRepository(client);
+  const digestSettingsRepo = new HttpDigestSettingsRepository(client);
+  const taskSearchRepo = new HttpTaskSearchRepository(client);
+  const inviteRepo = new HttpInviteRepository(client);
+  const notificationRepo = new HttpNotificationRepository(client);
+  const agentTokenRepo = new HttpAgentTokenRepository(client);
+  const agentDeviceRepo = new HttpAgentDeviceRepository(client);
+  const aiPromptRepo = new HttpAiPromptRepository(client);
+  const aiConversationRepo = new HttpAiConversationRepository(client);
+  const aiActionBatchRepo = new HttpAiActionBatchRepository(client);
+  const automationRepo = new HttpAutomationRepository(client);
+  const workflowRepo = new HttpWorkflowRepository(client);
+  const adminRepo = new HttpAdminRepository(client);
+  const employeeRepo = new HttpEmployeeRepository(client);
+  const projectFinanceRepo = new HttpProjectFinanceRepository(client);
+  const telegramRepo = new HttpTelegramRepository(client);
+  const monitoringRepo = new HttpMonitoringRepository(client);
+  const liveRepo = new HttpLiveRepository(client);
+  const chatRepo = new HttpChatRepository(client);
+  const workspaceRepo = new HttpWorkspaceRepository(client);
+  const activityRepo = new HttpActivityRepository(client);
+  const recentTaskViewRepo = new HttpRecentTaskViewRepository(client);
+  const helpRepo = new HttpHelpRepository(client);
+  const usageRepo = new HttpUsageRepository(client);
   const publicBoardRepo = new HttpPublicBoardRepository();
-  const boardViewRepo = new HttpBoardViewRepository();
-  const taskTemplateRepo = new HttpTaskTemplateRepository();
-  const taskPropertyRepo = new HttpTaskPropertyRepository();
-  const siteEditorRepo = new HttpSiteEditorRepository();
+  const boardViewRepo = new HttpBoardViewRepository(client);
+  const taskTemplateRepo = new HttpTaskTemplateRepository(client);
+  const taskPropertyRepo = new HttpTaskPropertyRepository(client);
+  const siteEditorRepo = new HttpSiteEditorRepository(client);
   return {
     listProjects: new ListProjects(projectRepo),
     getProject: new GetProject(projectRepo),
@@ -272,10 +278,11 @@ function buildContainer(): Container {
     notificationRepository: notificationRepo,
     agentTokenRepository: agentTokenRepo,
     agentDeviceRepository: agentDeviceRepo,
-    desktopNotesRepository: new HttpDesktopNotesRepository(),
+    desktopNotesRepository: new HttpDesktopNotesRepository(client),
     adminRepository: adminRepo,
-    llmAdminRepository: new HttpLlmAdminRepository(),
-    mailingRepository: new HttpMailingRepository(),
+    seoRepository: new HttpSeoRepository(client),
+    llmAdminRepository: new HttpLlmAdminRepository(client),
+    mailingRepository: new HttpMailingRepository(client),
     employeeRepository: employeeRepo,
     projectFinanceRepository: projectFinanceRepo,
     telegramRepository: telegramRepo,
@@ -284,10 +291,11 @@ function buildContainer(): Container {
     chatRepository: chatRepo,
     aiPromptRepository: aiPromptRepo,
     aiConversationRepository: aiConversationRepo,
-    imageGenerationRepository: new HttpImageGenerationRepository(),
+    imageGenerationRepository: new HttpImageGenerationRepository(client),
     aiActionBatchRepository: aiActionBatchRepo,
+    ideaPlannerRepository: new HttpIdeaPlannerRepository(client),
     improveTaskDescription: new ImproveTaskDescription(aiPromptRepo),
-    mergeTasks: new MergeTasks(new HttpTaskMergeRepository(), aiPromptRepo),
+    mergeTasks: new MergeTasks(new HttpTaskMergeRepository(client), aiPromptRepo),
     composeTasks: new ComposeTasks(aiPromptRepo),
     automationRepository: automationRepo,
     workflowRepository: workflowRepo,
@@ -300,7 +308,7 @@ function buildContainer(): Container {
     recordTaskView: new RecordTaskView(recentTaskViewRepo),
     listRecentTaskViews: new ListRecentTaskViews(recentTaskViewRepo),
     helpRepository: helpRepo,
-    humanCheckRepository: new HttpHumanCheckRepository(),
+    humanCheckRepository: new HttpHumanCheckRepository(client),
     submitSupport: new SubmitSupport(helpRepo),
     deploymentRepository: deploymentRepo,
     usageRepository: usageRepo,
@@ -309,17 +317,19 @@ function buildContainer(): Container {
     publicBoardRepository: publicBoardRepo,
     boardViewRepository: boardViewRepo,
     taskTemplateRepository: taskTemplateRepo,
-    workspaceTaskTemplateRepository: new HttpWorkspaceTaskTemplateRepository(),
+    workspaceTaskTemplateRepository: new HttpWorkspaceTaskTemplateRepository(client),
     taskPropertyRepository: taskPropertyRepo,
     siteEditorRepository: siteEditorRepo,
     openSiteEditorSession: new OpenSiteEditorSession(siteEditorRepo),
     applySiteEditorPatch: new ApplySiteEditorPatch(siteEditorRepo),
     startSiteEditorAiJob: new StartSiteEditorAiJob(siteEditorRepo),
-    loadApprovalSummary: new LoadApprovalSummary(new HttpApprovalSummaryRepository()),
-    translationRepository: new HttpTranslationRepository(),
-    devicePushNotifications: new DevicePushNotifications(new BrowserDevicePush(), new HttpPushSubscriptionRepository()),
+    loadApprovalSummary: new LoadApprovalSummary(new HttpApprovalSummaryRepository(client)),
+    translationRepository: new HttpTranslationRepository(client),
+    devicePushNotifications: new DevicePushNotifications(new BrowserDevicePush(), new HttpPushSubscriptionRepository(client)),
   };
 }
+
+export { warmSavedWorkspace };
 
 // Module-level singleton.
 const container: Container = buildContainer();
@@ -344,27 +354,6 @@ export function useContainer(): Container {
 }
 
 export function WorkspaceContainerProvider({ workspaceId, children }: { workspaceId: string; children: ReactNode }): React.ReactElement {
-  const parent = useContainer();
-  const scoped = useMemo(() => {
-    const client = workspaceHttpClient(workspaceId);
-    const projectRepository = new HttpProjectRepository(client);
-    const taskRepository = new HttpTaskRepository(client);
-    const taskAssigneeRepository = new HttpTaskAssigneeRepository(client);
-    return {
-      ...parent, projectRepository, taskRepository, taskAssigneeRepository,
-      statsRepository: new HttpStatsRepository(client),
-      recordTaskView: new RecordTaskView(new HttpRecentTaskViewRepository(client)),
-      listProjects: new ListProjects(projectRepository),
-      getProject: new GetProject(projectRepository),
-      createProject: new CreateProject(projectRepository),
-      updateProject: new UpdateProject(projectRepository),
-      reorderProjects: new ReorderProjects(projectRepository),
-      toggleProjectFavorite: new ToggleProjectFavorite(projectRepository),
-      reorderFavoriteProjects: new ReorderFavoriteProjects(projectRepository),
-      resolveDestructiveTargets: new ResolveDestructiveTargets(taskRepository),
-      mergeTasks: new MergeTasks(new HttpTaskMergeRepository(client), parent.aiPromptRepository),
-      translationRepository: new HttpTranslationRepository(client),
-    };
-  }, [parent, workspaceId]);
+  const scoped = useMemo(() => buildContainer(workspaceHttpClient(workspaceId)), [workspaceId]);
   return <ContainerCtx.Provider value={scoped}>{children}</ContainerCtx.Provider>;
 }

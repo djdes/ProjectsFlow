@@ -1,0 +1,28 @@
+---
+import { calculate, limits } from '@/lib/calculator';
+import type { tools } from '@/data/library/tools';
+interface Props { tool: typeof tools[number] }
+const { tool } = Astro.props;
+---
+<form class="calc" data-calculator={tool.slug}>
+  {tool.inputs.map((label, i) => <label>{label}
+    <input required type="number" inputmode={limits(tool.slug,i).step === 1 ? 'numeric' : 'decimal'} {...limits(tool.slug,i)} value={tool.values[i]} />
+  </label>)}
+  <output aria-live="polite">{calculate(tool.slug, tool.values)}</output>
+  <button type="reset">Вернуть пример</button>
+  <noscript>Для пересчёта включите JavaScript или используйте формулу ниже.</noscript>
+</form>
+<script>
+  import { calculate } from '@/lib/calculator';
+  for (const form of document.querySelectorAll<HTMLFormElement>('[data-calculator]')) {
+    const fields = Array.from(form.querySelectorAll('input'));
+    const output = form.querySelector('output')!;
+    const show = () => {
+      const invalid = fields.find(f => !f.validity.valid);
+      output.value = invalid ? invalid.validationMessage : calculate(form.dataset.calculator!, fields.map(f => f.valueAsNumber));
+    };
+    form.addEventListener('input', show);
+    form.addEventListener('reset', () => requestAnimationFrame(show));
+    form.addEventListener('submit', event => { event.preventDefault(); show(); });
+  }
+</script>

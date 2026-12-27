@@ -5,7 +5,7 @@ import type {
   TaskPropertyValue,
 } from '@/domain/task/TaskProperty';
 import type { TaskPropertyRepository } from '@/application/task/TaskPropertyRepository';
-import { httpClient } from './httpClient';
+import { httpClient, type HttpClient } from './httpClient';
 
 type PropertyDto = {
   id: string;
@@ -17,10 +17,12 @@ type PropertyDto = {
 };
 
 export class HttpTaskPropertyRepository implements TaskPropertyRepository {
+  constructor(private readonly client: HttpClient = httpClient) {}
+
   async list(
     projectId: string,
   ): Promise<{ properties: TaskProperty[]; values: TaskPropertyValue[] }> {
-    return httpClient.get<{ properties: PropertyDto[]; values: TaskPropertyValue[] }>(
+    return this.client.get<{ properties: PropertyDto[]; values: TaskPropertyValue[] }>(
       `/projects/${projectId}/properties`,
     );
   }
@@ -29,7 +31,7 @@ export class HttpTaskPropertyRepository implements TaskPropertyRepository {
     projectId: string,
     input: { name: string; type: TaskPropertyType; options?: TaskPropertyOption[] },
   ): Promise<TaskProperty> {
-    const res = await httpClient.post<{ property: PropertyDto }>(
+    const res = await this.client.post<{ property: PropertyDto }>(
       `/projects/${projectId}/properties`,
       input,
     );
@@ -46,7 +48,7 @@ export class HttpTaskPropertyRepository implements TaskPropertyRepository {
       type?: TaskPropertyType;
     },
   ): Promise<TaskProperty> {
-    const res = await httpClient.patch<{ property: PropertyDto }>(
+    const res = await this.client.patch<{ property: PropertyDto }>(
       `/projects/${projectId}/properties/${propertyId}`,
       patch,
     );
@@ -54,7 +56,7 @@ export class HttpTaskPropertyRepository implements TaskPropertyRepository {
   }
 
   async remove(projectId: string, propertyId: string): Promise<void> {
-    await httpClient.delete<void>(`/projects/${projectId}/properties/${propertyId}`);
+    await this.client.delete<void>(`/projects/${projectId}/properties/${propertyId}`);
   }
 
   async setValue(
@@ -63,7 +65,7 @@ export class HttpTaskPropertyRepository implements TaskPropertyRepository {
     propertyId: string,
     value: string,
   ): Promise<void> {
-    await httpClient.put<void>(
+    await this.client.put<void>(
       `/projects/${projectId}/tasks/${taskId}/properties/${propertyId}`,
       { value },
     );

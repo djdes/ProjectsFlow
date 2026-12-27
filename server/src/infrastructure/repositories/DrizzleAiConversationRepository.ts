@@ -32,6 +32,7 @@ import type {
   ListAiMessagesQuery,
   ListPendingAiConversationRunsOptions,
   ServerQueuedAiConversationRun,
+  ServerQueuedAiConversationRunRef,
 } from '../../application/ai-conversation/AiConversationRepository.js';
 import type { AiConversation } from '../../domain/ai-conversation/AiConversation.js';
 import type {
@@ -435,22 +436,30 @@ export class DrizzleAiConversationRepository implements AiConversationRepository
     return this.listClaimableRuns(inArray(aiConversationRuns.mode, [...input.modes]), input.limit);
   }
 
-  // Очередь исполнителя (диспетчера или сервера): queued либо running с истёкшим lease —
-  // исполнитель упал, run можно забрать заново.
-  private async listClaimableRuns(
+  async listQueuedRunRefsForServer(input: {
+    readonly modes: readonly AiConversationRunMode[];
+    readonly limit: number;
+  }): Promise<ServerQueuedAiConversationRunRef[]> {
+    if (input.modes.length === 0 || input.limit <= 0) return [];
+    return this.listClaimableRunRefs(inArray(aiConversationRuns.mode, [...input.modes]), input.limit);
+  }
+
+  async loadServerRunPayload(runId: string): Promise<ServerQueuedAiConversationRun | null> {
+    const items = await this.loadRunPayloads([runId]);
+    return items[0] ?? null;
+  }
+
+  private listClaimableRunRefs(
     scope: SQL | undefined,
     limit: number,
-  ): Promise<ServerQueuedAiConversationRun[]> {
-    const rows = await this.db.select({
-      run: aiConversationRuns,
-      conversationTitle: aiConversations.title,
-      ownerUserId: aiConversations.ownerUserId,
-      projectName: projects.name,
-      inputText: aiConversationMessages.body,
-    }).from(aiConversationRuns)
+  ): Promise<ServerQueuedAiConversationRunRef[]> {
+    return this.db
+      .select({
+        id: aiConversationRuns.id,
+        dispatcherUserId: aiConversationRuns.dispatcherUserId,
+      })
+      .from(aiConversationRuns)
       .innerJoin(aiConversations, eq(aiConversations.id, aiConversationRuns.conversationId))
-      .innerJoin(aiConversationMessages, eq(aiConversationMessages.id, aiConversationRuns.userMessageId))
-      .leftJoin(projects, eq(projects.id, aiConversationRuns.projectId))
       .where(and(
         scope,
         // Run, привязанный к job'у визуального редактора, исполняет и закрывает сам job.
@@ -469,6 +478,35 @@ export class DrizzleAiConversationRepository implements AiConversationRepository
       ))
       .orderBy(asc(aiConversationRuns.createdAt))
       .limit(limit);
+  }
+
+  // Очередь исполнителя (диспетчера или сервера): queued либо running с истёкшим lease —
+  // исполнитель упал, run можно забрать заново.
+  // Two-phase lookup: scan only lightweight run IDs first so empty polls never touch
+  // ai_conversation_messages.body (MEDIUMTEXT) or context_snapshot_json.
+  private async listClaimableRuns(
+    scope: SQL | undefined,
+    limit: number,
+  ): Promise<ServerQueuedAiConversationRun[]> {
+    const refs = await this.listClaimableRunRefs(scope, limit);
+    if (refs.length === 0) return [];
+    return this.loadRunPayloads(refs.map((r) => r.id));
+  }
+
+  private async loadRunPayloads(runIds: readonly string[]): Promise<ServerQueuedAiConversationRun[]> {
+    if (runIds.length === 0) return [];
+    const rows = await this.db.select({
+      run: aiConversationRuns,
+      conversationTitle: aiConversations.title,
+      ownerUserId: aiConversations.ownerUserId,
+      projectName: projects.name,
+      inputText: aiConversationMessages.body,
+    }).from(aiConversationRuns)
+      .innerJoin(aiConversations, eq(aiConversations.id, aiConversationRuns.conversationId))
+      .innerJoin(aiConversationMessages, eq(aiConversationMessages.id, aiConversationRuns.userMessageId))
+      .leftJoin(projects, eq(projects.id, aiConversationRuns.projectId))
+      .where(inArray(aiConversationRuns.id, [...runIds]))
+      .orderBy(asc(aiConversationRuns.createdAt));
     return Promise.all(rows.map(async (row) => ({
       run: toRun(row.run),
       conversationTitle: row.conversationTitle,

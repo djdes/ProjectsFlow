@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent } from 'react';
+import { memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent } from 'react';
 import { Activity, Bot, CalendarClock, Clock, Flag, FolderKanban, Languages, Loader2, Lock, MessageSquare, MoreHorizontal, Paperclip, Plus, Repeat, Rocket, RotateCcw, Link2, ShieldCheck, Tag, UploadCloud, UserPlus } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import type { TaskPropertyKey } from '@/domain/user/UiPrefs';
@@ -23,6 +23,7 @@ import { useCurrentUser } from '@/presentation/hooks/useCurrentUser';
 import { useApprovalFreeze } from '@/presentation/hooks/useApprovalFreeze';
 import { useUnreadTasks } from '@/presentation/hooks/UnreadTasksProvider';
 import { useCompletedToday } from '@/presentation/hooks/CompletedTodayProvider';
+import { useWorkerActivity } from '@/presentation/hooks/useWorkerActivity';
 import { isRalphConversationComment } from './RalphQuestionControls';
 import { LiveTab } from './LiveTab';
 import { extractClipboardFiles, isImageFile } from '@/presentation/components/attachments/files';
@@ -240,10 +241,10 @@ export function TaskDrawer({
     return () => window.clearTimeout(t);
   }, [highlightField]);
   const flashCls = flashBody
-    ? 'rounded-lg ring-2 ring-primary/60 ring-offset-2 ring-offset-background transition-shadow duration-500'
-    : 'transition-shadow duration-500';
+    ? 'rounded-lg ring-2 ring-primary/60 ring-offset-2 ring-offset-background transition-shadow duration-200'
+    : 'transition-shadow duration-200';
   const navigate = useNavigate();
-  const { topZoneHover, versionsOpen, setVersionsOpen, enterTopZone, leaveTopZone, asPageWide, toggleAsPageWide, peekMode, setPeekMode } = useDrawerChrome();
+  const { topZoneContainerRef, versionsOpen, setVersionsOpen, enterTopZone, leaveTopZone, asPageWide, toggleAsPageWide, peekMode, setPeekMode } = useDrawerChrome();
   const { animations } = useMotion();
   // Фиксируем «юзер открыл задачу» — единая точка для всех мест, где открывается drawer
   // (доска, личный верхний блок, блок «Недавнее»). Только edit-mode с реальной задачей; раз на
@@ -393,7 +394,8 @@ export function TaskDrawer({
       /* localStorage недоступен */
     }
   }, [activeTab]);
-  // Есть ли running LIVE-сессия (бейдж 🔴 на триггере вкладки). LiveTab сообщает через колбэк.
+  // Есть ли running LIVE-сессия (бейдж 🔴 на триггере вкладки). Когда вкладка LIVE не открыта,
+  // LiveTab не монтируется — статус сообщает лёгкий TaskLiveRunningObserver через useWorkerActivity.
   const [liveRunning, setLiveRunning] = useState(false);
   // Кол-во комментариев — свёрнуто в триггер «Обсуждение · N». TaskCommentsSection сообщает.
   const [commentCount, setCommentCount] = useState(0);
@@ -935,6 +937,7 @@ export function TaskDrawer({
   // В asPage (отдельная страница) ресайз не нужен — фиксированная центрированная колонка.
   // В center-peek (модальное окно по центру) ресайз тоже выключен — фиксированный размер.
   const resizeEnabled = !asPage && peekMode === 'right' && isDesktop && isFinePointer;
+  const drawerBoxRef = useRef<HTMLDivElement | null>(null);
   const { width, dragging, isSplit: isSplitRaw, onHandlePointerDown } =
     useResizableWidth(
       resizeEnabled,
@@ -947,10 +950,11 @@ export function TaskDrawer({
       },
       // Клик по границе (без тяги) — закрыть окно.
       () => handleClose(),
+      drawerBoxRef,
     );
   // В asPage — всегда одна центрированная колонка (Notion-style страница), без split.
   const isSplit = asPage ? false : isSplitRaw;
-  const { renderCloseButton, renderMaximizeButton, renderPageWidthToggle, renderTopHoverControls } = createDrawerHeaderControls({ state, asPage, isDesktop, navigate, handleClose, asPageWide, toggleAsPageWide, peekMode, setPeekMode, topZoneHover, onPrev, onNext });
+  const { renderCloseButton, renderMaximizeButton, renderPageWidthToggle, renderTopHoverControls } = createDrawerHeaderControls({ state, asPage, isDesktop, navigate, handleClose, asPageWide, toggleAsPageWide, peekMode, setPeekMode, onPrev, onNext });
 
   // E1: окно задачи — ОВЕРЛЕЙ поверх страницы. Ширину в главный <main> больше НЕ публикуем
   // (всегда 0), поэтому страница не сужается и крошки/обложка не «дёргаются» при ресайзе окна.
@@ -1081,9 +1085,30 @@ export function TaskDrawer({
 
   // Окно — чистый ОВЕРЛЕЙ (point 1): на главном экране ничего не сдвигаем, поэтому ширину
   // окна в --pf-drawer-open-w НЕ публикуем (держим 0) — плашка «проект опубликован» не съезжает.
-  const setDrawerBox = useCallback((): void => {
+  const setDrawerBox = useCallback((el: HTMLDivElement | null): void => {
+    drawerBoxRef.current = el;
     document.documentElement.style.setProperty('--pf-drawer-open-w', '0px');
   }, []);
+  const handleReplyFromComments = useCallback(
+    (commentId: string, authorName: string, quotedText: string | null) => {
+      if (!openTaskIdRef.current) return;
+      setReplyDraft({
+        taskId: openTaskIdRef.current,
+        userId: currentUser?.id ?? null,
+        commentId,
+        authorName,
+        quotedText,
+      });
+    },
+    [currentUser?.id],
+  );
+  const handleTopZoneHoverChange = useCallback(
+    (enter: boolean) => {
+      if (enter) enterTopZone();
+      else leaveTopZone();
+    },
+    [enterTopZone, leaveTopZone],
+  );
 
   return (
     <DrawerShell
@@ -1097,10 +1122,10 @@ export function TaskDrawer({
       onOpenChange={(open) => !open && handleClose()}
       contentClassName={cn(
         'grid gap-0 overflow-hidden p-0 grid-rows-[minmax(0,1fr)]',
-        // center-peek: фиксированное окно по центру (85vh, читаемая ширина). side-peek: во всю
+        // center-peek: фиксированное окно по центру (85dvh, читаемая ширина). side-peek: во всю
         // высоту, у правого края, ресайзится.
         peekMode === 'center' && !asPage
-          ? 'h-[85vh] max-h-[85vh] w-[min(92vw,900px)]'
+          ? 'h-[85dvh] max-h-[85dvh] w-[min(92vw,900px)]'
           : 'h-dvh w-full sm:max-w-[900px]',
         dragging && '!transition-none',
       )}
@@ -1145,7 +1170,7 @@ export function TaskDrawer({
           // SheetContent). isSplit (широкая ширина) → две колонки: задача слева,
           // обсуждение справа, серый разделитель между; иначе — привычный стек
           // (шапка сверху, ниже центрированный переключатель + комменты + композер).
-          <div className="relative flex h-full min-h-0 flex-col overflow-hidden [--pf-drawer-px:1rem] sm:[--pf-drawer-px:3.25rem] lg:[--pf-drawer-px:4rem]">
+          <div ref={topZoneContainerRef} className="relative flex h-full min-h-0 flex-col overflow-hidden [--pf-drawer-px:1rem] sm:[--pf-drawer-px:3.25rem] lg:[--pf-drawer-px:4rem]">
             {/* #3: верхняя панель + плашка — ОБЩАЯ ШАПКА НА ВСЮ ШИРИНУ окна (над обоими
                 столбцами в split), поэтому в split-режиме плашка идёт через оба столбца, а
                 кнопки закрыть/развернуть/статус — по всей ширине шапки. В asPage этой шапки
@@ -1208,8 +1233,7 @@ export function TaskDrawer({
                 coverPosition={task.coverPosition}
                 canEdit={canEdit}
                 onSave={saveMedia}
-                hovered={topZoneHover}
-                onHoverChange={(enter) => (enter ? enterTopZone() : leaveTopZone())}
+                onHoverChange={handleTopZoneHoverChange}
                 revealOnPhone={editingTextOf === task.id}
               />
 
@@ -1588,40 +1612,50 @@ export function TaskDrawer({
                     onCommentDeleted={notifyChanged}
                     scrollToCommentId={scrollToCommentId}
                     commentNavigationKey={commentNavigationKey}
-                    onReply={(commentId, authorName, quotedText) =>
-                      setReplyDraft({ taskId: task.id, userId: currentUser?.id ?? null, commentId, authorName, quotedText })
-                    }
+                    onReply={handleReplyFromComments}
                     frozen={frozenByApproval}
                   />
                 </div>
               </TabsContent>
 
-              {/* LIVE — лента воркера. Свой scroll-контейнер внутри LiveTab. forceMount —
-                  чтобы live-стрим/бейдж работали даже на скрытой вкладке. */}
+              {/* Пока вкладка LIVE не открыта, LiveTab не монтируется — статус воркера для
+                  бейджа 🔴 и CancelWorkButton читает лёгкий общий useWorkerActivity. */}
+              {activeTab !== 'live' && (
+                <TaskLiveRunningObserver
+                  projectId={task.projectId}
+                  taskId={task.id}
+                  onChange={setLiveRunning}
+                />
+              )}
+
+              {/* LIVE — лента воркера. Монтируется лениво только когда вкладка активна
+                  (без лишнего 3-го ProseMirror-редактора, 5s polling и дублирующего listComments);
+                  бейдж 🔴 на заголовке вкладки ведёт лёгкий useWorkerActivity. */}
               <TabsContent
                 value="live"
-                forceMount
                 className={cn(
                   'flex flex-col data-[state=inactive]:hidden',
                   isSplit && 'min-h-0 overflow-hidden',
                 )}
               >
-                <LiveTab
-                  task={task}
-                  onTaskUpdated={setModeResult}
-                  onApprovalReturned={canEdit ? applyApprovalReturn : undefined}
-                  fillHeight={isSplit}
-                  canEdit={canEdit}
-                  active={activeTab === 'live'}
-                  backlogTail={backlogTail}
-                  todoTail={todoTail}
-                  onRunningChange={setLiveRunning}
-                  onCommentCreated={(c) => {
-                    onCommentCreatedRef.current?.(c);
-                    notifyChanged();
-                  }}
-                  onTaskChanged={() => notifyChanged()}
-                />
+                {activeTab === 'live' && (
+                  <LiveTab
+                    task={task}
+                    onTaskUpdated={setModeResult}
+                    onApprovalReturned={canEdit ? applyApprovalReturn : undefined}
+                    fillHeight={isSplit}
+                    canEdit={canEdit}
+                    active={activeTab === 'live'}
+                    backlogTail={backlogTail}
+                    todoTail={todoTail}
+                    onRunningChange={setLiveRunning}
+                    onCommentCreated={(c) => {
+                      onCommentCreatedRef.current?.(c);
+                      notifyChanged();
+                    }}
+                    onTaskChanged={() => notifyChanged()}
+                  />
+                )}
               </TabsContent>
               </Tabs>
 
@@ -1926,12 +1960,28 @@ export function TaskDrawer({
   );
 }
 
+function TaskLiveRunningObserver({
+  projectId,
+  taskId,
+  onChange,
+}: {
+  projectId: string;
+  taskId: string;
+  onChange: (running: boolean) => void;
+}): null {
+  const running = useWorkerActivity(projectId, taskId);
+  useEffect(() => {
+    onChange(Boolean(running));
+  }, [running, onChange]);
+  return null;
+}
+
 // =========================================================
 // Comments — список + inline-edit + удаление + бокс «новый комментарий». Старые сверху,
 // новые снизу (chat-style). Каждое сообщение — клик по тексту → textarea для редактирования.
 // =========================================================
 
-function TaskCommentsSection({
+const TaskCommentsSection = memo(function TaskCommentsSection({
   projectId,
   taskId,
   // External composer (footer of TaskDrawer). When provided, the section
@@ -1995,16 +2045,28 @@ function TaskCommentsSection({
         if (!cancelled && request === sequence) setLoading(false);
       });
     };
+    let reloadTimer: number | null = null;
+    const scheduleReload = (): void => {
+      if (reloadTimer !== null) window.clearTimeout(reloadTimer);
+      reloadTimer = window.setTimeout(() => {
+        reloadTimer = null;
+        reload();
+      }, 200);
+    };
     const onChanged = (event: Event): void => {
-      const detail = (event as CustomEvent<{ projectId?: string }>).detail;
-      if (event.type === TASK_CHANGED_EVENT && detail?.projectId !== projectId) return;
-      reload();
+      const detail = (event as CustomEvent<{ projectId?: string; taskId?: string }>).detail;
+      if (event.type === TASK_CHANGED_EVENT) {
+        if (detail?.projectId !== projectId) return;
+        if (detail.taskId && detail.taskId !== taskId) return;
+      }
+      scheduleReload();
     };
     reload();
     window.addEventListener(TASK_CHANGED_EVENT, onChanged);
     window.addEventListener(REALTIME_CONNECTED_EVENT, onChanged);
     return () => {
       cancelled = true;
+      if (reloadTimer !== null) window.clearTimeout(reloadTimer);
       window.removeEventListener(TASK_CHANGED_EVENT, onChanged);
       window.removeEventListener(REALTIME_CONNECTED_EVENT, onChanged);
     };
@@ -2041,20 +2103,20 @@ function TaskCommentsSection({
     return () => window.clearTimeout(t);
   }, [loading, comments, scrollToCommentId, commentNavigationKey]);
 
-  const handleUpdated = (updated: TaskComment): void => {
+  const handleUpdated = useCallback((updated: TaskComment): void => {
     setComments((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
-  };
+  }, []);
 
-  const handleDeleted = (id: string): void => {
+  const handleDeleted = useCallback((id: string): void => {
     setComments((prev) => prev.filter((c) => c.id !== id));
     onCommentDeleted?.();
-  };
+  }, [onCommentDeleted]);
 
-  const handleCreated = (created: TaskComment): void => {
+  const handleCreated = useCallback((created: TaskComment): void => {
     setComments((prev) => [...prev, created]);
     // Ответ или комментарий из встроенного композера — тоже сразу на виду.
     revealNewItem(`comment-${created.id}`);
-  };
+  }, []);
 
   // Expose for external composer (footer of TaskDrawer).
   useEffect(() => {
@@ -2065,11 +2127,22 @@ function TaskCommentsSection({
       };
     }
     return undefined;
-  }, [onCommentCreatedRef]);
+  }, [onCommentCreatedRef, handleCreated]);
 
   // Вопросы диспетчера и служебные ответы живут во вкладке LIVE. В обсуждении
   // остаются только человеческие комментарии, поэтому системный Q&A не дублируется.
-  const discussionComments = comments.filter((comment) => !isRalphConversationComment(comment));
+  const discussionComments = useMemo(
+    () => comments.filter((comment) => !isRalphConversationComment(comment)),
+    [comments],
+  );
+  const commentsById = useMemo(
+    () => new Map(comments.map((c) => [c.id, c])),
+    [comments],
+  );
+  const membersById = useMemo(
+    () => new Map(members.map((m) => [m.userId, m])),
+    [members],
+  );
 
   // Сообщаем drawer'у число комментариев (после загрузки) — для триггера «Обсуждение · N».
   useEffect(() => {
@@ -2092,12 +2165,13 @@ function TaskCommentsSection({
               taskId={taskId}
               comment={c}
               members={members}
+              membersById={membersById}
               onUpdated={handleUpdated}
               onDeleted={handleDeleted}
               onReply={frozen ? undefined : onReply}
               frozen={frozen}
               replyParent={
-                c.replyToCommentId ? (comments.find((x) => x.id === c.replyToCommentId) ?? null) : null
+                c.replyToCommentId ? (commentsById.get(c.replyToCommentId) ?? null) : null
               }
               onNavigateToComment={flashComment}
             />
@@ -2105,7 +2179,7 @@ function TaskCommentsSection({
         </ul>
       ) : (
         // Мобайл — компактнее (иначе огромная пустота над композером); десктоп — выше/по центру.
-        <CommentsEmptyState className="min-h-[180px] py-6 sm:min-h-[40vh] sm:py-10" />
+        <CommentsEmptyState className="min-h-[180px] py-6 sm:min-h-[40dvh] sm:py-10" />
       )}
 
       {!onCommentCreatedRef && (
@@ -2118,7 +2192,7 @@ function TaskCommentsSection({
       )}
     </div>
   );
-}
+});
 
 // =========================================================
 

@@ -1,24 +1,6 @@
 import type { DigestSettingsRepository } from '../../application/digest/DigestSettingsRepository.js';
 import type { SendDailyDigest } from '../../application/digest/SendDailyDigest.js';
-
-// «Сейчас» в Europe/Moscow → { hour 0..23, minute 0..59, date 'YYYY-MM-DD' }.
-function mskNow(at: Date): { hour: number; minute: number; date: string } {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Europe/Moscow',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).formatToParts(at);
-  const get = (t: string): string => parts.find((p) => p.type === t)?.value ?? '';
-  return {
-    hour: Number(get('hour')) % 24, // некоторые среды дают "24" для полуночи
-    minute: Number(get('minute')),
-    date: `${get('year')}-${get('month')}-${get('day')}`,
-  };
-}
+import { mskNow } from './mskClock.js';
 
 // Серверный планировщик ежедневной сводки. Тик раз в минуту: для каждого проекта с
 // включённой сводкой — если МSK-время уже наступило и сегодня ещё не слали, отправляет
@@ -43,6 +25,7 @@ export class DailyDigestScheduler {
     this.timer = setInterval(() => {
       void this.tick().catch((e) => console.warn('[daily-digest] tick error', e));
     }, 60_000);
+    this.timer.unref();
     void this.tick().catch((e) => console.warn('[daily-digest] tick error', e));
   }
 

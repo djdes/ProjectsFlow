@@ -112,7 +112,7 @@ export function ProjectCoverPicker({
         )}
 
         {/* Галерея: арт-обложки + одноцветные градиенты (всё — чистый CSS) */}
-        <TabsContent value="gallery" className="max-h-[50vh] space-y-3 overflow-y-auto p-3">
+        <TabsContent value="gallery" className="max-h-[50dvh] space-y-3 overflow-y-auto p-3">
           <div>
             <p className="mbe-1.5 text-2xs font-medium text-muted-foreground">
               Обложки

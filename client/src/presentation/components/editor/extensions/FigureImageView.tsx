@@ -63,7 +63,7 @@ export function FigureImageView({ node, deleteNode }: NodeViewProps): React.Reac
             onClick={() => {
               if (!uploading) setLightbox(true);
             }}
-            className={`my-0 block max-h-[70vh] max-w-full rounded-xl border border-border object-contain ${
+            className={`my-0 block max-h-[70dvh] max-w-full rounded-xl border border-border object-contain ${
               uploading ? 'cursor-grabbing opacity-90' : 'cursor-grab active:cursor-grabbing'
             }`}
           />
@@ -108,7 +108,7 @@ export function FigureImageView({ node, deleteNode }: NodeViewProps): React.Reac
             <img
               src={displaySrc}
               alt=""
-              className="max-h-[90vh] max-w-[92vw] object-contain"
+              className="max-h-[90dvh] max-w-[92vw] object-contain"
               onClick={(event) => event.stopPropagation()}
             />
             <DialogPrimitive.Close

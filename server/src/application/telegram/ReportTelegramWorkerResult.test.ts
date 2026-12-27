@@ -382,3 +382,26 @@ test('смешанная группа: задача воркеру (подпис
     else process.env.TELEGRAM_ORIGIN_SIGNING_KEY = saved;
   }
 });
+
+test('outbox reconciliation runs on startup and every 5 minutes, while 15s ticks only poll due rows', async () => {
+  const h = harness();
+  let recoverableCalls = 0;
+  const origListRecoverable = h.outbox.listRecoverable.bind(h.outbox);
+  h.outbox.listRecoverable = async (now, limit) => {
+    recoverableCalls += 1;
+    return origListRecoverable(now, limit);
+  };
+
+  await h.service.deliverPending();
+  assert.equal(recoverableCalls, 1, 'startup pass reconciles');
+
+  h.advance(15_000);
+  await h.service.deliverPending();
+  h.advance(4 * 60_000);
+  await h.service.deliverPending();
+  assert.equal(recoverableCalls, 1, '15s polls within 5 minutes skip listRecoverable');
+
+  h.advance(60_000);
+  await h.service.deliverPending();
+  assert.equal(recoverableCalls, 2, 'reconciles again once 5 minutes have elapsed');
+});

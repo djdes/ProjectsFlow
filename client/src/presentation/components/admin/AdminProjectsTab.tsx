@@ -9,7 +9,7 @@ import type { AdminProject } from '@/application/admin/AdminRepository';
 import { useContainer } from '@/infrastructure/di/container';
 import { getInitials } from '@/presentation/layout/projectIcons';
 import { ADMIN_LIST_CLASS, AdminEmpty, AdminError, AdminLoading, errorText } from './AdminState';
-import { pluralRu } from './mailing/mailingFormat';
+import { plural } from '@/lib/i18n/runtime';
 
 // Статус проекта приходит кодом ('active' …) — в интерфейсе показываем по-русски.
 const PROJECT_STATUS_LABEL: Record<AdminProject['status'], string> = {
@@ -61,7 +61,7 @@ export function AdminProjectsTab(): React.ReactElement {
             placeholder="Проект, владелец или репозиторий" className="ps-8" />
         </div>
         <p className="text-meta tabular-nums text-muted-foreground" aria-live="polite">
-          {shown} {pluralRu(shown, 'проект', 'проекта', 'проектов')}
+          {shown} {plural(shown, 'проект', 'проекта', 'проектов')}
         </p>
       </div>
       {groups.length === 0 && <AdminEmpty icon={Search} title="Ничего не найдено">Измените запрос поиска.</AdminEmpty>}
