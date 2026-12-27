@@ -696,8 +696,9 @@ function getRoutes(state, workspaceId = WORKSPACE_ID) {
     // Admin «Пользователи»: the list and the deletion summary of the confirm dialog.
     [/^\/admin\/seo\/health$/, () => json({ providers: ['metrika','topvisor','webmaster'], summaries:state.seoSummaries ?? [],
       analytics:{ym:'12345',ga:'',googleTag:false,yandexTag:true}, builtAt: '2026-12-01T10:00:00.000Z', pages: [
-      { path: '/features/', title: 'Возможности ProjectsFlow', h1: 'Возможности', description:'Тест', schemas:['CollectionPage'], bytes:1234, links:[], warnings:[] },
-      { path: '/blog/', title: 'Журнал ProjectsFlow', h1: 'Журнал', description:'Тест', schemas:['CollectionPage'], bytes:1234, links:[], warnings:['Повтор описания'] },
+      { path: '/', title: 'Главная ProjectsFlow', h1: 'Главная', description:'Главная', schemas:['WebSite'], bytes:1234, links:['/features/','/blog/'], warnings:[] },
+      { path: '/features/', title: 'Возможности ProjectsFlow', h1: 'Возможности', description:'Тест', schemas:['CollectionPage'], bytes:1234, links:['/'], warnings:[] },
+      { path: '/blog/', title: 'Журнал ProjectsFlow', h1: 'Журнал', description:'Тест', schemas:['CollectionPage'], bytes:1234, links:['/','/features/'], warnings:['Повтор описания'] },
     ] })],
     [/^\/admin\/seo\/articles$/, () => json({ articles: state.seoArticles ?? [], visible: [] })],
     [/^\/admin\/seo\/records\/([a-z]+)$/, m => json({providers:[],rows:m[1] === 'positions' ? [

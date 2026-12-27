@@ -5,6 +5,7 @@ import BaseLayout from '@/layouts/BaseLayout.astro';
 import { readingMinutes, formatDate } from '@/lib/blog';
 import { breadcrumbs } from '@/lib/seo';
 import { nbspDash } from '@/lib/typo';
+import { readingLinks } from '@/data/library/reading';
 
 const appBase = (import.meta.env.PUBLIC_APP_URL ?? '').replace(/\/+$/, '');
 
@@ -14,6 +15,7 @@ export async function getStaticPaths() {
 }
 
 const { post } = Astro.props;
+const materials = readingLinks('blog/' + post.id);
 const { Content, headings } = await render(post);
 
 const minutes = readingMinutes(post.body ?? '');
@@ -160,6 +162,10 @@ const jsonLd = {
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         <article class="lg:col-span-8 rounded-[32px] p-7 sm:p-11 bg-[#13061f]/90 border border-white/15 backdrop-blur-xl shadow-2xl post__content">
           <Content />
+          {materials.length > 0 && <nav aria-label="Материалы к статье" class="grid gap-3 border-t border-white/15 pt-5">
+            <strong>Материалы к статье</strong>
+            {materials.map(link => <a data-resource-link href={link.href}>{link.title} ↗</a>)}
+          </nav>}
         </article>
 
         {

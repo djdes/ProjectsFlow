@@ -32,6 +32,14 @@ export const seoScenarios = [{
       await p.getByText('Счётчики и поисковые системы', {exact:true}).click();
     });
     await t.step('отбор страниц', async () => {
+      const weak = p.getByLabel('Мало ссылок или нет пути с главной · 1');
+      await weak.check();
+      t.assert(await p.locator('summary').filter({ hasText:'Возможности ProjectsFlow' }).count() === 0, 'остались страницы с двумя источниками');
+      await p.locator('summary').filter({ hasText:'Журнал ProjectsFlow' }).click();
+      await t.visible(p.getByText('Переходов с главной — 1'), 'глубина журнала');
+      await p.getByText('Ссылаются страницы · 1').click();
+      await t.visible(p.getByRole('link',{name:'/ ↗',exact:true}), 'источник перехода');
+      await weak.uncheck();
       await p.getByLabel('Только с замечаниями').check();
       await t.visible(p.getByText('Повтор описания'), 'дубль');
       t.assert(await p.locator('summary').filter({ hasText:'Возможности ProjectsFlow' }).count() === 0, 'остались страницы без замечаний');

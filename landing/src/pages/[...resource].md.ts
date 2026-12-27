@@ -1,7 +1,8 @@
 import type { APIRoute, GetStaticPaths } from 'astro';
 import { SITE_URL } from '@/data/site';
 import { PLANS, formatRub } from '@/data/pricing';
-import { libraryPaths, relatedTitles, sections, type Entry } from '@/data/library';
+import { libraryPaths, sections, type Entry } from '@/data/library';
+import { readingLinks } from '@/data/library/reading';
 
 export const getStaticPaths: GetStaticPaths = () => libraryPaths.map(path => ({
   params: { resource:path.slice(1,-1) },
@@ -25,17 +26,18 @@ function content(resource: string): string[] {
     '# ' + section.title, '', section.description, '',
     ...section.entries.map(e => `- [${e.title}](${SITE_URL}/${id}/${e.slug}/) — ${e.description}`),
   ];
-  return entryLines(section.entries.find(e => e.slug === slug)!);
+  return entryLines(resource, section.entries.find(e => e.slug === slug)!);
 }
 
-function entryLines(page: Entry): string[] {
+function entryLines(resource: string, page: Entry): string[] {
   return [
     '# ' + page.title, '', page.description, '',
     ...('baseline' in page ? [page.baseline, '', `[Описание сервиса](${page.source})`, ''] : []),
     '## Пример', '', page.example, '',
     ...('steps' in page ? [...page.steps.map((s,i) => `${i + 1}. ${s}`), ''] : []),
     '## Самопроверка', '', page.check, '',
-    `[${relatedTitles.get(page.related)}](${SITE_URL}/${page.related}/)`,
+    '## По теме', '',
+    ...readingLinks(resource, page.related).map(link => `- [${link.title}](${SITE_URL}${link.href})`),
   ];
 }
 

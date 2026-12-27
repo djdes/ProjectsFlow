@@ -1,4 +1,35 @@
-import type { Observation } from '@/domain/seo';
+import type { AuditPage, Observation } from '@/domain/seo';
+
+// Count source pages, not occurrences of a navigation link. Only follow links to live pages.
+export function siteLinks(pages: Pick<AuditPage,'path'|'links'>[]) {
+  const index = new Map(pages.map(page => [page.path, {
+    sources: [] as string[], outgoing: new Set<string>(), depth: null as number | null,
+  }]));
+  let total = 0;
+  for (const page of pages) {
+    const source = index.get(page.path)!;
+    for (const path of page.links) {
+      const target = index.get(path);
+      if (!target || path === page.path || source.outgoing.has(path)) continue;
+      target.sources.push(page.path);
+      source.outgoing.add(path);
+      total++;
+    }
+  }
+  const root = index.get('/');
+  if (root) root.depth = 0;
+  const queue = root ? [root] : [];
+  for (const page of queue) {
+    for (const path of page.outgoing) {
+      const next = index.get(path)!;
+      if (next.depth != null) continue;
+      next.depth = page.depth! + 1;
+      queue.push(next);
+    }
+  }
+  const weak = [...index.values()].filter(p => p.sources.length < 2 || p.depth === null).length;
+  return { index, total, weak };
+}
 
 export type Rank = Extract<Observation, {kind:'positions'}>;
 type Placement = Extract<Observation, {kind:'links'}>;

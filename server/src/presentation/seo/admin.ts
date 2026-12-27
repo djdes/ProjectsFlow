@@ -29,13 +29,28 @@ export function seoRouter(seo: SeoService) {
     await seo.initialize();
     const audit = await seo.files.audit();
     const posts = seo.published();
-    const editorial = posts.map(p => ({
-      path: articlePath(p), h1: p.title, title: p.title + ' · ProjectsFlow', description: p.description,
-      links: p.locale === 'en' ? ['/en/blog/', '/en/'] : ['/blog/', '/'], schemas: ['BlogPosting', 'BreadcrumbList'],
-      bytes: Buffer.byteLength(renderArticle(p, posts.filter(v => v.slug === p.slug))),
-    }));
+    const translations = new Map<string, (typeof posts)[number][]>();
+    for (const post of posts) {
+      const variants = translations.get(post.slug) ?? [];
+      variants.push(post);
+      translations.set(post.slug, variants);
+    }
+    const editorial = posts.map(p => {
+      const variants = translations.get(p.slug)!;
+      const home = p.locale === 'en' ? '/en/' : '/';
+      return {
+        path: articlePath(p), h1: p.title, title: p.title + ' · ProjectsFlow', description: p.description,
+        links: [home + 'blog/', home, ...variants.filter(v => v !== p).map(articlePath)], schemas: ['BlogPosting', 'BreadcrumbList'],
+        bytes: Buffer.byteLength(renderArticle(p, variants)),
+      };
+    });
+    const catalog = audit.pages.map(page => {
+      if (page.path !== '/blog/' && page.path !== '/en/blog/') return page;
+      const locale = page.path === '/blog/' ? 'ru' : 'en';
+      return { ...page, links: [...page.links, ...posts.filter(p => p.locale === locale).map(articlePath)] };
+    });
     const check = seo.check?.status();
-    const pages = diagnose([...audit.pages, ...editorial]).map(page => {
+    const pages = diagnose([...catalog, ...editorial]).map(page => {
       const probe = check?.results[page.path];
       return { ...page, probe, warnings: [...page.warnings, ...(probe?.warnings ?? [])] };
     });

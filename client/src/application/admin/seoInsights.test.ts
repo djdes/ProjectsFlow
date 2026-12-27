@@ -1,7 +1,26 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { linkCalendar, rankHistory, type Rank } from './seoInsights';
+import { linkCalendar, rankHistory, siteLinks, type Rank } from './seoInsights';
 import type { Observation } from '@/domain/seo';
+
+test('site graph counts distinct sources, shortest paths, and unreachable cycles', () => {
+  const graph = siteLinks([
+    { path:'/', links:['/','/a/','/b/','/b/','/missing/'] },
+    { path:'/a/', links:['/b/','/c/'] },
+    { path:'/b/', links:['/a/','/a/','/c/'] },
+    { path:'/c/', links:['/','/c/'] },
+    { path:'/d/', links:['/e/'] },
+    { path:'/e/', links:['/d/'] },
+  ]);
+  assert.equal(graph.total,9);
+  assert.equal(graph.weak,3);
+  assert.equal(graph.index.get('/')?.depth,0);
+  assert.equal(graph.index.get('/b/')?.depth,1);
+  assert.equal(graph.index.get('/c/')?.depth,2);
+  assert.equal(graph.index.get('/d/')?.depth,null);
+  assert.deepEqual(graph.index.get('/a/')?.sources,['/','/b/']);
+  assert.equal(graph.index.has('/missing/'),false);
+});
 
 test('movement compares the last two measurements per search phrase, region and source', () => {
   const one: Rank = {kind:'positions',provider:'topvisor',region:'2',query:'запрос',date:'2026-03-15',page:'/a/',position:9};

@@ -2,7 +2,8 @@
 import Library from '@/layouts/Library.astro';
 import Calculator from '@/components/Calculator.astro';
 import { SITE_URL } from '@/data/site';
-import { sections, relatedTitles, type Section, type Entry } from '@/data/library';
+import { sections, type Section, type Entry } from '@/data/library';
+import { readingLinks } from '@/data/library/reading';
 
 export function getStaticPaths() {
   return sections.flatMap(section => section.entries.map(entry => ({
@@ -26,8 +27,7 @@ const headings: Record<string, string> = {
   tools: 'Формула расчёта', templates: 'Заготовка для задачи', solutions: 'Как организовать работу',
   knowledge: 'Порядок действий', compare: 'Как провести пилот', features: 'Как попробовать',
 };
-const related = relatedTitles.get(page.related);
-if (!related) throw new Error('Unknown related page: ' + page.related);
+const related = readingLinks(`${s.id}/${page.slug}`, page.related);
 ---
 <Library title={page.title} description={page.description} trail={[[s.name, `/${s.id}/`], [page.title, path]]} schema={schema}>
   <article>
@@ -56,7 +56,7 @@ if (!related) throw new Error('Unknown related page: ' + page.related);
     </div>
     <aside>
       <span class="marker">По теме</span>
-      <a href={`/${page.related}/`}>{related} ↗</a>
+      {related.map(link => <a data-resource-link href={link.href}>{link.title} ↗</a>)}
       <a href={`/${s.id}/`}>Раздел «{s.name}» →</a>
       <a href="/resources/">Все материалы →</a>
     </aside>

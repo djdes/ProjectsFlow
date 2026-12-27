@@ -1173,6 +1173,14 @@ async function library({page, check, baseUrl}) {
   await page.goto(baseUrl + '/blog/');
   const cta = page.locator('header a[data-auth-authed]');
   check('из журнала в приложение без 404', await cta.isVisible() && await cta.getAttribute('href') === '/');
+    await page.goto(baseUrl + '/blog/ai-vorkery-delegirovanie/');
+    const material = page.locator('a[data-resource-link][href="/knowledge/worker-review/"]');
+    check('у статьи виден переход к проверке работы ИИ', await material.isVisible() && await fits());
+    await material.click();
+    check('открылась инструкция к статье', new URL(page.url()).pathname === '/knowledge/worker-review/' && await fits());
+    await page.goto(baseUrl + '/features/kanban/');
+    await page.locator('a[data-resource-link][href="/compare/trello/"]').click();
+    check('сравнение доступно из описания доски', new URL(page.url()).pathname === '/compare/trello/' && await fits());
 }
 
 async function analyticsConsent({page, check, baseUrl}) {
