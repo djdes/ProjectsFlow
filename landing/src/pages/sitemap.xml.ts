@@ -1,9 +1,10 @@
 // Карта сайта для поисковиков: главная (/ и /en/), список блога (/blog/ и /en/blog/)
 // с xhtml:link hreflang и все статьи (с lastmod по дате).
 import type { APIRoute } from 'astro';
-import { getCollection } from 'astro:content';
+import { publishedPosts } from '@/lib/posts';
 
-const SITE = 'https://projectsflow.ru';
+import { SITE_URL as SITE } from '@/data/site';
+import { libraryPaths } from '@/data/library';
 
 interface AlternateLink {
   readonly hreflang: string;
@@ -12,15 +13,12 @@ interface AlternateLink {
 
 interface SitemapEntry {
   readonly loc: string;
-  readonly priority: string;
   readonly lastmod?: string;
   readonly alternates?: readonly AlternateLink[];
 }
 
 export const GET: APIRoute = async () => {
-  const posts = (await getCollection('blog', ({ data }) => !data.draft)).sort(
-    (a, b) => b.data.date.valueOf() - a.data.date.valueOf(),
-  );
+  const posts = await publishedPosts();
 
   const homeAlternates: readonly AlternateLink[] = [
     { hreflang: 'ru', href: `${SITE}/` },
@@ -35,13 +33,13 @@ export const GET: APIRoute = async () => {
   ];
 
   const urls: SitemapEntry[] = [
-    { loc: `${SITE}/`, priority: '1.0', alternates: homeAlternates },
-    { loc: `${SITE}/en/`, priority: '1.0', alternates: homeAlternates },
-    { loc: `${SITE}/blog/`, priority: '0.8', alternates: blogAlternates },
-    { loc: `${SITE}/en/blog/`, priority: '0.8', alternates: blogAlternates },
+    { loc: `${SITE}/`, alternates: homeAlternates },
+    { loc: `${SITE}/en/`, alternates: homeAlternates },
+    { loc: `${SITE}/blog/`, alternates: blogAlternates },
+    { loc: `${SITE}/en/blog/`, alternates: blogAlternates },
+    ...libraryPaths.map((path) => ({ loc: SITE + path })),
     ...posts.map((p) => ({
       loc: `${SITE}/blog/${p.id}/`,
-      priority: '0.7',
       lastmod: p.data.date.toISOString().slice(0, 10),
     })),
   ];
@@ -53,7 +51,7 @@ ${urls
     const alts = (u.alternates ?? [])
       .map((a) => `<xhtml:link rel="alternate" hreflang="${a.hreflang}" href="${a.href}" />`)
       .join('');
-    return `  <url><loc>${u.loc}</loc>${u.lastmod ? `<lastmod>${u.lastmod}</lastmod>` : ''}${alts}<changefreq>weekly</changefreq><priority>${u.priority}</priority></url>`;
+    return `  <url><loc>${u.loc}</loc>${u.lastmod ? `<lastmod>${u.lastmod}</lastmod>` : ''}${alts}</url>`;
   })
   .join('\n')}
 </urlset>

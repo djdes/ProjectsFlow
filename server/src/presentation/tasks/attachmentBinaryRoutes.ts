@@ -97,9 +97,19 @@ export function attachmentBinaryRouter(deps: Deps): Router {
   router.get('/:id', gate, async (req: Request, res: Response, next: NextFunction) => {
     try {
       const id = req.params['id'] as string;
-      const { attachment, data } = res.locals['signedAttachment']
-        ? await deps.getAttachment.executeSigned(id)
-        : await deps.getAttachment.execute(req.user!.id, id);
+      const isSigned = Boolean(res.locals['signedAttachment']);
+      const resolved =
+        isSigned && typeof deps.getAttachment.executeSignedBinary === 'function'
+          ? await deps.getAttachment.executeSignedBinary(id)
+          : !isSigned && typeof deps.getAttachment.executeBinary === 'function'
+            ? await deps.getAttachment.executeBinary(req.user!.id, id)
+            : {
+                kind: 'buffer' as const,
+                ...(isSigned
+                  ? await deps.getAttachment.executeSigned(id)
+                  : await deps.getAttachment.execute(req.user!.id, id)),
+              };
+      const { attachment } = resolved;
 
       // Любой тип файла разрешён к загрузке, поэтому отдаём безопасно:
       // - nosniff, чтобы браузер не «угадывал» MIME (анти-XSS на same-origin).
@@ -118,8 +128,21 @@ export function attachmentBinaryRouter(deps: Deps): Router {
       );
       res.setHeader('Cache-Control', 'private, max-age=31536000, immutable');
 
+      const size = resolved.kind === 'stream' ? resolved.sizeBytes : resolved.data.data.byteLength;
+      const pipeStream = (range?: ByteRange): void => {
+        if (resolved.kind !== 'stream') return;
+        const stream = resolved.openStream(range);
+        stream.on('error', (err) => {
+          if (!res.headersSent) next(err);
+          else res.destroy(err);
+        });
+        res.on('close', () => {
+          if (!stream.destroyed) stream.destroy();
+        });
+        stream.pipe(res);
+      };
+
       if (videoMime) {
-        const size = data.data.byteLength;
         res.setHeader('Accept-Ranges', 'bytes');
         const requestedRange = req.headers.range;
         if (requestedRange) {
@@ -129,17 +152,25 @@ export function attachmentBinaryRouter(deps: Deps): Router {
             res.status(416).end();
             return;
           }
-          const chunk = data.data.subarray(range.start, range.end + 1);
+          const rangeLen = range.end - range.start + 1;
           res.status(206);
           res.setHeader('Content-Range', `bytes ${range.start}-${range.end}/${size}`);
-          res.setHeader('Content-Length', chunk.byteLength.toString());
-          res.send(chunk);
+          res.setHeader('Content-Length', rangeLen.toString());
+          if (resolved.kind === 'stream') {
+            pipeStream(range);
+          } else {
+            res.send(resolved.data.data.subarray(range.start, range.end + 1));
+          }
           return;
         }
       }
 
-      res.setHeader('Content-Length', data.data.byteLength.toString());
-      res.send(data.data);
+      res.setHeader('Content-Length', size.toString());
+      if (resolved.kind === 'stream') {
+        pipeStream();
+      } else {
+        res.send(resolved.data.data);
+      }
     } catch (e) {
       next(e);
     }

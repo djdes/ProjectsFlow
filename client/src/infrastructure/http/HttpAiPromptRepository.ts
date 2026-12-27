@@ -4,7 +4,7 @@ import type {
   EnqueueAiPromptInput,
 } from '@/application/ai/AiPromptRepository';
 import { ImproveTaskDescriptionError } from '@/application/ai/ImproveTaskDescription';
-import { HttpError, httpClient } from './httpClient';
+import { HttpError, httpClient, type HttpClient } from './httpClient';
 
 type EnqueueResponse = {
   jobId: string;
@@ -29,9 +29,11 @@ type WaitResponse = {
 const DEFAULT_WAIT_SECONDS = 50;
 
 export class HttpAiPromptRepository implements AiPromptRepository {
+  constructor(private readonly client: HttpClient = httpClient) {}
+
   async enqueue(input: EnqueueAiPromptInput): Promise<{ jobId: string }> {
     try {
-      const res = await httpClient.post<EnqueueResponse>('/ai/prompt-jobs', {
+      const res = await this.client.post<EnqueueResponse>('/ai/prompt-jobs', {
         text: input.text,
         projectId: input.projectId,
         mode: input.mode,
@@ -47,7 +49,7 @@ export class HttpAiPromptRepository implements AiPromptRepository {
     waitSeconds: number = DEFAULT_WAIT_SECONDS,
   ): Promise<AiPromptJobResult> {
     try {
-      const res = await httpClient.get<WaitResponse>(
+      const res = await this.client.get<WaitResponse>(
         `/ai/prompt-jobs/${encodeURIComponent(jobId)}?wait=${waitSeconds}`,
       );
       return {

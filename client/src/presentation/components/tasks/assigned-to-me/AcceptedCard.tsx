@@ -1,5 +1,5 @@
 import { WorkerActivityBadge } from '../WorkerActivityBadge';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { memo, useLayoutEffect, useRef, useState } from 'react';
 import { CalendarDays, Check, GitCommit, ImageIcon, MessageSquare } from 'lucide-react';
 import { toast } from '@/components/ui/sonner';
 import { cn } from '@/lib/utils';
@@ -10,7 +10,7 @@ import { useContainer } from '@/infrastructure/di/container';
 import { useCurrentUser } from '@/presentation/hooks/useCurrentUser';
 import { useCompletedToday } from '@/presentation/hooks/CompletedTodayProvider';
 import { useUnreadTasks } from '@/presentation/hooks/UnreadTasksProvider';
-import { useCtrlOrMetaHeld } from '@/presentation/hooks/useCtrlOrMetaHeld';
+import { useCtrlOrMetaHeldAttr } from '@/presentation/hooks/useCtrlOrMetaHeld';
 import type { MoveTaskInput } from '@/application/task/TaskRepository';
 import { UserAvatar } from '@/presentation/components/user/UserAvatar';
 import { type SelectModifiers } from '../selection/selectionReducer';
@@ -30,13 +30,15 @@ import { RalphModeBadge } from '../RalphMode';
 import { TaskRecurrenceBadge } from '../TaskRecurrenceBadge';
 import { type InboxBlockTask } from '../inboxBlockTasks';
 
+const CREATED_DATE_FMT = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short' });
+
 // === Карточки канбана (колонка = группа) ===
 // Карточка задачи «Входящих» (дизайн C4): белая плашка с кольцом-тенью (в тёмной — графит с
 // линией). Сверху — метка проекта (и автор работы на полке приёмки, срок — у «В работе»),
 // заголовок 13.5px, первая строка описания вторичным цветом, снизу — срок и счётчики.
 // Быстрые действия — плашкой в правом верхнем углу по наведению; на тач-экранах — рядом
 // снизу. Клик открывает drawer, ПКМ и Ctrl+клик — «выполнено».
-export function AcceptedCard({
+function AcceptedCardImpl({
   item,
   open = false,
   onOpen,
@@ -128,10 +130,10 @@ export function AcceptedCard({
     void startComplete({ x: e.clientX, y: e.clientY });
   };
 
-  // Второй способ — Ctrl/⌘ + ЛКМ. При зажатом модификаторе на наведённой карточке
-  // показываем серый оверлей с галочкой (аффорданс), а клик по ней — выполняет.
-  const ctrlHeld = useCtrlOrMetaHeld();
-  const completeArmed = ctrlHeld && item.canModify && !isDone && !selecting && !completing;
+  // Второй способ — Ctrl/⌘ + ЛКМ. При зажатом модификаторе общий слушатель ставит
+  // data-pf-ctrl-held на <html>, а оверлей проявляется чистым CSS без ре-рендера 100–300+ карточек.
+  const canArmComplete = item.canModify && !isDone && !selecting && !completing;
+  useCtrlOrMetaHeldAttr(canArmComplete);
 
   // Выделять можно ЛЮБУЮ карточку, в том числе без прав на изменение: пользователь хочет
   // собирать пачку свободно. Действие по такой задаче честно попадёт в «не удалось» —
@@ -233,7 +235,7 @@ export function AcceptedCard({
     showCreatedAt ? (
       <span key="created" className="flex shrink-0 items-center gap-1 whitespace-nowrap" title="Создана">
         <CalendarDays className="size-3" />
-        {new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short' }).format(item.createdAt)}
+        {CREATED_DATE_FMT.format(item.createdAt)}
       </span>
     ) : null,
     !showAssignee && !assigneeIsMe ? (
@@ -305,10 +307,10 @@ export function AcceptedCard({
           }}
         >
           {/* Аффорданс «Ctrl+клик = выполнить»: серый оверлей с зелёной галочкой поверх
-              карточки, виден только при зажатом Ctrl и наведении. pointer-events-none — клик
-              идёт в карточку. */}
-          {completeArmed && (
-            <div className="pointer-events-none absolute inset-0 z-30 hidden items-center justify-center rounded-lg bg-foreground/15 opacity-0 backdrop-blur-[1px] transition-opacity duration-150 group-hover:flex group-hover:opacity-100 dark:bg-black/40">
+              карточки, виден только при зажатом Ctrl (data-pf-ctrl-held на html) и наведении.
+              pointer-events-none — клик идёт в карточку. */}
+          {canArmComplete && (
+            <div className="pointer-events-none absolute inset-0 z-30 hidden items-center justify-center rounded-lg bg-foreground/15 opacity-0 transition-opacity duration-150 [[data-pf-ctrl-held]_.group:hover_&]:flex [[data-pf-ctrl-held]_.group:hover_&]:opacity-100 dark:bg-black/40">
               <span className="flex size-9 items-center justify-center rounded-full bg-done text-background shadow-float ring-2 ring-background/70">
                 <Check className="size-5" strokeWidth={3} />
               </span>
@@ -429,3 +431,5 @@ export function AcceptedCard({
     </div>
   );
 }
+
+export const AcceptedCard = memo(AcceptedCardImpl);

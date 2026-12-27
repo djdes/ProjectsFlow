@@ -7,7 +7,7 @@ import {
   type AdminUserListQuery,
   type AdminUserSort,
 } from '@/application/admin/AdminRepository';
-import { pluralRu } from '@/presentation/components/admin/mailing/mailingFormat';
+import { plural } from '@/lib/i18n/runtime';
 
 // URL state of the «Пользователи» console: /admin?tab=users&q=…&f=…&sort=…&dir=…&page=…&user=…
 // Defaults are left out of the URL so a plain /admin?tab=users stays the canonical link.
@@ -102,7 +102,7 @@ export function planBadge(user: Pick<AdminUser, 'plan' | 'subscriptionExpiresAt'
   const end = Date.parse(user.subscriptionExpiresAt);
   if (end <= now) return { label: `${name} · истёк`, tone: 'pf-tone-red', title: `${name} закончился ${dateRu(user.subscriptionExpiresAt)}` };
   const days = Math.ceil((end - now) / DAY_MS);
-  const left = days <= 7 ? ` · ${days} ${pluralRu(days, 'день', 'дня', 'дней')}` : ` до ${dateRu(user.subscriptionExpiresAt)}`;
+  const left = days <= 7 ? ` · ${days} ${plural(days, 'день', 'дня', 'дней')}` : ` до ${dateRu(user.subscriptionExpiresAt)}`;
   return { label: `${name}${left}`, tone, title: `${name} до ${dateRu(user.subscriptionExpiresAt)}` };
 }
 
@@ -116,7 +116,7 @@ export function activityText(iso: string | null, now: number): string {
   const hours = Math.floor(min / 60);
   if (hours < 24) return `${hours} ч назад`;
   const days = Math.floor(hours / 24);
-  if (days < 30) return `${days} ${pluralRu(days, 'день', 'дня', 'дней')} назад`;
+  if (days < 30) return `${days} ${plural(days, 'день', 'дня', 'дней')} назад`;
   return dateRu(iso);
 }
 
@@ -174,7 +174,7 @@ export function auditText(entry: AdminAuditEntry): string {
     case 'plan_change': return `Тариф: ${termText(entry.before)} → ${termText(entry.after)}`;
     case 'bulk_plan': {
       const size = Number(after['batchSize'] ?? 0);
-      return `Тариф (массово${size > 1 ? `, ${size} ${pluralRu(size, 'пользователь', 'пользователя', 'пользователей')}` : ''}): ${termText(entry.before)} → ${termText(entry.after)}`;
+      return `Тариф (массово${size > 1 ? `, ${size} ${plural(size, 'пользователь', 'пользователя', 'пользователей')}` : ''}): ${termText(entry.before)} → ${termText(entry.after)}`;
     }
     case 'delete': return 'Учётная запись удалена';
     case 'impersonate': return 'Вход от имени пользователя';

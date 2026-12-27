@@ -6,3 +6,8 @@ export interface LiveEventPublisher {
   publish(sessionId: string, events: readonly LiveEvent[]): void;
   publishEnd(sessionId: string, status: LiveSessionFinalStatus): void;
 }
+
+export interface LiveEventSubscriber {
+  subscribe(sessionId: string, fn: (events: readonly LiveEvent[]) => void): () => void;
+  subscribeEnd(sessionId: string, fn: (status: LiveSessionFinalStatus) => void): () => void;
+}

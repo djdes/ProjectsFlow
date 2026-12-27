@@ -75,10 +75,21 @@ function canPreload(): boolean {
   );
 }
 
+let appReady = false;
+if (typeof window !== 'undefined') {
+  window.addEventListener(
+    'pf:app-ready',
+    () => {
+      appReady = true;
+    },
+    { once: true },
+  );
+}
+
 /**
  * The rich-text editor (comments, descriptions) is the heaviest chunk, ~200 KB gzipped, and
- * was fetched only when the first task opened. Fetched while the page is idle after start,
- * the first task opens without waiting for it. Code only, same network rules as preloadPage.
+ * was fetched only when the first task opened. Fetched while the page is genuinely idle after
+ * startup settles, so @tiptap never races initial data loads.
  */
 export function preloadEditorWhenIdle(): void {
   if (typeof window === 'undefined' || !canPreload()) return;
@@ -87,8 +98,28 @@ export function preloadEditorWhenIdle(): void {
       /* Opening a task retries the import. */
     });
   };
-  if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(load, { timeout: 5000 });
-  else window.setTimeout(load, 3000);
+  const schedule = (): void => {
+    window.setTimeout(() => {
+      if (typeof window.requestIdleCallback === 'function') {
+        window.requestIdleCallback(load, { timeout: 5000 });
+      } else {
+        load();
+      }
+    }, 2500);
+  };
+  if (appReady) schedule();
+  else window.addEventListener('pf:app-ready', schedule, { once: true });
+}
+
+/** Preload AppShell + the current route chunk in parallel with initial auth check. */
+export function preloadShellAndRoute(pathname: string): void {
+  if (!canPreload()) return;
+  void modules
+    .get('AppShell')?.()
+    .catch(() => {
+      /* Route render retries the import. */
+    });
+  preloadPage(pathname);
 }
 
 /** Import code only, never user data. Failed speculative imports can be retried. */

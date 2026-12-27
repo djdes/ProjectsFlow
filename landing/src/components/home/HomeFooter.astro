@@ -34,6 +34,7 @@ const enHref = '/en/';
       <nav class="foot__col" aria-label={ft.blogCol}>
         <p class="foot__h">{ft.blogCol}</p>
         <a href={ui.blogHref}>{ft.allPosts}</a>
+        <a href="/resources/">{locale === 'en' ? 'Library & templates' : 'Библиотека и шаблоны'}</a>
         {posts.map((post) => <a href={`/blog/${post.slug}/`}>{post.title}</a>)}
       </nav>
       <nav class="foot__col" aria-label={ft.accountCol}>

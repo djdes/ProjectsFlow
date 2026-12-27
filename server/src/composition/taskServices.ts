@@ -536,7 +536,7 @@ export const llmQueueRunner = new ServerQueueRunner({
   concurrencyPerQueue: Math.max(1, Number(process.env['LLM_SERVER_CONCURRENCY'] ?? 3) || 3),
   log: (message, error) => console.warn(message, error instanceof Error ? error.message : error ?? ''),
 });
-llmQueueRunner.start(1_500);
+export const stopLlmQueueRunner = llmQueueRunner.start(1_500);
 export const serverHandlesAiPromptMode = async (mode: (typeof SERVER_AI_PROMPT_MODES)[number]): Promise<boolean> =>
   SERVER_AI_PROMPT_MODES.includes(mode) && (await llmServerPolicy.handles('ai_prompt'));
 export const telegramOutboundRepo = new DrizzleTelegramOutboundRepository(db);

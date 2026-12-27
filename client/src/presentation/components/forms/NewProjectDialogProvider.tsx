@@ -1,5 +1,17 @@
-import { createContext, useContext, useState, type ReactNode } from 'react';
-import { NewProjectDialog } from './NewProjectDialog';
+import {
+  Suspense,
+  createContext,
+  lazy,
+  useCallback,
+  useContext,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
+
+const LazyNewProjectDialog = lazy(() =>
+  import('./NewProjectDialog').then((m) => ({ default: m.NewProjectDialog })),
+);
 
 type NewProjectDialogContextValue = {
   open: () => void;
@@ -17,11 +29,24 @@ export function NewProjectDialogProvider({
 }: {
   children: ReactNode;
 }): React.ReactElement {
+  const [mounted, setMounted] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
+
+  const open = useCallback(() => {
+    setMounted(true);
+    setIsOpen(true);
+  }, []);
+
+  const value = useMemo<NewProjectDialogContextValue>(() => ({ open }), [open]);
+
   return (
-    <NewProjectDialogCtx.Provider value={{ open: () => setIsOpen(true) }}>
+    <NewProjectDialogCtx.Provider value={value}>
       {children}
-      <NewProjectDialog open={isOpen} onOpenChange={setIsOpen} />
+      {mounted && (
+        <Suspense fallback={null}>
+          <LazyNewProjectDialog open={isOpen} onOpenChange={setIsOpen} />
+        </Suspense>
+      )}
     </NewProjectDialogCtx.Provider>
   );
 }

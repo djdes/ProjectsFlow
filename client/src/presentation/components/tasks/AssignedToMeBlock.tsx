@@ -86,8 +86,8 @@ import { formatShortDate, FutureDeadlineDialog, AssigneeConfirmDialog } from './
 import { InboxFiltersPopover } from './assigned-to-me/InboxFiltersPopover';
 import { GroupIcon, TimeBucketIcon } from './assigned-to-me/GroupIcons';
 import { AcceptedCard } from './assigned-to-me/AcceptedCard';
-export { dndCollision, snapToCursor } from './assigned-to-me/dndModifiers';
-export { AssignedDragPill, TaskDragPill } from './assigned-to-me/DragPills';
+export { dndCollision } from './assigned-to-me/dndModifiers';
+export { AssignedDragPill } from './assigned-to-me/DragPills';
 export { draggableTaskId } from './assigned-to-me/DraggableTask';
 export { FutureDeadlineDialog, AssigneeConfirmDialog } from './assigned-to-me/AssigneeDialogs';
 

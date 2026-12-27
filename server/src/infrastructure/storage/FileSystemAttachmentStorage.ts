@@ -1,9 +1,13 @@
-import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
+import { createReadStream } from 'node:fs';
+import { mkdir, readFile, stat, unlink, writeFile } from 'node:fs/promises';
 import { dirname, join, normalize, sep } from 'node:path';
+import type { Readable } from 'node:stream';
 import type {
   AttachmentStorage,
   ReadResult,
+  StatResult,
   StoreInput,
+  StreamRange,
 } from '../../application/task/AttachmentStorage.js';
 
 export class FileSystemAttachmentStorage implements AttachmentStorage {
@@ -39,6 +43,22 @@ export class FileSystemAttachmentStorage implements AttachmentStorage {
       if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null;
       throw e;
     }
+  }
+
+  async stat(storageKey: string): Promise<StatResult | null> {
+    const path = this.resolve(storageKey);
+    try {
+      const info = await stat(path);
+      return { sizeBytes: info.size };
+    } catch (e: unknown) {
+      if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null;
+      throw e;
+    }
+  }
+
+  openStream(storageKey: string, range?: StreamRange): Readable {
+    const path = this.resolve(storageKey);
+    return createReadStream(path, range ? { start: range.start, end: range.end } : undefined);
   }
 
   async delete(storageKey: string): Promise<void> {

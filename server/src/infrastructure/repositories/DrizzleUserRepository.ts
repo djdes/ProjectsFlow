@@ -15,10 +15,26 @@ import type { UiPrefs } from '../../domain/user/UiPrefs.js';
 import type { Subscription } from '../../domain/usage/Subscription.js';
 import type { PlanId } from '../../domain/usage/Plan.js';
 import { isLocale, type Locale } from '../../domain/user/locales.js';
+import { memoKey, type RequestMemo } from '../request/RequestMemo.js';
 import { parseJsonCol } from './jsonCol.js';
 
+export const USER_PUBLIC_COLUMNS = {
+  id: users.id,
+  email: users.email,
+  displayName: users.displayName,
+  avatarUrl: users.avatarUrl,
+  locale: users.locale,
+  isAdmin: users.isAdmin,
+  createdAt: users.createdAt,
+} as const;
+
+type UserPublicRow = Pick<
+  UserRow,
+  'id' | 'email' | 'displayName' | 'avatarUrl' | 'locale' | 'isAdmin' | 'createdAt'
+>;
+
 // Экспорт для тестов маппинга. Неизвестный код языка в БД отдаём как null.
-export function toUser(row: UserRow): User {
+export function toUser(row: UserPublicRow): User {
   return {
     id: row.id,
     email: row.email,
@@ -30,7 +46,7 @@ export function toUser(row: UserRow): User {
   };
 }
 
-function toUserWithSecrets(row: UserRow): UserWithSecrets {
+function toUserWithSecrets(row: UserPublicRow & { passwordHash: string }): UserWithSecrets {
   return {
     ...toUser(row),
     passwordHash: row.passwordHash,
@@ -38,17 +54,27 @@ function toUserWithSecrets(row: UserRow): UserWithSecrets {
 }
 
 export class DrizzleUserRepository implements UserRepository {
-  constructor(private readonly db: Database) {}
+  constructor(
+    private readonly db: Database,
+    private readonly memo?: Pick<RequestMemo, 'memoize'>,
+  ) {}
 
   async getById(id: string): Promise<User | null> {
-    const rows = await this.db.select().from(users).where(and(eq(users.id, id), isNull(users.deletedAt))).limit(1);
-    const row = rows[0];
-    return row ? toUser(row) : null;
+    const load = async (): Promise<User | null> => {
+      const rows = await this.db
+        .select(USER_PUBLIC_COLUMNS)
+        .from(users)
+        .where(and(eq(users.id, id), isNull(users.deletedAt)))
+        .limit(1);
+      const row = rows[0];
+      return row ? toUser(row) : null;
+    };
+    return this.memo ? this.memo.memoize(memoKey('users.getById', id), load) : load();
   }
 
   async getByEmail(email: string): Promise<UserWithSecrets | null> {
     const rows = await this.db
-      .select()
+      .select({ ...USER_PUBLIC_COLUMNS, passwordHash: users.passwordHash })
       .from(users)
       .where(and(eq(users.email, email.toLowerCase()), isNull(users.deletedAt)))
       .limit(1);
@@ -103,14 +129,17 @@ export class DrizzleUserRepository implements UserRepository {
   async getManyByIds(ids: readonly string[]): Promise<User[]> {
     if (ids.length === 0) return [];
     const rows = await this.db
-      .select()
+      .select(USER_PUBLIC_COLUMNS)
       .from(users)
       .where(inArray(users.id, [...ids]));
     return rows.map(toUser);
   }
 
   async listAdmins(): Promise<User[]> {
-    const rows = await this.db.select().from(users).where(and(eq(users.isAdmin, true), isNull(users.deletedAt)));
+    const rows = await this.db
+      .select(USER_PUBLIC_COLUMNS)
+      .from(users)
+      .where(and(eq(users.isAdmin, true), isNull(users.deletedAt)));
     return rows.map(toUser);
   }
 

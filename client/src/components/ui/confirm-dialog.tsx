@@ -62,7 +62,7 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }): Re
               <DialogTitle>{request.title ?? 'Подтвердите действие'}</DialogTitle>
               <DialogDescription>{request.description}</DialogDescription>
             </DialogHeader>
-            <DialogFooter className="gap-2 pt-2">
+            <DialogFooter className="gap-2 pbs-2">
               <Button
                 type="button"
                 variant="outline"

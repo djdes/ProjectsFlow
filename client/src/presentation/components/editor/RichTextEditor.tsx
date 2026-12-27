@@ -366,9 +366,12 @@ export const RichTextEditor = React.forwardRef<RichTextEditorHandle, RichTextEdi
   // Позиция блока под drag-ручкой (обновляется @tiptap/extension-drag-handle-react при
   // наведении). Нужна кнопке «+»: вставить новый блок ПОД этим и открыть меню типов блоков.
   const hoverPosRef = React.useRef<number | null>(null);
-  // Вертикальный сдвиг ручки, чтобы её иконки центрировались по ПЕРВОЙ СТРОКЕ наведённого
-  // блока (а не по его верху). Без этого на блоках разной высоты ручка «съезжает» (issue 1).
-  const [handleShift, setHandleShift] = React.useState(0);
+  // DOM-ref контейнера ручки: вертикальный сдвиг по первой строке наведённого блока
+  // применяем напрямую в style.marginTop, без React-ререндера редактора на каждый hover.
+  const dragHandleContentRef = React.useRef<HTMLDivElement>(null);
+  // Последний markdown, отданный наружу из onUpdate: позволяет мгновенно пропустить
+  // лишний editor.getMarkdown() в useEffect([value, editor]) на каждом нажатии клавиши.
+  const lastEmittedRef = React.useRef<string | null>(null);
 
   // Меню типов блока по кнопке «+» (Notion-style): позиция на экране (курсор нового абзаца).
   // Не полагаемся на «/»-suggestion (ненадёжно триггерится программно) — рисуем своё меню
@@ -442,9 +445,13 @@ export const RichTextEditor = React.forwardRef<RichTextEditorHandle, RichTextEdi
   // пальца). До правки окно задачи на телефоне не тратит ~56px на ряд B I U над текстом.
   const coarsePointer = useMediaQuery('(pointer: coarse)');
   const [toolbarRevealed, setToolbarRevealed] = React.useState(false);
+  const extensions = React.useMemo(
+    () => [...buildExtensions({ placeholder, members }), SlashCommand, ...(taskDocument ? [TaskTitleLine] : [])],
+    [placeholder, members, taskDocument],
+  );
   const editor = useEditor({
     onFocus: () => setToolbarRevealed(true),
-    extensions: [...buildExtensions({ placeholder, members }), SlashCommand, ...(taskDocument ? [TaskTitleLine] : [])],
+    extensions,
     content: value,
     contentType: 'markdown',
     autofocus: autoFocus ? 'end' : false,
@@ -524,7 +531,9 @@ export const RichTextEditor = React.forwardRef<RichTextEditorHandle, RichTextEdi
         }
       }
       prevImageSrcsRef.current = cur;
-      onChangeRef.current(e.getMarkdown());
+      const md = e.getMarkdown();
+      lastEmittedRef.current = md;
+      onChangeRef.current(md);
     },
 
   });
@@ -663,12 +672,14 @@ export const RichTextEditor = React.forwardRef<RichTextEditorHandle, RichTextEdi
   React.useEffect(() => {
     if (!editor || editor.isDestroyed) return;
     if (pendingImageUploadsRef.current.size > 0) return;
+    if (value === lastEmittedRef.current) return;
     if (value !== editor.getMarkdown()) {
       editor.commands.setContent(value, { contentType: 'markdown', emitUpdate: false });
       // Внешняя замена контента (AI-переработка / сброс формы) — обновляем базу картинок БЕЗ
       // onImageRemoved, чтобы переработка описания не удаляла вложения.
       prevImageSrcsRef.current = collectImageSrcs(editor);
     }
+    lastEmittedRef.current = value;
   }, [value, editor]);
 
   React.useEffect(() => {
@@ -782,15 +793,15 @@ export const RichTextEditor = React.forwardRef<RichTextEditorHandle, RichTextEdi
             const ed = editorRef.current;
             if (!ed || ed.isDestroyed || typeof pos !== 'number' || pos < 0) return;
             const dom = ed.view.nodeDOM(pos);
-            if (dom instanceof HTMLElement) {
-              setHandleShift(Math.round((firstLineHeight(dom) - DRAG_HANDLE_H) / 2));
+            if (dom instanceof HTMLElement && dragHandleContentRef.current) {
+              dragHandleContentRef.current.style.marginTop = `${Math.round((firstLineHeight(dom) - DRAG_HANDLE_H) / 2)}px`;
             }
           }}
         >
           {/* pr-1.5 — чуть больший зазор между кнопками и абзацем (ручка позиционируется правым
               краем к блоку, паддинг отодвигает кнопки левее). marginTop центрирует ручку по
               первой строке блока (issue 1). */}
-          <div className="flex items-center pe-1.5" style={{ marginTop: `${handleShift}px` }}>
+          <div ref={dragHandleContentRef} className="flex items-center pe-1.5">
             <button
               type="button"
               aria-label="Добавить блок"

@@ -62,20 +62,33 @@ export function CompletedTodayProvider({
   useEffect(() => {
     const requests = requestRef.current;
     refresh();
-    const onChanged = (): void => refresh();
-    window.addEventListener(TASK_CHANGED_EVENT, onChanged);
-    window.addEventListener(LIVE_CHANGED_EVENT, onChanged);
-    window.addEventListener(REALTIME_CONNECTED_EVENT, onChanged);
+    let debounceTimer: number | undefined;
+    const scheduleRefresh = (): void => {
+      window.clearTimeout(debounceTimer);
+      debounceTimer = window.setTimeout(() => {
+        debounceTimer = undefined;
+        refresh();
+      }, 250);
+    };
+    const onConnected = (): void => {
+      window.clearTimeout(debounceTimer);
+      debounceTimer = undefined;
+      refresh();
+    };
+    window.addEventListener(TASK_CHANGED_EVENT, scheduleRefresh);
+    window.addEventListener(LIVE_CHANGED_EVENT, scheduleRefresh);
+    window.addEventListener(REALTIME_CONNECTED_EVENT, onConnected);
     // Recover a missed event and a date change even while the tab stays open.
     const timer = window.setInterval(() => {
-      if (document.visibilityState === 'visible') refresh();
+      if (!document.hidden) refresh();
     }, 60_000);
     return () => {
       ++requests.generation;
+      window.clearTimeout(debounceTimer);
       window.clearInterval(timer);
-      window.removeEventListener(TASK_CHANGED_EVENT, onChanged);
-      window.removeEventListener(LIVE_CHANGED_EVENT, onChanged);
-      window.removeEventListener(REALTIME_CONNECTED_EVENT, onChanged);
+      window.removeEventListener(TASK_CHANGED_EVENT, scheduleRefresh);
+      window.removeEventListener(LIVE_CHANGED_EVENT, scheduleRefresh);
+      window.removeEventListener(REALTIME_CONNECTED_EVENT, onConnected);
     };
   }, [refresh]);
 

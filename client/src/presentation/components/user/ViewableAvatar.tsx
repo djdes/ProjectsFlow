@@ -48,7 +48,7 @@ export function ViewableAvatar({
             <img
               src={avatarUrl}
               alt={displayName}
-              className="max-h-[80vh] max-w-[92vw] rounded-2xl object-contain"
+              className="max-h-[80dvh] max-w-[92vw] rounded-2xl object-contain"
             />
           ) : (
             <UserAvatar

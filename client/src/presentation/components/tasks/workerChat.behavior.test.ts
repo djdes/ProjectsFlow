@@ -323,6 +323,21 @@ test('the task page passes the decoded comment anchor to the task drawer', async
   } finally { await view.close(); }
 });
 
+// A real return to the tab: away (blur) for longer than the re-read threshold, then focus.
+// A bare focus (a click into an iframe, DevTools) no longer re-reads anything.
+async function returnToTab(): Promise<void> {
+  const now = performance.now.bind(performance);
+  const own = Object.getOwnPropertyDescriptor(performance, 'now');
+  await act(async () => { window.dispatchEvent(new Event('blur')); });
+  Object.defineProperty(performance, 'now', { configurable: true, value: () => now() + 60_000 });
+  try {
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+  } finally {
+    if (own) Object.defineProperty(performance, 'now', own);
+    else delete (performance as { now?: unknown }).now;
+  }
+}
+
 test('a missed lifecycle event is recovered on focus and a late previous-task response cannot replace the open chat', async () => {
   const View = await component('LiveTab');
   let oldResponse: (sessions: LiveSession[]) => void = () => {};
@@ -341,26 +356,11 @@ test('a missed lifecycle event is recovered on focus and a late previous-task re
     await act(async () => { oldResponse([run('private-old', 1, 'completed')]); });
     assert.equal(view.host.querySelector('[data-worker-run]'), null);
     sessions = [run('recovered', 4, 'running')];
-    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    await returnToTab();
     assert.match(view.host.textContent ?? '', /Автоматически подхваченный запуск/);
     assert.equal(view.host.querySelector('[data-worker-run="private-old"]'), null);
   } finally { await view.close(); }
 });
-
-// A real return to the tab: away (blur) for longer than the re-read threshold, then focus.
-// A bare focus (a click into an iframe, DevTools) no longer re-reads anything.
-async function returnToTab(): Promise<void> {
-  const now = performance.now.bind(performance);
-  const own = Object.getOwnPropertyDescriptor(performance, 'now');
-  await act(async () => { window.dispatchEvent(new Event('blur')); });
-  Object.defineProperty(performance, 'now', { configurable: true, value: () => now() + 60_000 });
-  try {
-    await act(async () => { window.dispatchEvent(new Event('focus')); });
-  } finally {
-    if (own) Object.defineProperty(performance, 'now', own);
-    else delete (performance as { now?: unknown }).now;
-  }
-}
 
 test('cards recover worker activity, errors and questions from one project snapshot and update after an answer', async () => {
   const Badge = await component('WorkerActivityBadge');
@@ -436,7 +436,7 @@ test('a finished run stays finished when a slower refresh still reports it runni
     const opened = Source.instances.length;
     hold = true;
     // A periodic/focus refresh is in flight and read the session before it ended.
-    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    await returnToTab();
     await act(async () => { stream.emit('live_end', { status: 'completed' }); });
     assert.doesNotMatch(view.host.textContent!, SPINNER, 'live_end stops the spinner');
     await act(async () => { held.shift()!([run('race', 1, 'running')]); });

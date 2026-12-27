@@ -4,3 +4,7 @@ import type { AiConversationEvent } from '../../domain/ai-conversation/AiConvers
 export interface AiConversationEventPublisher {
   publish(conversationId: string, event: AiConversationEvent): void;
 }
+
+export interface AiConversationEventSubscriber {
+  subscribe(conversationId: string, fn: (event: AiConversationEvent) => void): () => void;
+}

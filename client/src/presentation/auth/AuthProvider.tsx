@@ -1,8 +1,9 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { User } from '@/domain/user/User';
 import type { LoginInput, RegisterInput } from '@/application/auth/AuthRepository';
 import { useContainer } from '@/infrastructure/di/container';
 import { useAccountLocale } from '@/presentation/auth/useAccountLocale';
+import { onTabReturn } from '@/lib/tabReturn';
 
 type AuthStatus = 'loading' | 'authenticated' | 'anonymous' | 'unavailable';
 
@@ -52,10 +53,10 @@ export function AuthProvider({ children }: { children: ReactNode }): React.React
       if (navigator.onLine && document.visibilityState === 'visible') void retrySession();
     };
     window.addEventListener('online', recover);
-    document.addEventListener('visibilitychange', recover);
+    const stopTabReturn = onTabReturn(recover, 0);
     return () => {
       window.removeEventListener('online', recover);
-      document.removeEventListener('visibilitychange', recover);
+      stopTabReturn();
     };
   }, [status, retrySession]);
 
@@ -78,36 +79,39 @@ export function AuthProvider({ children }: { children: ReactNode }): React.React
     setStatus('authenticated');
   }, []);
 
-  const value: AuthContextValue = {
-    status,
-    user,
-    retrySession,
-    login: async (input) => {
-      const u = await authRepository.login(input);
-      adoptUser(u);
-    },
-    register: async (input) => {
-      const u = await authRepository.register(input);
-      adoptUser(u);
-    },
-    logout: async () => {
-      generation.current += 1;
-      try {
-        // The device must not receive the account's notifications after sign-out: drop the
-        // subscription while the session is still alive. At most two seconds, so a slow network
-        // does not hold the sign-out.
-        await Promise.race([
-          devicePushNotifications.disable().catch(() => undefined),
-          new Promise((resolve) => setTimeout(resolve, 2000)),
-        ]);
-        await authRepository.logout();
-      } finally {
-        setUser(null);
-        setStatus('anonymous');
-      }
-    },
-    applyUserUpdate: (next) => setUser(next),
-  };
+  const login = useCallback(async (input: LoginInput): Promise<void> => {
+    const u = await authRepository.login(input);
+    adoptUser(u);
+  }, [authRepository, adoptUser]);
+
+  const register = useCallback(async (input: RegisterInput): Promise<void> => {
+    const u = await authRepository.register(input);
+    adoptUser(u);
+  }, [authRepository, adoptUser]);
+
+  const logout = useCallback(async (): Promise<void> => {
+    generation.current += 1;
+    try {
+      // The device must not receive the account's notifications after sign-out: drop the
+      // subscription while the session is still alive. At most two seconds, so a slow network
+      // does not hold the sign-out.
+      await Promise.race([
+        devicePushNotifications.disable().catch(() => undefined),
+        new Promise((resolve) => setTimeout(resolve, 2000)),
+      ]);
+      await authRepository.logout();
+    } finally {
+      setUser(null);
+      setStatus('anonymous');
+    }
+  }, [authRepository, devicePushNotifications]);
+
+  const applyUserUpdate = useCallback((next: User): void => setUser(next), []);
+
+  const value = useMemo<AuthContextValue>(
+    () => ({ status, user, retrySession, login, register, logout, applyUserUpdate }),
+    [status, user, retrySession, login, register, logout, applyUserUpdate],
+  );
 
   return <AuthCtx.Provider value={value}>{children}</AuthCtx.Provider>;
 }

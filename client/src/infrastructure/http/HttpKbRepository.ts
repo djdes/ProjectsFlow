@@ -5,29 +5,31 @@ import type {
   KbRepository,
   ParsedBulkPreview,
 } from '@/application/kb/KbRepository';
-import { httpClient } from './httpClient';
+import { httpClient, type HttpClient } from './httpClient';
 
 export class HttpKbRepository implements KbRepository {
+  constructor(private readonly client: HttpClient = httpClient) {}
+
   async initRepo(projectId: string): Promise<{ fullName: string }> {
-    return httpClient.post<{ fullName: string }>(`/projects/${projectId}/kb/init`);
+    return this.client.post<{ fullName: string }>(`/projects/${projectId}/kb/init`);
   }
   async initLocal(projectId: string): Promise<void> {
-    await httpClient.post<void>(`/projects/${projectId}/kb/init-local`);
+    await this.client.post<void>(`/projects/${projectId}/kb/init-local`);
   }
   async connectRepo(projectId: string, fullName: string): Promise<void> {
-    await httpClient.post<void>(`/projects/${projectId}/kb/connect`, { fullName });
+    await this.client.post<void>(`/projects/${projectId}/kb/connect`, { fullName });
   }
   async disconnect(projectId: string): Promise<void> {
-    await httpClient.delete<void>(`/projects/${projectId}/kb`);
+    await this.client.delete<void>(`/projects/${projectId}/kb`);
   }
   async list(projectId: string): Promise<KbDocumentSummary[]> {
-    const { documents } = await httpClient.get<{ documents: KbDocumentSummary[] }>(
+    const { documents } = await this.client.get<{ documents: KbDocumentSummary[] }>(
       `/projects/${projectId}/kb/tree`,
     );
     return documents;
   }
   async get(projectId: string, path: string): Promise<KbDocument> {
-    const { document } = await httpClient.get<{ document: KbDocument }>(
+    const { document } = await this.client.get<{ document: KbDocument }>(
       `/projects/${projectId}/kb/documents/${path}`,
     );
     return document;
@@ -39,23 +41,23 @@ export class HttpKbRepository implements KbRepository {
     body: string,
     sha: string | null,
   ): Promise<{ sha: string }> {
-    return httpClient.put<{ sha: string }>(`/projects/${projectId}/kb/documents/${path}`, {
+    return this.client.put<{ sha: string }>(`/projects/${projectId}/kb/documents/${path}`, {
       frontmatter,
       body,
       sha,
     });
   }
   async delete(projectId: string, path: string): Promise<void> {
-    await httpClient.delete<void>(`/projects/${projectId}/kb/documents/${path}`);
+    await this.client.delete<void>(`/projects/${projectId}/kb/documents/${path}`);
   }
   async parseBulkCredential(projectId: string, rawText: string): Promise<ParsedBulkPreview> {
-    return httpClient.post<ParsedBulkPreview>(
+    return this.client.post<ParsedBulkPreview>(
       `/projects/${projectId}/kb/credentials/parse`,
       { rawText },
     );
   }
   async bulkCreateCredential(projectId: string, input: BulkCreateInput): Promise<BulkCreateResult> {
-    return httpClient.post<BulkCreateResult>(
+    return this.client.post<BulkCreateResult>(
       `/projects/${projectId}/kb/credentials/bulk`,
       input,
     );

@@ -97,7 +97,7 @@ import type {
   LogTails,
   SnapshotMetrics,
 } from '../../domain/monitoring/ServerSnapshot.js';
-import type { InMemoryRateLimiter } from '../../infrastructure/ratelimit/InMemoryRateLimiter.js';
+import type { RateLimiter } from '../../application/ports/RateLimiter.js';
 import { normalizeGitUrl } from '../../application/project/gitUrl.js';
 import type { Frontmatter } from '../../domain/kb/Frontmatter.js';
 import type { Project } from '../../domain/project/Project.js';
@@ -203,7 +203,7 @@ type Deps = {
   readonly listMonitoredServers: ListMonitoredServers;
   readonly setProjectDispatcher: SetProjectDispatcher;
   readonly getDelegatedGitToken: GetDelegatedGitToken;
-  readonly rateLimiter: InMemoryRateLimiter;
+  readonly rateLimiter: RateLimiter;
   // Email-оповещения команде (источник 'mcp' — действия агента). Fire-and-forget.
   readonly notifier: ProjectNotificationService;
   // Оркестратор уведомлений по комментарию: email+TG адресно + журнал доставки.
