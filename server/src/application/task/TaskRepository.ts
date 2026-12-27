@@ -28,6 +28,8 @@ export type CreateTaskInput = {
   readonly startDate?: string | null;
   // Подзадача: id родителя (тот же проект). null/undefined = верхний уровень.
   readonly parentTaskId?: string | null;
+  // Релиз / спринт (db/204). null/undefined = без релиза.
+  readonly milestoneId?: string | null;
   // Приоритет 1..4 (1=urgent, 4=low). null = без приоритета.
   readonly priority?: TaskPriority | null;
   // Тип задачи. null/undefined = не определён.
@@ -59,6 +61,8 @@ export type UpdateTaskPatch = {
   readonly startDate?: string | null;
   // null = убрать связь с родительской задачей. undefined = не менять.
   readonly parentTaskId?: string | null;
+  // null = отвязать от релиза/спринта. undefined = не менять. См. db/204.
+  readonly milestoneId?: string | null;
   // null = убрать приоритет. undefined = не менять.
   readonly priority?: TaskPriority | null;
   // null = сбросить тип в «не определён». undefined = не менять.

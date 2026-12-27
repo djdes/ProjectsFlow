@@ -41,6 +41,7 @@ import { HttpWorkspaceRepository } from "@/infrastructure/http/HttpWorkspaceRepo
 import { HttpActivityRepository } from "@/infrastructure/http/HttpActivityRepository";
 import { HttpRecentTaskViewRepository } from "@/infrastructure/http/HttpRecentTaskViewRepository";
 import { HttpBoardViewRepository } from "@/infrastructure/http/HttpBoardViewRepository";
+import { HttpMilestoneRepository } from "@/infrastructure/http/HttpMilestoneRepository";
 import { HttpTaskTemplateRepository } from "@/infrastructure/http/HttpTaskTemplateRepository";
 import { HttpWorkspaceTaskTemplateRepository } from "@/infrastructure/http/HttpWorkspaceTaskTemplateRepository";
 import { HttpTaskPropertyRepository } from "@/infrastructure/http/HttpTaskPropertyRepository";
@@ -109,6 +110,7 @@ import { HttpUsageRepository } from "@/infrastructure/http/HttpUsageRepository";
 import { HttpPublicBoardRepository } from "@/infrastructure/http/HttpPublicBoardRepository";
 import type { PublicBoardRepository } from "@/application/public/PublicBoardRepository";
 import type { BoardViewRepository } from "@/application/project/BoardViewRepository";
+import type { MilestoneRepository } from "@/application/milestone/MilestoneRepository";
 import type { TaskTemplateRepository } from "@/application/task/TaskTemplateRepository";
 import type { WorkspaceTaskTemplateRepository } from "@/application/task/WorkspaceTaskTemplateRepository";
 import type { TaskPropertyRepository } from "@/application/task/TaskPropertyRepository";
@@ -205,6 +207,7 @@ type Container = {
   changePlan: ChangePlan;
   publicBoardRepository: PublicBoardRepository;
   boardViewRepository: BoardViewRepository;
+  milestoneRepository: MilestoneRepository;
   taskTemplateRepository: TaskTemplateRepository;
   // Шаблоны задач пространства (db/187): «Сохранить как шаблон» и «Шаблон» в новой задаче.
   workspaceTaskTemplateRepository: WorkspaceTaskTemplateRepository;
@@ -262,6 +265,7 @@ function buildContainer(client: HttpClient = httpClient): Container {
   const usageRepo = new HttpUsageRepository(client);
   const publicBoardRepo = new HttpPublicBoardRepository();
   const boardViewRepo = new HttpBoardViewRepository(client);
+  const milestoneRepo = new HttpMilestoneRepository(client);
   const taskTemplateRepo = new HttpTaskTemplateRepository(client);
   const taskPropertyRepo = new HttpTaskPropertyRepository(client);
   const siteEditorRepo = new HttpSiteEditorRepository(client);
@@ -335,6 +339,7 @@ function buildContainer(client: HttpClient = httpClient): Container {
     changePlan: new ChangePlan(usageRepo),
     publicBoardRepository: publicBoardRepo,
     boardViewRepository: boardViewRepo,
+    milestoneRepository: milestoneRepo,
     taskTemplateRepository: taskTemplateRepo,
     workspaceTaskTemplateRepository: new HttpWorkspaceTaskTemplateRepository(client),
     taskPropertyRepository: taskPropertyRepo,

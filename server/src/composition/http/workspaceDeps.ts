@@ -13,6 +13,7 @@ import { DesktopNotesService } from '../../application/desktop-notes/DesktopNote
 import { DrizzleApprovalSummaryRepository } from '../../infrastructure/repositories/DrizzleApprovalSummaryRepository.js';
 import { DrizzleContentTranslationRepository } from '../../infrastructure/repositories/DrizzleContentTranslationRepository.js';
 import { DrizzleDesktopNoteRepository } from '../../infrastructure/repositories/DrizzleDesktopNoteRepository.js';
+import { DrizzleMilestoneRepository } from '../../infrastructure/repositories/DrizzleMilestoneRepository.js';
 import { DrizzleWorkspaceTaskTemplateRepository } from '../../infrastructure/repositories/DrizzleWorkspaceTaskTemplateRepository.js';
 import { GetApprovalSummary } from '../../application/approval-summary/GetApprovalSummary.js';
 import { GetWorkerAnalytics } from '../../application/worker-budget/GetWorkerAnalytics.js';
@@ -27,6 +28,8 @@ import { GetProjectActivity } from '../../application/project/GetProjectActivity
 import { GetProjectViewsAnalytics } from '../../application/project/GetProjectViewsAnalytics.js';
 import { GetPublicAttachment } from '../../application/project/GetPublicAttachment.js';
 import { GetPublicBoard } from '../../application/project/GetPublicBoard.js';
+import { GetPublicRoadmap } from '../../application/milestone/GetPublicRoadmap.js';
+import { ManageMilestones } from '../../application/milestone/ManageMilestones.js';
 import { GetPublicTaskAccess } from '../../application/project/GetPublicTaskAccess.js';
 import { GetPublicTaskDetail } from '../../application/project/GetPublicTaskDetail.js';
 import { GetTask } from '../../application/task/GetTask.js';
@@ -50,7 +53,7 @@ import { RecordTaskView } from '../../application/task/RecordTaskView.js';
 import { db } from '../../infrastructure/db/index.js';
 import { idGenerator } from '../../infrastructure/id/idGenerator.js';
 import { now, projectInviteRepo, projectMemberRepo, projectRepo, projectSharingRepo, projectViewRepo, recentTaskViewRepo, resolveActiveWorkspace, resolveWorkspaceId, userRepo, workerPolicy, workspaceInviteRepo, workspaceProjectAccessRepo, workspaceRepo, workspaceService } from '../core.js';
-import { activityRecorder, activityRepo, getActivityFeed, notificationActionStates, notificationAlerts, notificationHub, notificationRepo, notifyCommentAdded, notifyStatusChanged, notifyTaskChanged, pushNotificationDispatcher, pushSubscriptionRepo, realtimeHub, vapidKeys } from '../notifications.js';
+import { activityRecorder, activityRepo, getActivityFeed, notificationActionStates, notificationAlerts, notificationHub, notificationRepo, notifyCommentAdded, notifyProjectChanged, notifyStatusChanged, notifyTaskChanged, pushNotificationDispatcher, pushSubscriptionRepo, realtimeHub, vapidKeys } from '../notifications.js';
 import { advanceUnblockedDependents, agentRateLimiter, aiPromptLlm, appBaseUrl, attachmentStorage, automationRepo, commentAcknowledgementRepo, createWorkspaceInvite, deliverWorkspaceInvites, gitTokenDelegationRepo, githubApi, githubTokenRepo, hiddenTaskIds, kbStore, llmTextGenerator, manageProjectRepositoryCode, projectNotifier, resolveDefaultDispatcher, resolveTaskOrigin, taskApprovalService, taskAttachmentRepo, taskCommentRepo, taskCommitRepo, taskRepo, taskVersionRepo, telegramGroupMembers, telegramWorkGroups, workspaceNeighborsRepo, mayEmailInvite } from '../taskServices.js';
 import { createTaskCommentUseCase, submitSupportTicket } from '../messaging.js';
 import { telegramGroupOnboarding } from '../telegramComposer.js';
@@ -377,9 +380,28 @@ export const invitesHttpDeps: AppDeps['invites'] = {
   }),
 };
 
+const milestoneRepo = new DrizzleMilestoneRepository(db);
+
+export const milestonesHttpDeps: AppDeps['milestones'] = {
+  manage: new ManageMilestones({
+    projects: projectRepo,
+    members: projectMemberRepo,
+    milestones: milestoneRepo,
+    tasks: taskRepo,
+    idGen: idGenerator,
+  }),
+  notifyProjectChanged,
+  notifyTaskChanged,
+};
+
 // Публичная доска (Publish to web, db/096) — анонимный доступ по slug.
 export const publicHttpDeps: AppDeps['public'] = {
   getPublicBoard: new GetPublicBoard({ projects: projectRepo, tasks: taskRepo }),
+  getPublicRoadmap: new GetPublicRoadmap({
+    projects: projectRepo,
+    milestones: milestoneRepo,
+    tasks: taskRepo,
+  }),
   getPublicTaskDetail: new GetPublicTaskDetail({
     projects: projectRepo,
     tasks: taskRepo,

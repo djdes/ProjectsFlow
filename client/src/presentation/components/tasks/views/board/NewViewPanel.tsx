@@ -204,7 +204,7 @@ export function NewViewPanel({
             </DropdownMenu>
           </div>
         )}
-        {view.type === 'calendar' && (
+        {(view.type === 'calendar' || view.type === 'timeline') && (
           <div className="flex items-center justify-between rounded-md px-1.5 py-1.5 text-sm">
             Режим
             <div className="inline-flex overflow-clip rounded-md border">

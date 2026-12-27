@@ -35,6 +35,8 @@ export type CreateTaskInput = {
   readonly startDate?: string | null;
   // Подзадача: id родителя. null/undefined = верхний уровень.
   readonly parentTaskId?: string | null;
+  // Релиз / спринт (db/204). null/undefined = без релиза.
+  readonly milestoneId?: string | null;
   // Приоритет 1..4 (1=urgent, 4=low). null = без приоритета.
   readonly priority?: TaskPriority | null;
   // Тип задачи. null/undefined = не определён.
@@ -58,6 +60,8 @@ export type UpdateTaskInput = {
   readonly deadline?: string | null;
   // null = очистить дату начала; undefined = не менять.
   readonly startDate?: string | null;
+  // null = отвязать от релиза/спринта; undefined = не менять. См. db/204.
+  readonly milestoneId?: string | null;
   // null = убрать приоритет; undefined = не менять.
   readonly priority?: TaskPriority | null;
   // null = сбросить тип задачи; undefined = не менять.

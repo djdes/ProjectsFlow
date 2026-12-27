@@ -6,6 +6,7 @@ import type {
   PublicTaskAccess,
   PublicTaskDetail,
 } from '@/domain/public/PublicBoard';
+import type { PublicRoadmap } from '@/domain/milestone/Milestone';
 import { DEFAULT_PUBLIC_APPEARANCE } from '@/domain/project/Project';
 
 // null при 404 — общий хелпер для всех публичных GET'ов.
@@ -34,6 +35,13 @@ export class HttpPublicBoardRepository implements PublicBoardRepository {
           },
         }
       : null;
+  }
+
+  async getRoadmap(slug: string): Promise<PublicRoadmap | null> {
+    const res = await getOrNull<{ roadmap: PublicRoadmap }>(
+      `/public/boards/${encodeURIComponent(slug)}/roadmap`,
+    );
+    return res ? res.roadmap : null;
   }
 
   async getTaskDetail(slug: string, taskId: string): Promise<PublicTaskDetail | null> {

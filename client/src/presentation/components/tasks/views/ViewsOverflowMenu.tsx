@@ -205,6 +205,7 @@ export function ViewsOverflowMenu({
     const text = description.trim().toLocaleLowerCase('ru');
     if (!text) return;
     const mappings: [RegExp, BoardViewType][] = [
+      [/таймлайн|timeline|гант|gantt|дорож/, 'timeline'],
       [/кален|calendar/, 'calendar'],
       [/спис|list/, 'list'],
       [/доск|board|канбан/, 'kanban'],
@@ -260,7 +261,7 @@ export function ViewsOverflowMenu({
           {creating ? (
             <>
               <p className="px-0.5 pbe-2 text-sm font-medium">Начать с нуля</p>
-              <div className="grid grid-cols-4 gap-1 pbe-1">
+              <div className="grid grid-cols-5 gap-1 pbe-1">
                 {BOARD_VIEW_TYPES.map((t) => {
                   const Icon = VIEW_TYPE_ICONS[t];
                   return (
