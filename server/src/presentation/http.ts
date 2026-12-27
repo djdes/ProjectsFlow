@@ -76,11 +76,14 @@ import {
 } from '../application/project/PublicBoardSnapshotCache.js';
 import { publicBoardRouter } from './public/routes.js';
 import {
+  LANDING_LANG_COOKIE,
   buildMergedSitemapXml,
+  decideRootLandingLocale,
   prefersMarkdown,
   resolveLandingMarkdownFile,
   sendLandingHtmlWithAuth,
   sendMarkdownFile,
+  setLandingLangCookie,
 } from './public/promoDelivery.js';
 import { telemetryRouter } from './telemetry/routes.js';
 import type { SetProjectDispatcher } from '../application/project/SetProjectDispatcher.js';
@@ -1706,9 +1709,32 @@ export function createApp(deps: AppDeps): CreatedApp {
         return;
       }
     }
-    // Не авторизован (или нет client/dist) — лендинг.
+    // Не авторизован (или нет client/dist) — лендинг с безопасным автоопределением языка первого визита.
     if (hasLanding) {
-      void sendLandingHtmlWithAuth(res, resolve(landingDist, 'index.html'), false).catch(next);
+      const rawQueryLang = typeof req.query.lang === 'string' ? req.query.lang : undefined;
+      const rawCookieLang =
+        typeof req.cookies?.[LANDING_LANG_COOKIE] === 'string'
+          ? (req.cookies[LANDING_LANG_COOKIE] as string)
+          : undefined;
+      const decision = decideRootLandingLocale({
+        queryLang: rawQueryLang,
+        cookieLang: rawCookieLang,
+        acceptLanguage: req.headers['accept-language'],
+        userAgent: req.headers['user-agent'],
+        hasEnLanding: existsSync(resolve(landingDist, 'en', 'index.html')),
+      });
+      if (decision.setCookie) {
+        setLandingLangCookie(res, decision.setCookie);
+      }
+      if (decision.action === 'redirect_en') {
+        res.setHeader('Vary', 'Accept-Language, Accept, Cookie');
+        res.setHeader('Cache-Control', 'no-cache');
+        res.redirect(302, '/en/');
+        return;
+      }
+      void sendLandingHtmlWithAuth(res, resolve(landingDist, 'index.html'), false, {
+        vary: 'Accept-Language, Accept, Cookie',
+      }).catch(next);
       return;
     }
     // Без лендинга и без SPA — fallback в SPA если он есть.
