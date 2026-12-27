@@ -8,7 +8,7 @@ export type MskNow = {
   readonly dayOfWeek: 0 | 1 | 2 | 3 | 4 | 5 | 6;
 };
 
-export function mskNow(at: Date): MskNow {
+export function mskNow(at: Date = new Date()): MskNow {
   const parts = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Europe/Moscow',
     year: 'numeric',

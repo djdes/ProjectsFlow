@@ -1,11 +1,13 @@
-import { eq, lte } from 'drizzle-orm';
+import { and, eq, isNull, lte } from 'drizzle-orm';
 import type { Database } from '../db/index.js';
-import { sessions, type SessionRow } from '../db/schema.js';
+import { sessions, users, type SessionRow } from '../db/schema.js';
 import type { Session } from '../../domain/session/Session.js';
 import type {
   CreateSessionInput,
   SessionRepository,
+  SessionWithUser,
 } from '../../application/session/SessionRepository.js';
+import { toUser, USER_PUBLIC_COLUMNS } from './DrizzleUserRepository.js';
 
 function toSession(row: SessionRow): Session {
   return {
@@ -37,6 +39,29 @@ export class DrizzleSessionRepository implements SessionRepository {
     const rows = await this.db.select().from(sessions).where(eq(sessions.id, id)).limit(1);
     const row = rows[0];
     return row ? toSession(row) : null;
+  }
+
+  async getWithUserById(id: string): Promise<SessionWithUser | null> {
+    const rows = await this.db
+      .select({
+        session: sessions,
+        user: {
+          ...USER_PUBLIC_COLUMNS,
+          currentWorkspaceId: users.currentWorkspaceId,
+        },
+      })
+      .from(sessions)
+      .leftJoin(users, and(eq(users.id, sessions.userId), isNull(users.deletedAt)))
+      .where(eq(sessions.id, id))
+      .limit(1);
+    const row = rows[0];
+    if (!row) return null;
+    const userRow = row.user?.id ? row.user : null;
+    return {
+      session: toSession(row.session),
+      user: userRow ? toUser(userRow) : null,
+      currentWorkspaceId: userRow?.currentWorkspaceId ?? null,
+    };
   }
 
   async delete(id: string): Promise<void> {
