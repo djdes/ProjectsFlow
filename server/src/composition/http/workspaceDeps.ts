@@ -10,9 +10,11 @@ import { CreateTask } from '../../application/task/CreateTask.js';
 import { DeleteWorkspaceInvite } from '../../application/workspace/DeleteWorkspaceInvite.js';
 import { DesktopNotesService } from '../../application/desktop-notes/DesktopNotesService.js';
 import { DrizzleApprovalSummaryRepository } from '../../infrastructure/repositories/DrizzleApprovalSummaryRepository.js';
+import { DrizzleContentTranslationRepository } from '../../infrastructure/repositories/DrizzleContentTranslationRepository.js';
 import { DrizzleDesktopNoteRepository } from '../../infrastructure/repositories/DrizzleDesktopNoteRepository.js';
 import { DrizzleWorkspaceTaskTemplateRepository } from '../../infrastructure/repositories/DrizzleWorkspaceTaskTemplateRepository.js';
 import { GetApprovalSummary } from '../../application/approval-summary/GetApprovalSummary.js';
+import { TranslateContent } from '../../application/translation/TranslateContent.js';
 import { ApplyIdeaPlan } from '../../application/ai-planner/ApplyIdeaPlan.js';
 import { PlanIdeaIntoGraph } from '../../application/ai-planner/PlanIdeaIntoGraph.js';
 import { GetKbDocument } from '../../application/kb/GetKbDocument.js';
@@ -68,6 +70,20 @@ export const approvalSummaryHttpDeps: AppDeps['approvalSummary'] = {
     llm: llmTextGenerator,
     log: (message) => console.warn(message),
   }),
+};
+
+export const translationHttpDeps: AppDeps['translation'] = {
+  translate: new TranslateContent({
+    translations: new DrizzleContentTranslationRepository(db),
+    llm: aiPromptLlm,
+    now,
+    log: (message) => console.warn(message),
+  }),
+  projects: projectRepo,
+  members: projectMemberRepo,
+  tasks: taskRepo,
+  comments: taskCommentRepo,
+  rateLimiter: agentRateLimiter,
 };
 
 export const aiPlannerHttpDeps: AppDeps['aiPlanner'] = {

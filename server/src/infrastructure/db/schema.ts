@@ -2872,3 +2872,18 @@ export const seoObservations = mysqlTable('seo_observations', {
   editorId: char('editor_id', {length: 36}).notNull(),
   updatedMs: bigint('updated_ms', {mode:'number', unsigned:true}).notNull(),
 }, t => [primaryKey({columns:[t.kind, t.observationId]}), index('idx_seo_observations_date').on(t.kind, t.observedOn, t.updatedMs)]);
+
+// Кэш автоперевода описаний задач и комментариев по SHA-256 хэшу и целевому языку (db/201).
+export const contentTranslations = mysqlTable(
+  'content_translations',
+  {
+    contentHash: char('content_hash', { length: 64 }).notNull(),
+    targetLocale: varchar('target_locale', { length: 8 }).notNull(),
+    translatedText: mediumtext('translated_text').notNull(),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.contentHash, t.targetLocale] })],
+);
+
+export type ContentTranslationRow = typeof contentTranslations.$inferSelect;
+export type NewContentTranslationRow = typeof contentTranslations.$inferInsert;

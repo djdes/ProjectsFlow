@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent } from 'react';
-import { Activity, Bot, CalendarClock, Clock, Flag, FolderKanban, Loader2, Lock, MessageSquare, MoreHorizontal, Paperclip, Plus, Repeat, Rocket, RotateCcw, Link2, ShieldCheck, Tag, UploadCloud, UserPlus } from 'lucide-react';
+import { Activity, Bot, CalendarClock, Clock, Flag, FolderKanban, Languages, Loader2, Lock, MessageSquare, MoreHorizontal, Paperclip, Plus, Repeat, Rocket, RotateCcw, Link2, ShieldCheck, Tag, UploadCloud, UserPlus } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import type { TaskPropertyKey } from '@/domain/user/UiPrefs';
 import { TaskProperties, type TaskProperty } from './TaskProperties';
@@ -65,6 +65,8 @@ import { useResizableWidth } from '@/presentation/hooks/useResizableWidth';
 import { useSetRightPanelWidth } from '@/presentation/layout/rightPanelContext';
 import { ResizeHandleHint } from '@/presentation/components/layout/ResizeHandleHint';
 import { AiImproveButton } from '@/presentation/components/ai/AiImproveButton';
+import { Markdown } from '@/presentation/components/markdown/Markdown';
+import { TranslateToggleButton } from '@/presentation/components/translation/TranslateToggleButton';
 import type { RichTextEditorHandle } from '@/presentation/components/editor/RichTextEditor';
 import { useMotion } from '@/presentation/components/motion/MotionProvider';
 import { ProjectPublishedBanner } from '@/presentation/components/project/ProjectPublishedBanner';
@@ -228,7 +230,8 @@ export function TaskDrawer({
   highlightField = null,
 }: Props): React.ReactElement {
   const { user: currentUser } = useCurrentUser();
-  const { taskRepository, recordTaskView, liveRepository } = useContainer();
+  const { taskRepository, recordTaskView, liveRepository, translationRepository } = useContainer();
+  const [translatedDescription, setTranslatedDescription] = useState<string | null>(null);
   // Флеш-подсветка тела при переходе из ленты активности (?hl=<поле>): мигаем ~1.8с.
   const [flashBody, setFlashBody] = React.useState(false);
   React.useEffect(() => {
@@ -266,6 +269,7 @@ export function TaskDrawer({
   const openTaskIdRef = useRef<string | null>(null);
   useEffect(() => {
     openTaskIdRef.current = openTaskId;
+    setTranslatedDescription(null);
   }, [openTaskId]);
   // Открытие задачи = «прочитано». Раньше просмотр писался только при правке, и задача,
   // которую человек открыл и закрыл не тронув, оставалась подсвеченной как новая.
@@ -1261,6 +1265,22 @@ export function TaskDrawer({
               {/* === ОПИСАНИЕ === Заголовок и описание ОДНИМ полем сверху (1-я строка —
                   по сути заголовок). Полное editDescription редактируется напрямую,
                   сохраняется по blur / Ctrl+Cmd+Enter. Работает в любом статусе. */}
+              {translatedDescription !== null && (
+                <div className="mx-[var(--pf-drawer-px)] mbe-2 rounded-lg border border-border bg-muted/40 p-3">
+                  <div className="mbe-1.5 flex items-center gap-1.5 text-2xs text-muted-foreground">
+                    <Languages className="size-3.5 shrink-0" />
+                    <span className="font-medium">Переведено</span>
+                    <button
+                      type="button"
+                      onClick={() => setTranslatedDescription(null)}
+                      className="ms-auto rounded-md px-1.5 py-0.5 text-2xs text-muted-foreground transition-colors hover:bg-hover hover:text-foreground"
+                    >
+                      Оригинал
+                    </button>
+                  </div>
+                  <Markdown className="text-sm leading-relaxed">{translatedDescription}</Markdown>
+                </div>
+              )}
               <div
                 ref={bodyContainerRef}
                 className="px-[var(--pf-drawer-px)] pbe-1 pbs-0"
@@ -1298,56 +1318,78 @@ export function TaskDrawer({
                   действия: «+ Подзадача» (дописывает `- [ ]` в описание) и «+ Файл»
                   (открывает скрытый file-picker → uploadFilesDirectly). Переносятся
                   на узких экранах (flex-wrap, вплоть до 320px). */}
-              {canEdit && (
+              {(canEdit || (editDescription || (task.description ?? '')).trim().length > 0) && (
                 <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-[var(--pf-drawer-px)] pbe-1 pbs-0.5">
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                    <button
-                      type="button"
-                      onClick={() => appendSubtask()}
-                      className="inline-flex items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground"
-                    >
-                      <Plus className="size-4 shrink-0" />
-                      Подзадача
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => attachFileInputRef.current?.click()}
-                      className="inline-flex items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground"
-                    >
-                      <Plus className="size-4 shrink-0" />
-                      Файл
-                    </button>
-                    <input
-                      ref={attachFileInputRef}
-                      type="file"
-                      multiple
-                      className="hidden"
-                      onChange={(e) => {
-                        if (e.target.files) void uploadFilesDirectly(Array.from(e.target.files));
-                        e.target.value = '';
-                      }}
-                    />
-                  </div>
-                  {/* Действия по правому краю ряда плюсиков: Копировать / Переработка / План
+                  {canEdit ? (
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                      <button
+                        type="button"
+                        onClick={() => appendSubtask()}
+                        className="inline-flex items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground"
+                      >
+                        <Plus className="size-4 shrink-0" />
+                        Подзадача
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => attachFileInputRef.current?.click()}
+                        className="inline-flex items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground"
+                      >
+                        <Plus className="size-4 shrink-0" />
+                        Файл
+                      </button>
+                      <input
+                        ref={attachFileInputRef}
+                        type="file"
+                        multiple
+                        className="hidden"
+                        onChange={(e) => {
+                          if (e.target.files) void uploadFilesDirectly(Array.from(e.target.files));
+                          e.target.value = '';
+                        }}
+                      />
+                    </div>
+                  ) : (
+                    <div />
+                  )}
+                  {/* Действия по правому краю ряда плюсиков: Перевести / Копировать / Переработка / План
                       (раньше были в шапке Row A). На телефоне — тач-цели 40px вместо 32px. */}
-                  <div className="flex shrink-0 items-center gap-0.5 max-sm:[&>button]:size-10">
-                    <CopyTaskButton description={editDescription || (task.description ?? '')} />
-                    {/* AI переехала сюда (из плавающей таблетки над телом) — компактная,
-                        в один ряд с Копировать/Переработать/План. */}
-                    <AiComposeDialog
-                      text={editDescription}
-                      projectId={task.projectId}
-                      editTask={{ projectId: task.projectId, taskId: task.id }}
-                      onImproved={(next) => {
-                        handleDescriptionChange(next);
-                        void commitDescription(next);
+                  <div className="flex shrink-0 items-center gap-0.5">
+                    <TranslateToggleButton
+                      sourceText={editDescription || (task.description ?? '')}
+                      showingTranslated={translatedDescription !== null}
+                      onTranslatedChange={setTranslatedDescription}
+                      onTranslate={async (targetLocale) => {
+                        if (canEdit && !frozenByApproval) await flushDescription();
+                        return translationRepository.translateTaskContent({
+                          projectId: task.projectId,
+                          taskId: task.id,
+                          targetLocale,
+                        });
                       }}
-                      onDistributed={() => notifyChanged()}
-                      disabled={editSaving}
-                      iconOnly
+                      className="max-sm:h-10"
                     />
-                    <ReworkTaskButton projectId={task.projectId} taskId={task.id} />
-                    <PlanTaskButton projectId={task.projectId} taskId={task.id} />
+                    {canEdit && (
+                      <div className="flex shrink-0 items-center gap-0.5 max-sm:[&>button]:size-10">
+                        <CopyTaskButton description={editDescription || (task.description ?? '')} />
+                        {/* AI переехала сюда (из плавающей таблетки над телом) — компактная,
+                            в один ряд с Копировать/Переработать/План. */}
+                        <AiComposeDialog
+                          text={editDescription}
+                          projectId={task.projectId}
+                          editTask={{ projectId: task.projectId, taskId: task.id }}
+                          onImproved={(next) => {
+                            handleDescriptionChange(next);
+                            void commitDescription(next);
+                          }}
+                          onDistributed={() => notifyChanged()}
+                          disabled={editSaving}
+                          iconOnly
+                        />
+                        <ReworkTaskButton projectId={task.projectId} taskId={task.id} />
+                        <PlanTaskButton projectId={task.projectId} taskId={task.id} />
+                      </div>
+                    )}
                   </div>
                 </div>
               )}

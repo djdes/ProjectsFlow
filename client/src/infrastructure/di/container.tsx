@@ -123,6 +123,8 @@ import { HttpDeploymentRepository } from '@/infrastructure/http/HttpDeploymentRe
 import type { DeploymentRepository } from '@/application/deployment/DeploymentRepository';
 import { HttpApprovalSummaryRepository } from '@/infrastructure/http/HttpApprovalSummaryRepository';
 import { LoadApprovalSummary } from '@/application/approval/LoadApprovalSummary';
+import type { TranslationRepository } from '@/application/translation/TranslationRepository';
+import { HttpTranslationRepository } from '@/infrastructure/http/HttpTranslationRepository';
 import { HttpPushSubscriptionRepository } from '@/infrastructure/http/HttpPushSubscriptionRepository';
 import { BrowserDevicePush } from '@/infrastructure/browser/BrowserDevicePush';
 import { DevicePushNotifications } from '@/application/push/DevicePushNotifications';
@@ -203,6 +205,8 @@ type Container = {
   startSiteEditorAiJob: StartSiteEditorAiJob;
   // ИИ-сводка «что сделано» на карточках полки «На утверждении» (общий кэш на вкладку).
   loadApprovalSummary: LoadApprovalSummary;
+  // 1-клик автоперевод описаний задач и комментариев (db/199).
+  translationRepository: TranslationRepository;
   // "Notifications on this device" (Web Push): profile card, sync on start, sign-out.
   devicePushNotifications: DevicePushNotifications;
 };
@@ -320,6 +324,7 @@ function buildContainer(client: HttpClient = httpClient): Container {
     applySiteEditorPatch: new ApplySiteEditorPatch(siteEditorRepo),
     startSiteEditorAiJob: new StartSiteEditorAiJob(siteEditorRepo),
     loadApprovalSummary: new LoadApprovalSummary(new HttpApprovalSummaryRepository(client)),
+    translationRepository: new HttpTranslationRepository(client),
     devicePushNotifications: new DevicePushNotifications(new BrowserDevicePush(), new HttpPushSubscriptionRepository(client)),
   };
 }
