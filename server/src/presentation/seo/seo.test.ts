@@ -242,6 +242,42 @@ test('analytics is off by default, accepts only public IDs and ignores report se
   assert.doesNotMatch(head, /secret/);
 });
 
+test('site check compares public IDs, loader and IndexNow proof without sending analytics or following redirects', async () => {
+  const settings = { ym:'1234567', ga:'', google:'', yandex:'example-tag', proof:'example-proof' };
+  const page = {path:'/', title:'Сайт', h1:'Главная', description:'Тест', bytes:20, links:[], schemas:[]};
+  const loader = '<script src="/seo-analytics.js" data-ym="1234567" data-ga=""></script>';
+  let head = loader + '<meta name="yandex-verification" content="example-tag">';
+  let fail = false;
+  const calls: string[] = [];
+  const probe = new PublicPageProbe(async (input, init) => {
+    const url = new URL(String(input));
+    assert.equal(url.origin,'https://projectsflow.ru');
+    assert.equal(init?.redirect,'manual');
+    assert.equal(init?.method ?? 'GET','GET');
+    calls.push(url.pathname);
+    if (url.pathname === '/seo-analytics.js') return fail ? Response.redirect('https://example.org/') :
+      new Response('/* loader */',{ headers:{'content-type':'application/javascript; charset=utf-8'} });
+    if (url.pathname === '/example-proof.txt') return new Response(fail ? 'wrong proof' : settings.proof + '\n');
+    return new Response('<title>Сайт</title><link rel="canonical" href="' + url.href + '">' +
+      '<meta property="og:image" content="/og.png"><meta name="description" content="Тест">' +
+      head + '<h1>Главная</h1>', {headers:{'content-type':'text/html'}});
+  },settings);
+  assert.deepEqual((await probe.inspect(page)).warnings,[]);
+  assert.deepEqual(calls,['/','/seo-analytics.js','/example-proof.txt']);
+  fail = true;
+  head = loader.replace('1234567','7654321');
+  const result = await probe.inspect(page);
+  assert.equal(result.status,200);
+  for (const word of ['ID счётчиков','Вебмастера','скрипт аналитики','IndexNow']) {
+    assert.ok(result.warnings.some(w => w.includes(word)));
+  }
+  assert.doesNotMatch(JSON.stringify(result),/example-proof|wrong proof|7654321/);
+  for (head of ['',loader + loader]) {
+    assert.deepEqual((await probe.inspect({...page,path:'/blog/'})).warnings,['Проверьте число подключений аналитики']);
+  }
+  assert.deepEqual(calls.slice(6),['/blog/','/blog/']);
+});
+
 test('site check is confined to the public site, reports response metadata and reuses the result for an hour', async () => {
   let calls = 0;
   let active = 0;
