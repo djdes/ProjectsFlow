@@ -17,6 +17,9 @@ import { AlertList } from '@/presentation/components/monitoring/AlertList';
 import { AddServerDialog } from '@/presentation/components/monitoring/AddServerDialog';
 import { AlertRulesDialog } from '@/presentation/components/monitoring/AlertRulesDialog';
 import { IncidentHistory } from '@/presentation/components/monitoring/IncidentHistory';
+import { IncidentPolicyCard } from '@/presentation/components/monitoring/IncidentPolicyCard';
+import { useContainer } from '@/infrastructure/di/container';
+import type { IncidentTaskLink } from '@/domain/incidents/IncidentPolicy';
 import { hasOwnerRights } from '@/domain/project/ProjectMembership';
 import { EmptyPanel, ErrorNote, PAGE_BODY_CLASS } from '@/presentation/pages/PageScaffold';
 
@@ -29,12 +32,30 @@ export function MonitoringPage(): React.ReactElement {
   const { user } = useCurrentUser();
   // Смотреть может любой участник; управлять (добавить/удалить/собрать) — editor+ или admin.
   const canManage = data?.role === 'editor' || hasOwnerRights(data?.role) || user?.isAdmin === true;
+  const { incidentPolicyRepository } = useContainer();
   const { servers, alerts, loading, error, forbidden, lastUpdated, reload } = useMonitoring(pid);
+  const [incidentLinks, setIncidentLinks] = useState<IncidentTaskLink[]>([]);
   const [addOpen, setAddOpen] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [density, setDensity] = useState<RowDensity>('detailed');
+
+  useEffect(() => {
+    if (!pid || forbidden) return;
+    let cancelled = false;
+    incidentPolicyRepository
+      .listLinks(pid)
+      .then((items) => {
+        if (!cancelled) setIncidentLinks(items);
+      })
+      .catch(() => {
+        if (!cancelled) setIncidentLinks([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [incidentPolicyRepository, pid, forbidden, lastUpdated]);
 
   // Плотность строк — персистим (как тему). Читаем из localStorage в эффекте (не в render).
   useEffect(() => {
@@ -90,7 +111,7 @@ export function MonitoringPage(): React.ReactElement {
                 <CardTitle className="text-base">Активные алерты</CardTitle>
               </CardHeader>
               <CardContent>
-                <AlertList alerts={alerts} />
+                <AlertList alerts={alerts} incidentLinks={incidentLinks} />
               </CardContent>
             </Card>
           )}
@@ -131,6 +152,8 @@ export function MonitoringPage(): React.ReactElement {
               )}
             </EmptyPanel>
           )}
+
+          <IncidentPolicyCard projectId={pid} canManage={canManage} links={incidentLinks} />
 
           {servers && servers.length > 0 && (
             <Card>

@@ -1,34 +1,58 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, BellRing, ChevronRight } from 'lucide-react';
+import { ArrowLeft, BellRing, Bug, ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { LoadingRegion, Skeleton } from '@/components/ui/skeleton';
 import { useContainer } from '@/infrastructure/di/container';
 import type { AlertCenter, AlertCenterEntry } from '@/domain/monitoring/Alert';
 import { SeverityBadge } from '@/presentation/components/monitoring/StatusBadge';
+import { plural } from '@/lib/i18n/runtime';
 import { relativeTime } from '@/lib/relativeTime';
 import { EmptyPanel, ErrorNote } from '@/presentation/pages/PageScaffold';
 import { SectionPage } from '@/presentation/pages/SectionPage';
 
 function AlertRow({ a, resolved }: { a: AlertCenterEntry; resolved?: boolean }): React.ReactElement {
   return (
-    <Link
-      to={`/projects/${a.projectId}/monitoring`}
-      className="flex items-start gap-3 rounded-lg bg-card p-3 shadow-card transition-[box-shadow,background-color] hover:shadow-card-hover dark:hover:bg-card-hover"
-    >
-      <SeverityBadge severity={a.severity} />
-      <div className="min-w-0 flex-1">
-        <p className="text-sm">{a.message}</p>
-        <p className="text-xs text-muted-foreground">
-          {a.projectName}
-          {a.serverName ? `, ${a.serverName}` : ''}, {a.ruleKind},{' '}
-          {resolved && a.resolvedAt
-            ? `решён ${relativeTime(a.resolvedAt)}`
-            : `с ${relativeTime(a.firstSeenAt)}`}
-        </p>
-      </div>
-      <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
-    </Link>
+    <div className="flex flex-wrap items-center gap-3 rounded-lg bg-card p-3 shadow-card transition-[box-shadow,background-color] hover:shadow-card-hover dark:hover:bg-card-hover">
+      <Link
+        to={`/projects/${a.projectId}/monitoring`}
+        className="flex min-w-0 flex-1 items-start gap-3"
+      >
+        <SeverityBadge severity={a.severity} />
+        <div className="min-w-0 flex-1">
+          <p className="text-sm">{a.message}</p>
+          <p className="text-xs text-muted-foreground">
+            {a.projectName}
+            {a.serverName ? `, ${a.serverName}` : ''}, {a.ruleKind},{' '}
+            {resolved && a.resolvedAt
+              ? `решён ${relativeTime(a.resolvedAt)}`
+              : `с ${relativeTime(a.firstSeenAt)}`}
+          </p>
+        </div>
+      </Link>
+      {a.incidentTaskId && (
+        <Link
+          to={`/projects/${a.projectId}/tasks/${a.incidentTaskId}`}
+          className="inline-flex shrink-0 items-center gap-1 rounded-full bg-primary-soft px-2 py-0.5 text-xs font-medium text-primary-ink transition-colors hover:bg-hover"
+        >
+          <Bug className="size-3 shrink-0" />
+          <span>Задача-инцидент</span>
+          {a.incidentOccurrenceCount != null && a.incidentOccurrenceCount > 1 && (
+            <span className="tabular-nums opacity-80">
+              · {a.incidentOccurrenceCount}{' '}
+              {plural(a.incidentOccurrenceCount, 'повтор', 'повтора', 'повторов')}
+            </span>
+          )}
+        </Link>
+      )}
+      <Link
+        to={`/projects/${a.projectId}/monitoring`}
+        aria-label="Открыть мониторинг проекта"
+        className="shrink-0 text-muted-foreground hover:text-foreground"
+      >
+        <ChevronRight className="size-4" />
+      </Link>
+    </div>
   );
 }
 

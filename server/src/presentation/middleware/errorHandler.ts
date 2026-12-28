@@ -150,6 +150,12 @@ import {
   FinanceValidationError,
 } from '../../domain/finance/errors.js';
 import {
+  TimeEntryAlreadyStoppedError,
+  TimeEntryForbiddenError,
+  TimeEntryNotFoundError,
+  TimeEntryValidationError,
+} from '../../domain/time-tracking/errors.js';
+import {
   LogPathNotAllowedError,
   LocalServerAdminOnlyError,
   NotLocalServerError,
@@ -161,6 +167,10 @@ import {
   LiveSessionNotFoundError,
   LiveSessionGoneError,
 } from '../../domain/live/errors.js';
+import {
+  WorkerBudgetExceededError,
+  WorkerBudgetValidationError,
+} from '../../domain/worker-budget/WorkerBudget.js';
 import { PlanRequiredError, PrimeTrialUsedError, UsageBlockedError, VipNotSelfServeError } from '../../domain/usage/errors.js';
 import {
   WorkerDisabledError,
@@ -214,6 +224,15 @@ import {
   KanbanColumnLimitError,
   KanbanColumnNotFoundError,
 } from '../../application/kanban/ManageKanbanColumns.js';
+import {
+  IntakeAttachmentInvalidError,
+  IntakeFormNotFoundError,
+  IntakeSlugInvalidError,
+  IntakeSlugTakenError,
+  IntakeSpamDetectedError,
+  IntakeSubmissionInvalidError,
+  IntakeTitleEmptyError,
+} from '../../domain/intake/errors.js';
 
 type ErrorPayload = {
   error: string;
@@ -309,6 +328,38 @@ export function errorHandler(
   }
   if (err instanceof KanbanColumnForbiddenError) {
     res.status(403).json({ error: 'forbidden', message: err.message });
+    return;
+  }
+
+  // Публичные формы обращений (db/206).
+  if (err instanceof IntakeFormNotFoundError) {
+    res.status(404).json({ error: 'intake_form_not_found', message: err.message });
+    return;
+  }
+  if (err instanceof IntakeSlugInvalidError) {
+    res.status(400).json({ error: 'intake_slug_invalid', message: err.message });
+    return;
+  }
+  if (err instanceof IntakeSlugTakenError) {
+    res.status(409).json({ error: 'intake_slug_taken', message: err.message });
+    return;
+  }
+  if (err instanceof IntakeTitleEmptyError) {
+    res.status(400).json({ error: 'intake_title_empty', message: err.message });
+    return;
+  }
+  if (err instanceof IntakeSpamDetectedError) {
+    res.status(400).json({ error: 'intake_spam_rejected', message: err.message });
+    return;
+  }
+  if (err instanceof IntakeSubmissionInvalidError) {
+    res.status(400).json({ error: 'intake_submission_invalid', message: err.message });
+    return;
+  }
+  if (err instanceof IntakeAttachmentInvalidError) {
+    const status =
+      err.reason === 'too_large' ? 413 : err.reason === 'unsupported_type' ? 415 : 400;
+    res.status(status).json({ error: `intake_attachment_${err.reason}`, message: err.message });
     return;
   }
 
@@ -738,6 +789,13 @@ export function errorHandler(
     });
     return;
   }
+  if (maybeMulter?.name === 'MulterError' && maybeMulter.code === 'LIMIT_FILE_COUNT') {
+    res.status(400).json({
+      error: 'too_many_files',
+      message: 'Превышено максимальное количество файлов',
+    });
+    return;
+  }
 
   if (err instanceof AgentTokenNameEmptyError) {
     res.status(400).json({ error: 'agent_token_name_empty', message: 'Введите название токена' });
@@ -878,6 +936,23 @@ export function errorHandler(
   }
   if (err instanceof FinanceValidationError) {
     res.status(400).json({ error: 'finance_validation', message: err.message });
+    return;
+  }
+
+  if (err instanceof TimeEntryNotFoundError) {
+    res.status(404).json({ error: 'time_entry_not_found', message: err.message });
+    return;
+  }
+  if (err instanceof TimeEntryValidationError) {
+    res.status(400).json({ error: 'time_entry_validation', message: err.message });
+    return;
+  }
+  if (err instanceof TimeEntryForbiddenError) {
+    res.status(403).json({ error: 'time_entry_forbidden', message: err.message });
+    return;
+  }
+  if (err instanceof TimeEntryAlreadyStoppedError) {
+    res.status(409).json({ error: 'time_entry_already_stopped', message: err.message });
     return;
   }
 
@@ -1184,6 +1259,19 @@ export function errorHandler(
     res.status(409).json({
       error: 'app_duplicate_value',
       message: 'Запись с такими данными уже существует',
+    });
+    return;
+  }
+
+  if (err instanceof WorkerBudgetValidationError) {
+    res.status(400).json({ error: 'worker_budget_invalid', message: err.message });
+    return;
+  }
+  if (err instanceof WorkerBudgetExceededError) {
+    res.status(409).json({
+      error: 'worker_budget_exceeded',
+      reason: err.reason,
+      message: err.message,
     });
     return;
   }

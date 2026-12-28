@@ -10,7 +10,7 @@ import {
   type FormEvent,
 } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { CalendarDays, ChevronDown, FileText, Flag, Hash, Inbox, Plus, RotateCcw, UserRound, X } from 'lucide-react';
+import { ArrowUpRight, CalendarDays, ChevronDown, Copy, FileText, Flag, Hash, Inbox, Plus, RotateCcw, UserRound, X } from 'lucide-react';
 import {
   Dialog,
   DialogContent,
@@ -27,6 +27,9 @@ import {
 import { Button } from '@/components/ui/button';
 import { toast } from '@/components/ui/sonner';
 import { cn } from '@/lib/utils';
+import { plural } from '@/lib/i18n/runtime';
+import type { DuplicateTaskCandidate } from '@/domain/semantic-search/SemanticSearch';
+import { STATUS_LABEL } from '@/presentation/components/tasks/statusLabels';
 import { useEdgeFade } from '@/presentation/components/layout/EdgeFadeScroller';
 import { parseQuickTask, stripQuickTaskTokens, type QuickTaskTokenKind } from '@/domain/task/quickTaskSyntax';
 import { PRIORITY_META } from '@/domain/task/priorityMeta';
@@ -167,7 +170,7 @@ function formatQuickDate(ymd: string): string {
 // Файлы — chips над редактором; drag&drop и Ctrl+V на форме кладут их в аттачи.
 export function AddTaskDialog({ open, onOpenChange, initialDescription = null }: Props): React.ReactElement {
   const navigate = useNavigate();
-  const { taskRepository, projectRepository } = useContainer();
+  const { taskRepository, projectRepository, semanticSearchRepository } = useContainer();
   const { user } = useCurrentUser();
   const { data: projects } = useProjects();
   const [description, setDescription] = useState('');
@@ -185,6 +188,8 @@ export function AddTaskDialog({ open, onOpenChange, initialDescription = null }:
   const [taskType, setTaskType] = useState<TaskType | null>(null);
   const [recurrence, setRecurrence] = useState<TaskRecurrence | null>(null);
   const [saving, setSaving] = useState(false);
+  const [duplicates, setDuplicates] = useState<DuplicateTaskCandidate[]>([]);
+  const [dismissedDuplicates, setDismissedDuplicates] = useState(false);
   const [attachToolsFade, toolsFadeProps] = useEdgeFade();
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<PendingFile[]>([]);
@@ -317,6 +322,8 @@ export function AddTaskDialog({ open, onOpenChange, initialDescription = null }:
     setError(null);
     setDragActive(false);
     setPending([]);
+    setDuplicates([]);
+    setDismissedDuplicates(false);
     inlineImagesRef.current = new Map();
   }, [open, user?.id, defaultAssigneeUserId, creationFilters, initialDescription]);
 
@@ -418,6 +425,10 @@ export function AddTaskDialog({ open, onOpenChange, initialDescription = null }:
 
   // Только реальные проекты — inbox выбирается пунктом «Без проекта».
   const realProjects = useMemo(() => (projects ?? []).filter((p) => !p.isInbox), [projects]);
+  const inboxProjectId = useMemo(
+    () => (projects ?? []).find((p) => p.isInbox)?.id ?? null,
+    [projects],
+  );
 
   const trimmed = description.trim();
   const quick = useMemo(
@@ -444,6 +455,42 @@ export function AddTaskDialog({ open, onOpenChange, initialDescription = null }:
   const ignoreToken = (kind: QuickTaskTokenKind): void => {
     if (quick.tokens.some((t) => t.kind === kind)) setIgnoredTokens((prev) => new Set(prev).add(kind));
   };
+
+  // Проверка возможных дубликатов (600 мс debounce, от 20 символов чистого текста).
+  const duplicateProjectId = finalProjectId ?? inboxProjectId;
+  const duplicateQueryText = useMemo(
+    () =>
+      stripQuickTaskTokens(trimmed, quick, ignoredTokens)
+        .replace(/<figure\b[^>]*>[\s\S]*?<\/figure>/gi, ' ')
+        .replace(/<[^>]+>/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim(),
+    [trimmed, quick, ignoredTokens],
+  );
+
+  useEffect(() => {
+    if (!open || !duplicateProjectId || duplicateQueryText.length < 20) {
+      setDuplicates([]);
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void semanticSearchRepository
+        .checkDuplicates(duplicateProjectId, duplicateQueryText, 4)
+        .then((found) => {
+          if (cancelled) return;
+          setDuplicates(found);
+          if (found.length > 0) setDismissedDuplicates(false);
+        })
+        .catch(() => {
+          if (!cancelled) setDuplicates([]);
+        });
+    }, 600);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [open, duplicateProjectId, duplicateQueryText, semanticSearchRepository]);
 
   // Шаблон заполняет то, что в нём сохранено: текст с чеклистом, приоритет, тип и повтор.
   // Проект, исполнитель и срок остаются выбранными здесь — они про конкретную задачу.
@@ -673,6 +720,61 @@ export function AddTaskDialog({ open, onOpenChange, initialDescription = null }:
               />
             </Suspense>
           </div>
+
+          {/* Неблокирующая подсказка о похожих задачах в выбранном проекте. */}
+          {duplicates.length > 0 && !dismissedDuplicates && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="rounded-md border border-border bg-panel px-3 py-2"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-foreground">
+                  <Copy className="size-3.5 shrink-0 text-primary-ink" aria-hidden />
+                  <span>Похожие задачи уже есть</span>
+                  <span className="font-normal text-muted-foreground">
+                    ({duplicates.length}{' '}
+                    {plural(duplicates.length, 'совпадение', 'совпадения', 'совпадений')})
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setDismissedDuplicates(true)}
+                  aria-label="Скрыть похожие задачи"
+                  className="grid size-5 shrink-0 place-items-center rounded text-muted-foreground transition-colors hover:bg-hover hover:text-foreground"
+                >
+                  <X className="size-3.5" />
+                </button>
+              </div>
+              <ul className="mbs-1.5 space-y-1">
+                {duplicates.map((dup) => (
+                  <li key={dup.taskId}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        snapshotToStash();
+                        onOpenChange(false);
+                        navigate(`/projects/${dup.projectId}?task=${dup.taskId}`);
+                      }}
+                      className="group flex w-full items-center gap-2 rounded px-1.5 py-1 text-start text-xs transition-colors hover:bg-hover"
+                    >
+                      <span className="min-w-0 flex-1 truncate text-foreground">{dup.title}</span>
+                      <span className="shrink-0 text-2xs text-muted-foreground">
+                        {STATUS_LABEL[dup.status] ?? dup.status}
+                      </span>
+                      <span className="shrink-0 font-mono text-2xs text-muted-foreground">
+                        {Math.round(dup.score * 100)}%
+                      </span>
+                      <ArrowUpRight
+                        className="size-3 shrink-0 text-muted-foreground opacity-60 group-hover:text-foreground group-hover:opacity-100"
+                        aria-hidden
+                      />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           {/* Быстрый ввод: что распознано в первой строке — срок, исполнитель, приоритет,
               проект. Крестик — не использовать (слово останется в названии). */}

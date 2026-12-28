@@ -93,6 +93,7 @@ function toTask(row: TaskRowJoined): Task {
     deadline: row.deadline ?? null,
     startDate: row.startDate ?? null,
     parentTaskId: row.parentTaskId ?? null,
+    milestoneId: row.milestoneId ?? null,
     // tinyint 1..4 — на проводе number. Cast в TaskPriority безопасен (валидация в zod
     // на write-path; на read возможно увидим число вне диапазона если кто-то сделал
     // ручной UPDATE — но это edge-case).
@@ -161,6 +162,7 @@ export class DrizzleTaskRepository implements TaskRepository, TaskRecurrenceLedg
         deadline: tasks.deadline,
         startDate: tasks.startDate,
         parentTaskId: tasks.parentTaskId,
+        milestoneId: tasks.milestoneId,
         priority: tasks.priority,
         taskType: tasks.taskType,
         originWorkspaceId: tasks.originWorkspaceId,
@@ -356,6 +358,7 @@ export class DrizzleTaskRepository implements TaskRepository, TaskRecurrenceLedg
       ...(input.deadline !== undefined ? { deadline: input.deadline } : {}),
       ...(input.startDate !== undefined ? { startDate: input.startDate } : {}),
       ...(input.parentTaskId !== undefined ? { parentTaskId: input.parentTaskId } : {}),
+      ...(input.milestoneId !== undefined ? { milestoneId: input.milestoneId } : {}),
       ...(input.priority !== undefined ? { priority: input.priority } : {}),
       ...(input.taskType !== undefined ? { taskType: input.taskType } : {}),
       ...(input.originWorkspaceId ? { originWorkspaceId: input.originWorkspaceId } : {}),
@@ -390,6 +393,7 @@ export class DrizzleTaskRepository implements TaskRepository, TaskRecurrenceLedg
         | 'deadline'
         | 'startDate'
         | 'parentTaskId'
+        | 'milestoneId'
         | 'priority'
         | 'taskType'
         | 'recurrence'
@@ -419,6 +423,7 @@ export class DrizzleTaskRepository implements TaskRepository, TaskRecurrenceLedg
     if (patch.deadline !== undefined) set.deadline = patch.deadline;
     if (patch.startDate !== undefined) set.startDate = patch.startDate;
     if (patch.parentTaskId !== undefined) set.parentTaskId = patch.parentTaskId;
+    if (patch.milestoneId !== undefined) set.milestoneId = patch.milestoneId;
     if (patch.priority !== undefined) set.priority = patch.priority;
     if (patch.taskType !== undefined) set.taskType = patch.taskType;
     if (patch.recurrence !== undefined) set.recurrence = serializeTaskRecurrence(patch.recurrence);

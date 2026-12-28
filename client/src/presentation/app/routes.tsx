@@ -77,6 +77,11 @@ const PublicTaskGatePage = page(
   () => import('@/presentation/pages/PublicTaskGatePage'),
   'PublicTaskGatePage',
 );
+const IntakeFormPage = page(() => import('@/presentation/pages/IntakeFormPage'), 'IntakeFormPage');
+const IntakeTrackPage = page(
+  () => import('@/presentation/pages/IntakeTrackPage'),
+  'IntakeTrackPage',
+);
 const DuplicatePage = page(() => import('@/presentation/pages/DuplicatePage'), 'DuplicatePage');
 const TermsPage = page(() => import('@/presentation/pages/legal/TermsPage'), 'TermsPage');
 const PrivacyPage = page(() => import('@/presentation/pages/legal/PrivacyPage'), 'PrivacyPage');
@@ -124,6 +129,9 @@ export const router = createBrowserRouter(
   { path: '/p/:slug', element: el(<PublicBoardPage />) },
   // /p/:slug/t/:taskId — гейт отдельной страницы задачи (регистрация / редирект участника / отказ).
   { path: '/p/:slug/t/:taskId', element: el(<PublicTaskGatePage />) },
+  // /f/:slug — публичная форма обращений клиентов + read-only трекинг статуса. Anon-доступ.
+  { path: '/f/:slug', element: el(<IntakeFormPage />) },
+  { path: '/f/:slug/track/:token', element: el(<IntakeTrackPage />) },
   {
     path: '/device',
     element: (

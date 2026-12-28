@@ -49,6 +49,7 @@ import type { ListPendingCommitSyncJobs } from '../../application/commit-sync/Li
 import type { ClaimCommitSyncJob } from '../../application/commit-sync/ClaimCommitSyncJob.js';
 import type { CompleteCommitSyncJob } from '../../application/commit-sync/CompleteCommitSyncJob.js';
 import type { CheckDispatchAllowed } from '../../application/usage/CheckDispatchAllowed.js';
+import type { EvaluateWorkerBudgetGuard } from '../../application/worker-budget/EvaluateWorkerBudgetGuard.js';
 import type { CommitSyncJob } from '../../domain/commit-sync/CommitSyncJob.js';
 import type { PendingCommitSyncJob } from '../../application/commit-sync/CommitSyncJobRepository.js';
 import {
@@ -177,6 +178,8 @@ type Deps = {
   readonly completeCommitSyncJob: CompleteCommitSyncJob;
   // Гейт воркера: можно ли запускать claude -p по задаче (тариф/бюджет инициатора).
   readonly dispatchAllowed: CheckDispatchAllowed;
+  // Проектный лимит бюджета воркера + рекомендованный маршрут модели по сложности задачи.
+  readonly evaluateWorkerBudgetGuard?: EvaluateWorkerBudgetGuard;
   readonly uploadTaskAttachment: UploadTaskAttachment;
   // Чтение вложений задачи агентом: метаданные списком + сырые байты по одному.
   // Нужны, чтобы MCP-клиент мог скачать конкретный файл, не таща base64 всей задачи.
@@ -2331,6 +2334,32 @@ export function agentApiRouter(deps: Deps): Router {
           errors: body.errors ?? null,
         });
         res.status(201).json({ ok: true, snapshotId: snapshot.id, serverId: server.id });
+      } catch (e) {
+        next(e);
+      }
+    },
+  );
+
+  // Проектный гейт бюджета воркера + авто-стоп + рекомендованный маршрут модели (db/202).
+  router.post(
+    '/projects/:projectId/tasks/:taskId/budget-check',
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        if (!deps.evaluateWorkerBudgetGuard) {
+          res.json({
+            allowed: true,
+            recommendedRoute: { tier: 'default', runMode: 'quick', source: 'default' },
+          });
+          return;
+        }
+        const projectId = req.params['projectId'] as string;
+        const taskId = req.params['taskId'] as string;
+        const result = await deps.evaluateWorkerBudgetGuard.execute(
+          projectId,
+          req.user!.id,
+          taskId,
+        );
+        res.json(result);
       } catch (e) {
         next(e);
       }

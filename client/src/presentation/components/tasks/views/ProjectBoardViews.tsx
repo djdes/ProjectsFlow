@@ -58,6 +58,7 @@ import { KanbanBoard } from '../KanbanBoard';
 import { useBoardStickyTop } from '../useBoardStickyTop';
 import { ListView } from './ListView';
 import { CalendarView } from './CalendarView';
+import { TimelineView } from './TimelineView';
 import {
   EMPTY_PER_VIEW_STATE,
   STATUS_DOT,
@@ -941,9 +942,9 @@ export function ProjectBoardViews({
                   <Plus className="size-4" />
                 </button>
               </PopoverTrigger>
-              <PopoverContent align="start" className="w-72 p-3">
+              <PopoverContent align="start" className="w-80 p-3">
                 <p className="pbe-2 text-xs font-medium text-muted-foreground">Начать с нуля</p>
-                <div className="grid grid-cols-4 gap-1">
+                <div className="grid grid-cols-5 gap-1">
                   {BOARD_VIEW_TYPES.map((t) => {
                     const Icon = VIEW_TYPE_ICONS[t];
                     return (
@@ -1243,6 +1244,18 @@ export function ProjectBoardViews({
         />
       ) : activeType === 'calendar' ? (
         <CalendarView
+          key={`${projectId}:${activeId}`}
+          projectId={projectId}
+          projectName={projectName}
+          memberCount={memberCount}
+          filters={state.filters}
+          mode={state.calendarMode}
+          onModeChange={setCalendarMode}
+          createRequest={createReq}
+          canEdit={canEdit}
+        />
+      ) : activeType === 'timeline' ? (
+        <TimelineView
           key={`${projectId}:${activeId}`}
           projectId={projectId}
           projectName={projectName}

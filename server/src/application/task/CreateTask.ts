@@ -66,6 +66,8 @@ export type CreateTaskCommand = {
   readonly startDate?: string | null;
   // Подзадача: id родителя (валидируется: родитель существует и в том же проекте).
   readonly parentTaskId?: string | null;
+  // Релиз / спринт (db/204). null/undefined = без релиза.
+  readonly milestoneId?: string | null;
   // Приоритет 1..4. null/undefined — без приоритета.
   readonly priority?: TaskPriority | null;
   // Тип задачи ('feature' | 'bug'). null/undefined — не определён.
@@ -197,6 +199,7 @@ export class CreateTask {
       deadline: this.resolveDeadline(input),
       startDate: input.startDate ?? null,
       parentTaskId,
+      milestoneId: input.milestoneId ?? null,
       priority: input.priority ?? null,
       taskType: input.taskType ?? null,
       originWorkspaceId,

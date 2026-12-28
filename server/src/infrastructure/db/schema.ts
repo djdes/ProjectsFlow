@@ -920,6 +920,8 @@ export const tasks = mysqlTable(
     position: double('position').notNull().default(0),
     // Подзадачи (db/107): родительская задача того же проекта. NULL = верхний уровень.
     parentTaskId: char('parent_task_id', { length: 36 }),
+    // Релиз / спринт (db/204): id записи из project_milestones. NULL = без релиза.
+    milestoneId: char('milestone_id', { length: 36 }),
     // Режим работы Ralph по задаче. См. db/035 и domain RalphMode.
     // VARCHAR (не enum) — forward-compat под новые режимы без миграции схемы Drizzle.
     ralphMode: varchar('ralph_mode', { length: 16 }).notNull().default('normal'),
@@ -970,6 +972,7 @@ export const tasks = mysqlTable(
     index('idx_tasks_project_deleted').on(t.projectId, t.deletedAt),
     index('idx_tasks_assignee_deleted').on(t.assigneeUserId, t.deletedAt),
     index('idx_tasks_project_origin').on(t.projectId, t.originWorkspaceId),
+    index('idx_tasks_project_milestone').on(t.projectId, t.milestoneId),
     index('idx_tasks_project_deleted_status_pos').on(t.projectId, t.deletedAt, t.status, t.position),
     index('idx_tasks_assignee_deleted_project_status').on(t.assigneeUserId, t.deletedAt, t.projectId, t.status),
     index('idx_tasks_parent').on(t.parentTaskId),
@@ -2475,6 +2478,7 @@ export const boardViews = mysqlTable(
       'table',
       'list',
       'calendar',
+      'timeline',
     ]).notNull(),
     sortOrder: int('sort_order').notNull().default(0),
     // db/105: пер-вью настройки (фильтры/сортировка/колонки/группировка…) —
@@ -2912,3 +2916,187 @@ export const taskDependencies = mysqlTable(
 
 export type TaskDependencyRow = typeof taskDependencies.$inferSelect;
 export type NewTaskDependencyRow = typeof taskDependencies.$inferInsert;
+
+// Лимиты бюджета воркера, авто-стоп и маршрутизация моделей по проекту (db/204).
+export const projectWorkerBudgets = mysqlTable('project_worker_budgets', {
+  projectId: char('project_id', { length: 36 }).notNull().primaryKey(),
+  maxCostPerTaskUsd: decimal('max_cost_per_task_usd', { precision: 10, scale: 4 }),
+  maxAttemptsPerTask: int('max_attempts_per_task', { unsigned: true }),
+  dailyBudgetUsd: decimal('daily_budget_usd', { precision: 10, scale: 4 }),
+  autoStopAction: varchar('auto_stop_action', { length: 32 }).notNull().default('awaiting_clarification'),
+  modelRoutingJson: text('model_routing_json'),
+  updatedAt: updatedAtCol(),
+});
+
+export type ProjectWorkerBudgetRow = typeof projectWorkerBudgets.$inferSelect;
+export type NewProjectWorkerBudgetRow = typeof projectWorkerBudgets.$inferInsert;
+
+// Автореакция на инциденты (db/205): per-project политика автосоздания задач-багов
+// по алертам мониторинга и всплескам ошибок приложений, плюс опциональная отправка воркеру.
+export const projectIncidentPolicies = mysqlTable('project_incident_policies', {
+  projectId: char('project_id', { length: 36 }).notNull().primaryKey(),
+  enabled: boolean('enabled').notNull().default(false),
+  autoAssignWorker: boolean('auto_assign_worker').notNull().default(false),
+  errorSpikeThreshold: int('error_spike_threshold', { unsigned: true }).notNull().default(5),
+  errorSpikeWindowMinutes: int('error_spike_window_minutes', { unsigned: true }).notNull().default(15),
+  minAlertSeverity: varchar('min_alert_severity', { length: 16 }).notNull().default('critical'),
+  updatedAt: updatedAtCol(),
+});
+
+export type ProjectIncidentPolicyRow = typeof projectIncidentPolicies.$inferSelect;
+export type NewProjectIncidentPolicyRow = typeof projectIncidentPolicies.$inferInsert;
+
+// Дедупликация инцидентов (db/205): одна запись на (project_id, source_kind, fingerprint),
+// указывает на открытую (или последнюю созданную) задачу-инцидент и счётчик повторов.
+export const incidentTaskLinks = mysqlTable(
+  'incident_task_links',
+  {
+    id: id(),
+    projectId: char('project_id', { length: 36 }).notNull(),
+    sourceKind: varchar('source_kind', { length: 24 }).notNull(),
+    fingerprint: varchar('fingerprint', { length: 128 }).notNull(),
+    taskId: char('task_id', { length: 36 }).notNull(),
+    occurrenceCount: int('occurrence_count', { unsigned: true }).notNull().default(1),
+    lastSeenAt: timestamp('last_seen_at').notNull().default(sql`CURRENT_TIMESTAMP`),
+    createdAt: createdAtCol(),
+  },
+  (t) => [
+    uniqueIndex('uq_incident_link_source').on(t.projectId, t.sourceKind, t.fingerprint),
+    index('idx_incident_links_project_last').on(t.projectId, t.lastSeenAt),
+    index('idx_incident_links_task').on(t.taskId),
+  ],
+);
+
+export type IncidentTaskLinkRow = typeof incidentTaskLinks.$inferSelect;
+export type NewIncidentTaskLinkRow = typeof incidentTaskLinks.$inferInsert;
+
+// Спринты и релизы проекта (db/206): группировка задач на таймлайне и публичная дорожная карта.
+export const projectMilestones = mysqlTable(
+  'project_milestones',
+  {
+    id: id(),
+    projectId: char('project_id', { length: 36 }).notNull(),
+    title: varchar('title', { length: 160 }).notNull(),
+    description: text('description'),
+    kind: varchar('kind', { length: 16 }).notNull().default('milestone'),
+    status: varchar('status', { length: 16 }).notNull().default('active'),
+    startDate: date('start_date', { mode: 'string' }),
+    dueDate: date('due_date', { mode: 'string' }),
+    isPublic: boolean('is_public').notNull().default(false),
+    sortOrder: int('sort_order').notNull().default(0),
+    createdAt: createdAtCol(),
+    updatedAt: updatedAtCol(),
+  },
+  (t) => [index('idx_project_milestones_project_sort').on(t.projectId, t.sortOrder)],
+);
+
+export type ProjectMilestoneRow = typeof projectMilestones.$inferSelect;
+export type NewProjectMilestoneRow = typeof projectMilestones.$inferInsert;
+
+// Учёт времени по задачам (db/207): живой таймер (ended_at IS NULL) + ручные записи
+// и идемпотентная выгрузка в расходы проекта (synced_finance_entry_id).
+export const taskTimeEntries = mysqlTable(
+  'task_time_entries',
+  {
+    id: id(),
+    projectId: char('project_id', { length: 36 }).notNull(),
+    taskId: char('task_id', { length: 36 }).notNull(),
+    userId: fkUserId('user_id'),
+    startedAt: timestamp('started_at').notNull().default(sql`CURRENT_TIMESTAMP`),
+    endedAt: timestamp('ended_at'),
+    durationSec: int('duration_sec', { unsigned: true }).notNull().default(0),
+    note: varchar('note', { length: 300 }),
+    hourlyRateKopecks: int('hourly_rate_kopecks', { unsigned: true }),
+    syncedFinanceEntryId: char('synced_finance_entry_id', { length: 36 }),
+    createdAt: createdAtCol(),
+  },
+  (t) => [
+    index('idx_time_entries_task_started').on(t.taskId, t.startedAt),
+    index('idx_time_entries_project_started').on(t.projectId, t.startedAt),
+    index('idx_time_entries_user_ended').on(t.userId, t.endedAt),
+  ],
+);
+
+export type TaskTimeEntryRow = typeof taskTimeEntries.$inferSelect;
+export type NewTaskTimeEntryRow = typeof taskTimeEntries.$inferInsert;
+
+// ============================================================================
+// project_intake_forms / intake_submissions — миграция db/208.
+// Публичный портал обращений клиентов: формы по slug, опциональный ИИ-триаж в
+// Backlog-задачу, скриншоты и read-only трекинг статуса по 32-hex токену.
+// ============================================================================
+export const projectIntakeForms = mysqlTable(
+  'project_intake_forms',
+  {
+    id: char('id', { length: 36 }).notNull().primaryKey(),
+    projectId: char('project_id', { length: 36 }).notNull(),
+    slug: varchar('slug', { length: 80 }).notNull(),
+    title: varchar('title', { length: 160 }).notNull(),
+    description: text('description'),
+    enabled: tinyint('enabled').notNull().default(1),
+    autoTriageAi: tinyint('auto_triage_ai').notNull().default(1),
+    fieldsJson: text('fields_json'),
+    createdAt: timestamp('created_at').notNull().default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: timestamp('updated_at')
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`)
+      .$onUpdate(() => new Date()),
+  },
+  (t) => [
+    uniqueIndex('uq_intake_form_slug').on(t.slug),
+    index('idx_intake_forms_project').on(t.projectId),
+  ],
+);
+
+export type ProjectIntakeFormRow = typeof projectIntakeForms.$inferSelect;
+export type NewProjectIntakeFormRow = typeof projectIntakeForms.$inferInsert;
+
+export const intakeSubmissions = mysqlTable(
+  'intake_submissions',
+  {
+    id: char('id', { length: 36 }).notNull().primaryKey(),
+    formId: char('form_id', { length: 36 }).notNull(),
+    projectId: char('project_id', { length: 36 }).notNull(),
+    taskId: char('task_id', { length: 36 }).notNull(),
+    trackingToken: char('tracking_token', { length: 32 }).notNull(),
+    submitterName: varchar('submitter_name', { length: 120 }),
+    submitterEmail: varchar('submitter_email', { length: 200 }),
+    createdAt: timestamp('created_at').notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [
+    uniqueIndex('uq_intake_tracking_token').on(t.trackingToken),
+    index('idx_intake_submissions_form_created').on(t.formId, t.createdAt),
+  ],
+);
+
+export type IntakeSubmissionRow = typeof intakeSubmissions.$inferSelect;
+export type NewIntakeSubmissionRow = typeof intakeSubmissions.$inferInsert;
+
+// ============================================================================
+// semantic_documents — миграция db/209. Индекс для гибридного поиска (BM25 + TF-IDF cosine),
+// RAG Q&A и детекции дубликатов задач по проектам (tasks, comments, kb, commits).
+// ============================================================================
+export const semanticDocuments = mysqlTable(
+  'semantic_documents',
+  {
+    id: char('id', { length: 36 }).notNull().primaryKey(),
+    projectId: char('project_id', { length: 36 }).notNull(),
+    entityKind: varchar('entity_kind', { length: 24 }).notNull(),
+    entityId: varchar('entity_id', { length: 128 }).notNull(),
+    title: varchar('title', { length: 300 }).notNull(),
+    bodyText: mediumtext('body_text').notNull(),
+    tokensJson: mediumtext('tokens_json').notNull(),
+    contentHash: char('content_hash', { length: 64 }).notNull(),
+    updatedAt: timestamp('updated_at')
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`)
+      .$onUpdate(() => new Date()),
+  },
+  (t) => [
+    uniqueIndex('uq_semantic_doc_entity').on(t.projectId, t.entityKind, t.entityId),
+    index('idx_semantic_doc_project_kind').on(t.projectId, t.entityKind),
+  ],
+);
+
+export type SemanticDocumentRow = typeof semanticDocuments.$inferSelect;
+export type NewSemanticDocumentRow = typeof semanticDocuments.$inferInsert;

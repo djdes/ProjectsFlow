@@ -48,6 +48,8 @@ export type UpdateTaskCommand = {
   readonly deadline?: string | null;
   // null = очистить дату начала; undefined = не менять.
   readonly startDate?: string | null;
+  // null = отвязать от релиза/спринта; undefined = не менять. См. db/204.
+  readonly milestoneId?: string | null;
   // null = убрать приоритет; undefined = не менять.
   readonly priority?: TaskPriority | null;
   // null = сбросить тип задачи; undefined = не менять.
@@ -84,6 +86,7 @@ export class UpdateTask {
     if (input.runMode !== undefined) patch.runMode = input.runMode;
     if (input.deadline !== undefined) patch.deadline = input.deadline;
     if (input.startDate !== undefined) patch.startDate = input.startDate;
+    if (input.milestoneId !== undefined) patch.milestoneId = input.milestoneId;
     if (input.priority !== undefined) patch.priority = input.priority;
     if (input.taskType !== undefined) patch.taskType = input.taskType;
     if (input.recurrence !== undefined) patch.recurrence = input.recurrence;

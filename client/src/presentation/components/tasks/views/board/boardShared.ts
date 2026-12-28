@@ -1,4 +1,4 @@
-import { Calendar, LayoutGrid, List, Table as TableIcon, type LucideIcon } from 'lucide-react';
+import { Calendar, ChartGantt, LayoutGrid, List, Table as TableIcon, type LucideIcon } from 'lucide-react';
 import type { TaskStatus } from '@/domain/task/Task';
 import type { TaskTemplate } from '@/domain/task/TaskTemplate';
 import { type BoardViewType } from '@/domain/project/BoardView';
@@ -9,6 +9,7 @@ export const VIEW_TYPE_ICONS: Record<BoardViewType, LucideIcon> = {
   table: TableIcon,
   list: List,
   calendar: Calendar,
+  timeline: ChartGantt,
 };
 
 // Иконка отображения: lucide-иконка типа ИЛИ кастомное эмодзи из config (Notion view icon).

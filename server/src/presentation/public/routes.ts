@@ -1,5 +1,6 @@
 import { Router, type Request, type Response, type NextFunction } from 'express';
 import type { GetPublicBoard } from '../../application/project/GetPublicBoard.js';
+import type { GetPublicRoadmap } from '../../application/milestone/GetPublicRoadmap.js';
 import type { GetPublicTaskDetail } from '../../application/project/GetPublicTaskDetail.js';
 import type { GetPublicTaskAccess } from '../../application/project/GetPublicTaskAccess.js';
 import type { GetPublicAttachment } from '../../application/project/GetPublicAttachment.js';
@@ -16,6 +17,7 @@ import { applyUserFileHeaders } from '../userFileHeaders.js';
 
 type Deps = {
   readonly getPublicBoard: GetPublicBoard;
+  readonly getPublicRoadmap?: GetPublicRoadmap;
   readonly getPublicTaskDetail: GetPublicTaskDetail;
   readonly getPublicTaskAccess: GetPublicTaskAccess;
   readonly getPublicAttachment: GetPublicAttachment;
@@ -55,6 +57,25 @@ export function publicBoardRouter(deps: Deps): Router {
         return;
       }
       res.json({ board });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  // Публичная дорожная карта по slug: публичные релизы/спринты с прогрессом и задачами.
+  router.get('/:slug/roadmap', async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const slug = req.params.slug;
+      if (typeof slug !== 'string' || !deps.getPublicRoadmap) {
+        res.status(404).json({ error: 'not_found' });
+        return;
+      }
+      const roadmap = await deps.getPublicRoadmap.execute(slug);
+      if (!roadmap) {
+        res.status(404).json({ error: 'not_found' });
+        return;
+      }
+      res.json({ roadmap });
     } catch (e) {
       next(e);
     }

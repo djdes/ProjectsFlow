@@ -7,12 +7,14 @@ import { CompleteMonitoringAnalysisJob } from '../application/monitoring-analysi
 import { DrizzleMonitoringAlertRepository } from '../infrastructure/repositories/DrizzleMonitoringAlertRepository.js';
 import { DrizzleMonitoringAlertRuleRepository } from '../infrastructure/repositories/DrizzleMonitoringAlertRuleRepository.js';
 import { DrizzleMonitoringAnalysisJobRepository } from '../infrastructure/repositories/DrizzleMonitoringAnalysisJobRepository.js';
+import { DrizzleIncidentPolicyRepository } from '../infrastructure/repositories/DrizzleIncidentPolicyRepository.js';
 import { DrizzleServerRepository } from '../infrastructure/repositories/DrizzleServerRepository.js';
 import { DrizzleSnapshotRepository } from '../infrastructure/repositories/DrizzleSnapshotRepository.js';
 import { EnqueueMonitoringAnalysisJob } from '../application/monitoring-analysis/EnqueueMonitoringAnalysisJob.js';
 import { EvaluateAlerts } from '../application/monitoring/EvaluateAlerts.js';
 import { GetAlertCenter } from '../application/monitoring/GetAlertCenter.js';
 import { GetMonitoringOverview } from '../application/monitoring/GetMonitoringOverview.js';
+import { HandleIncidentSignal } from '../application/incidents/HandleIncidentSignal.js';
 import { IngestAgentSnapshot } from '../application/monitoring/IngestAgentSnapshot.js';
 import { ListMonitoredServers } from '../application/monitoring/ListMonitoredServers.js';
 import { ListPendingMonitoringAnalysisJobs } from '../application/monitoring-analysis/ListPendingMonitoringAnalysisJobs.js';
@@ -20,6 +22,7 @@ import { ListProjects } from '../application/project/ListProjects.js';
 import { ListServerAnalysisHistory } from '../application/monitoring-analysis/ListServerAnalysisHistory.js';
 import { ListServers } from '../application/monitoring/ListServers.js';
 import { ManageAlertRules } from '../application/monitoring/ManageAlertRules.js';
+import { ManageIncidentPolicy } from '../application/incidents/ManageIncidentPolicy.js';
 import { ManageServers } from '../application/monitoring/ManageServers.js';
 import { MonitoringAnalysisJobCleanup } from '../application/monitoring-analysis/MonitoringAnalysisJobCleanup.js';
 import { MonitoringQueries } from '../application/monitoring/MonitoringQueries.js';
@@ -31,11 +34,33 @@ import { WaitForMonitoringAnalysisJob } from '../application/monitoring-analysis
 import { db, pool } from '../infrastructure/db/index.js';
 import { idGenerator } from '../infrastructure/id/idGenerator.js';
 import { monitoringAnalysisServerQueue } from '../application/monitoring-analysis/monitoringAnalysisServerQueue.js';
-import { now, projectMemberRepo, projectRepo, resolveActiveWorkspace, userRepo } from './core.js';
-import { notificationRepo, projectEventBroadcaster } from './notifications.js';
-import { agentRateLimiter, appBaseUrl, checkBudget, emailSender, llmQueueAdapters, llmServerPolicy, llmTextGenerator, recordUsage, sendAgentTelegramNotification } from './taskServices.js';
+import { now, projectMemberRepo, projectRepo, resolveActiveWorkspace, userRepo, workerPolicy } from './core.js';
+import { notificationRepo, notifyTaskChanged, projectEventBroadcaster } from './notifications.js';
+import { agentRateLimiter, appBaseUrl, checkBudget, emailSender, llmQueueAdapters, llmServerPolicy, llmTextGenerator, recordUsage, sendAgentTelegramNotification, taskCommentRepo, taskRepo } from './taskServices.js';
 
-// ===== Мониторинг серверов (миграции db/050-052) =====
+// ===== Мониторинг серверов (миграции db/050-052) + автореакция на инциденты (db/203) =====
+export const incidentPolicyRepo = new DrizzleIncidentPolicyRepository(db);
+export const manageIncidentPolicy = new ManageIncidentPolicy({
+  projects: projectRepo,
+  members: projectMemberRepo,
+  incidents: incidentPolicyRepo,
+  tasks: taskRepo,
+});
+export const handleIncidentSignal = new HandleIncidentSignal({
+  incidents: incidentPolicyRepo,
+  projects: projectRepo,
+  tasks: taskRepo,
+  comments: taskCommentRepo,
+  workerPolicy,
+  idGen: idGenerator,
+  now,
+  onTaskCreated: async (task) => {
+    notifyTaskChanged(task.projectId);
+  },
+  onCommentCreated: async (projectId) => {
+    notifyTaskChanged(projectId);
+  },
+});
 export const serverRepo = new DrizzleServerRepository(db);
 export const snapshotRepo = new DrizzleSnapshotRepository(db);
 export const monitoringAlertRepo = new DrizzleMonitoringAlertRepository(db);
@@ -62,6 +87,20 @@ export const evaluateAlerts = new EvaluateAlerts({
   // объявлен ниже — замыкание вызывается в рантайме (при алерте), не при инициализации.
   autoAnalyzeCriticalAlert: async (input) => {
     await enqueueMonitoringAnalysisJob.enqueueAuto(input);
+  },
+  onAlertFired: async ({ projectId, server, alert }) => {
+    await handleIncidentSignal.handleMonitoringAlert({
+      projectId,
+      serverId: server.id,
+      serverName: server.name,
+      alertId: alert.id,
+      ruleKind: alert.ruleKind,
+      dedupKey: alert.dedupKey,
+      severity: alert.severity,
+      message: alert.message,
+      details: alert.details,
+      occurredAt: alert.firstSeenAt,
+    });
   },
 });
 // Хук: после сохранения любого снимка (local-collect / agent-ingest) оцениваем алерты.
@@ -132,6 +171,7 @@ export const monitoringAlertCenter = new GetAlertCenter({
   listProjects: new ListProjects({ members: projectMemberRepo, resolveActiveWorkspace }),
   servers: serverRepo,
   alerts: monitoringAlertRepo,
+  incidents: incidentPolicyRepo,
 });
 // AI-анализ мониторинга через диспетчера (db/063) — зеркало ai_prompt_jobs.
 export const monitoringAnalysisJobRepo = new DrizzleMonitoringAnalysisJobRepository(db);

@@ -64,6 +64,8 @@ import type { CreateProjectRepo } from '../application/project/CreateProjectRepo
 import type { ImportProjectRepo } from '../application/project/ImportProjectRepo.js';
 import type { ProjectImportAnalyzer } from '../application/project/ProjectImportAnalyzer.js';
 import type { GetPublicBoard } from '../application/project/GetPublicBoard.js';
+import type { GetPublicRoadmap } from '../application/milestone/GetPublicRoadmap.js';
+import { milestonesRouter, type MilestonesRouterDeps } from './milestone/routes.js';
 import type { ClonePublicBoard } from '../application/project/ClonePublicBoard.js';
 import type { ProductTelemetryRepository } from '../application/telemetry/ProductTelemetryRepository.js';
 import type { GetPublicTaskDetail } from '../application/project/GetPublicTaskDetail.js';
@@ -223,6 +225,7 @@ import type { DeleteUserAsAdmin, GetUserDeletionPreview } from '../application/a
 import type { ManageEmployees } from '../application/finance/ManageEmployees.js';
 import type { ManageProjectFinance } from '../application/finance/ManageProjectFinance.js';
 import type { GetProjectFinance } from '../application/finance/GetProjectFinance.js';
+import type { ManageTimeTracking } from '../application/time-tracking/ManageTimeTracking.js';
 import type { CreateAgentToken } from '../application/agent/CreateAgentToken.js';
 import type { ListAgentTokens } from '../application/agent/ListAgentTokens.js';
 import type { RevokeAgentToken } from '../application/agent/RevokeAgentToken.js';
@@ -284,6 +287,11 @@ import {
   type TaskDependenciesRouterDeps,
 } from './tasks/dependencyRoutes.js';
 import { searchRouter } from './search/routes.js';
+import type { SemanticSearchAndAsk } from '../application/semantic-search/SemanticSearchAndAsk.js';
+import {
+  semanticSearchRouter,
+  taskDuplicatesRouter,
+} from './semantic-search/routes.js';
 import type { EmailSender } from '../application/notifications/EmailSender.js';
 import { seoRouter } from './seo/admin.js';
 import { includeEditorialLinks, includeEditorialSitemap, mountArticles } from './seo/public.js';
@@ -295,6 +303,7 @@ import type { SetSupportTicketStatus } from '../application/admin/SetSupportTick
 import type { SetUserPlanAsAdmin } from '../application/admin/SetUserPlanAsAdmin.js';
 import { employeesRouter } from './finance/employeeRoutes.js';
 import { financeRouter } from './finance/routes.js';
+import { timeTrackingRouter } from './time-tracking/routes.js';
 import { attachmentBinaryRouter } from './tasks/attachmentBinaryRoutes.js';
 import { inboxRouter } from './inbox/routes.js';
 import { meTelegramRouter } from './me/telegramRoutes.js';
@@ -366,6 +375,8 @@ import type { RunCommitSyncNow } from '../application/commit-sync/RunCommitSyncN
 import type { GetAutomationForDispatcher } from '../application/automation/GetAutomationForDispatcher.js';
 import type { RecordAutomationTask } from '../application/automation/RecordAutomationTask.js';
 import { monitoringRouter, monitoringOverviewRouter } from './monitoring/routes.js';
+import { incidentsRouter } from './incidents/routes.js';
+import type { ManageIncidentPolicy } from '../application/incidents/ManageIncidentPolicy.js';
 import type { ListServers } from '../application/monitoring/ListServers.js';
 import type { ManageServers } from '../application/monitoring/ManageServers.js';
 import type { MonitoringQueries } from '../application/monitoring/MonitoringQueries.js';
@@ -395,6 +406,12 @@ import type { AiSpend } from './middleware/requireAiGateway.js';
 import './types.js'; // глобальное расширение Express.Request
 import type { GetDeploymentStatus } from '../application/deployment/GetDeploymentStatus.js';
 import { deploymentRouter } from './deployment/routes.js';
+import type { ManageIntakeForms } from '../application/intake/ManageIntakeForms.js';
+import type { SubmitIntakeForm } from '../application/intake/SubmitIntakeForm.js';
+import type { TrackIntakeSubmission } from '../application/intake/TrackIntakeSubmission.js';
+import { projectIntakeRouter, publicIntakeRouter } from './intake/routes.js';
+import { workerBudgetRouter, type WorkerBudgetRouterDeps } from './worker-budget/routes.js';
+import type { EvaluateWorkerBudgetGuard } from '../application/worker-budget/EvaluateWorkerBudgetGuard.js';
 import { isSpaNotFound, shouldNoindexSpa } from './spaRoutes.js';
 
 export type AppDeps = {
@@ -565,6 +582,8 @@ export type AppDeps = {
   readonly desktopNotes?: DesktopNotesService;
   // ИИ-сводка «что сделано» на карточках полки «На утверждении» (db/186).
   readonly approvalSummary?: ApprovalSummaryRouterDeps;
+  // Бюджеты воркера, маршрутизация моделей и аналитика эффективности (db/204).
+  readonly workerBudget?: WorkerBudgetRouterDeps;
   // Зависимости задач (blocked_by) + автозапуск DAG-пайплайна (db/202).
   readonly taskDependencies?: TaskDependenciesRouterDeps;
   // Автоперевод описаний задач и комментариев с хэш-кэшем в БД (db/201).
@@ -616,6 +635,7 @@ export type AppDeps = {
   // Публичная доска (Publish to web, db/096) — анонимный доступ по slug, БЕЗ requireAuth.
   readonly public: {
     readonly getPublicBoard: GetPublicBoard;
+    readonly getPublicRoadmap?: GetPublicRoadmap;
     readonly getPublicTaskDetail: GetPublicTaskDetail;
     readonly getPublicTaskAccess: GetPublicTaskAccess;
     readonly getPublicAttachment: GetPublicAttachment;
@@ -626,6 +646,16 @@ export type AppDeps = {
     readonly coverStorage: AttachmentStorage;
     readonly snapshotCache?: PublicBoardSnapshotCache;
   };
+  // Портал обращений клиентов (db/208): публичные формы + трекинг + настройки проекта.
+  readonly intake?: {
+    readonly manage: ManageIntakeForms;
+    readonly submit: SubmitIntakeForm;
+    readonly track: TrackIntakeSubmission;
+    readonly rateLimiter: RateLimiter;
+    readonly appUrl: string;
+  };
+  // Спринты и релизы проекта (db/206). Опционально — тестам без него не мешает.
+  readonly milestones?: MilestonesRouterDeps;
   readonly siteEditor: {
     readonly service: SiteEditorService;
   };
@@ -635,6 +665,7 @@ export type AppDeps = {
   readonly search: {
     readonly searchTasks: SearchTasks;
   };
+  readonly semanticSearch?: SemanticSearchAndAsk;
   readonly telegram: {
     readonly connect: ConnectTelegramAccount;
     readonly pairing: PairTelegramAccount;
@@ -674,6 +705,9 @@ export type AppDeps = {
     readonly manageEmployees: ManageEmployees;
     readonly manageProjectFinance: ManageProjectFinance;
     readonly getProjectFinance: GetProjectFinance;
+  };
+  readonly timeTracking?: {
+    readonly manage: ManageTimeTracking;
   };
   readonly notifications: {
     readonly resolveActiveWorkspace: import('../application/workspace/activeWorkspace.js').ResolveActiveWorkspace;
@@ -728,6 +762,9 @@ export type AppDeps = {
     readonly analysisEnqueue: EnqueueMonitoringAnalysisJob;
     readonly analysisWaitFor: WaitForMonitoringAnalysisJob;
     readonly analysisHistory: ListServerAnalysisHistory;
+  };
+  readonly incidents?: {
+    readonly manage: ManageIncidentPolicy;
   };
   readonly kb: {
     readonly initKbRepo: InitKbRepo;
@@ -866,6 +903,7 @@ export type AppDeps = {
     readonly claimCommitSyncJob: ClaimCommitSyncJob;
     readonly completeCommitSyncJob: CompleteCommitSyncJob;
     readonly dispatchAllowed: CheckDispatchAllowed;
+    readonly evaluateWorkerBudgetGuard?: EvaluateWorkerBudgetGuard;
     readonly ackRalphCancel: AckRalphCancel;
     readonly checkRepoUsage: CheckRepoUsage;
     readonly requestRepoAccess: RequestRepoAccess;
@@ -1152,6 +1190,9 @@ export function createApp(deps: AppDeps): CreatedApp {
   app.use('/api/integrations/github', githubRouter(deps.github));
   app.use('/api/projects/:projectId/secrets', secretsRouter(deps.secrets));
   app.use('/api/projects/:projectId/monitoring', monitoringRouter(deps.monitoring));
+  if (deps.incidents) {
+    app.use('/api/projects', incidentsRouter(deps.incidents));
+  }
   app.use(
     '/api/monitoring',
     monitoringOverviewRouter({ overview: deps.monitoring.overview, alertCenter: deps.monitoring.alertCenter }),
@@ -1168,6 +1209,10 @@ export function createApp(deps: AppDeps): CreatedApp {
     '/api/projects/:projectId/kb',
     kbRouter({ ...deps.kb, notifier: deps.notifications.projectNotifier }),
   );
+  // Проверка дубликатов задачи до tasksRouter (POST /:projectId/tasks/check-duplicates).
+  if (deps.semanticSearch) {
+    app.use('/api/projects', taskDuplicatesRouter({ service: deps.semanticSearch }));
+  }
   app.use(
     '/api/projects/:projectId/tasks',
     tasksRouter({
@@ -1190,6 +1235,8 @@ export function createApp(deps: AppDeps): CreatedApp {
   );
   // ИИ-сводка «что сделано» для полки «На утверждении»: /:projectId/tasks/:taskId/approval-summary.
   if (deps.approvalSummary) app.use('/api/projects', approvalSummaryRouter(deps.approvalSummary));
+  // Лимиты бюджета воркера и аналитика эффективности: /:projectId/worker-budget, /:projectId/worker-analytics.
+  if (deps.workerBudget) app.use('/api/projects', workerBudgetRouter(deps.workerBudget));
   // Зависимости задач (db/202): /:projectId/dependencies и /:projectId/tasks/:taskId/dependencies/*.
   if (deps.taskDependencies) app.use('/api/projects', taskDependenciesRouter(deps.taskDependencies));
   // Автоперевод описаний задач и комментариев (db/201): /:projectId/tasks/:taskId/translate.
@@ -1210,6 +1257,9 @@ export function createApp(deps: AppDeps): CreatedApp {
   }
   if (deps.push) app.use('/api/push', pushRouter(deps.push));
   app.use('/api/search', searchRouter(deps.search));
+  if (deps.semanticSearch) {
+    app.use('/api/semantic', semanticSearchRouter({ service: deps.semanticSearch }));
+  }
   app.use('/api/admin/llm', llmAdminRouter(deps.llm));
   app.use('/api/admin/mailings', adminMailingRouter(deps.mailing));
   if (deps.admin.seo) app.use('/api/admin/seo', seoRouter(deps.admin.seo));
@@ -1222,6 +1272,9 @@ export function createApp(deps: AppDeps): CreatedApp {
       manage: deps.finance.manageProjectFinance,
     }),
   );
+  if (deps.timeTracking) {
+    app.use('/api', timeTrackingRouter({ manage: deps.timeTracking.manage }));
+  }
   app.use('/api/attachments', attachmentBinaryRouter(deps.tasks));
   // Аватары пользователей (тот же файловый storage, что и аттачи). Served-URL вида
   // /api/avatars/:userId/:file сам кодирует storage-key.
@@ -1275,6 +1328,11 @@ export function createApp(deps: AppDeps): CreatedApp {
   }));
   // Публичная доска (Publish to web, db/096) — анонимный доступ по slug, БЕЗ requireAuth.
   app.use('/api/public/boards', publicBoardRouter(deps.public));
+  // Портал обращений клиентов (db/208): анонимные формы, трекинг, виджет + CRUD в проекте.
+  if (deps.intake) {
+    app.use('/api/public/intake', publicIntakeRouter(deps.intake));
+    app.use('/api/projects', projectIntakeRouter({ manage: deps.intake.manage }));
+  }
   if (deps.translation) app.use('/api/public/boards', publicTranslationRouter(deps.translation));
   app.use('/api/notifications', notificationsRouter(deps.notifications));
   app.use('/api/recent-task-views', recentTaskViewsRouter(deps.recentTaskViews));
@@ -1291,6 +1349,9 @@ export function createApp(deps: AppDeps): CreatedApp {
   app.use('/api/projects', workflowRouter({ workflows: deps.automation.workflows }));
   app.use('/api/projects', repositoryCodeRouter({ repositoryCode: deps.repositoryCode }));
   app.use('/api/projects', siteEditorRouter({ service: deps.siteEditor.service }));
+  if (deps.milestones) {
+    app.use('/api/projects', milestonesRouter(deps.milestones));
+  }
   // Чат-виджет: обращения в поддержку (POST /api/help/contact-support). Без requireAuth —
   // форма доступна и анонимам с лендинга (см. help/routes.ts).
   app.use('/api', buildHelpRouter(deps.help));
@@ -1368,6 +1429,9 @@ export function createApp(deps: AppDeps): CreatedApp {
       claimCommitSyncJob: deps.agent.claimCommitSyncJob,
       completeCommitSyncJob: deps.agent.completeCommitSyncJob,
       dispatchAllowed: deps.agent.dispatchAllowed,
+      ...(deps.agent.evaluateWorkerBudgetGuard
+        ? { evaluateWorkerBudgetGuard: deps.agent.evaluateWorkerBudgetGuard }
+        : {}),
       uploadTaskAttachment: deps.tasks.uploadAttachment,
       listTaskAttachments: deps.tasks.listAttachments,
       getTaskAttachment: deps.tasks.getAttachment,

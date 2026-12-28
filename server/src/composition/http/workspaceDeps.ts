@@ -13,8 +13,15 @@ import { DesktopNotesService } from '../../application/desktop-notes/DesktopNote
 import { DrizzleApprovalSummaryRepository } from '../../infrastructure/repositories/DrizzleApprovalSummaryRepository.js';
 import { DrizzleContentTranslationRepository } from '../../infrastructure/repositories/DrizzleContentTranslationRepository.js';
 import { DrizzleDesktopNoteRepository } from '../../infrastructure/repositories/DrizzleDesktopNoteRepository.js';
+import { DrizzleIntakeRepository } from '../../infrastructure/repositories/DrizzleIntakeRepository.js';
+import { DrizzleMilestoneRepository } from '../../infrastructure/repositories/DrizzleMilestoneRepository.js';
 import { DrizzleWorkspaceTaskTemplateRepository } from '../../infrastructure/repositories/DrizzleWorkspaceTaskTemplateRepository.js';
+import { ManageIntakeForms } from '../../application/intake/ManageIntakeForms.js';
+import { SubmitIntakeForm } from '../../application/intake/SubmitIntakeForm.js';
+import { TrackIntakeSubmission } from '../../application/intake/TrackIntakeSubmission.js';
 import { GetApprovalSummary } from '../../application/approval-summary/GetApprovalSummary.js';
+import { GetWorkerAnalytics } from '../../application/worker-budget/GetWorkerAnalytics.js';
+import { ManageWorkerBudget } from '../../application/worker-budget/ManageWorkerBudget.js';
 import { TranslateContent } from '../../application/translation/TranslateContent.js';
 import { ApplyIdeaPlan } from '../../application/ai-planner/ApplyIdeaPlan.js';
 import { PlanIdeaIntoGraph } from '../../application/ai-planner/PlanIdeaIntoGraph.js';
@@ -25,6 +32,8 @@ import { GetProjectActivity } from '../../application/project/GetProjectActivity
 import { GetProjectViewsAnalytics } from '../../application/project/GetProjectViewsAnalytics.js';
 import { GetPublicAttachment } from '../../application/project/GetPublicAttachment.js';
 import { GetPublicBoard } from '../../application/project/GetPublicBoard.js';
+import { GetPublicRoadmap } from '../../application/milestone/GetPublicRoadmap.js';
+import { ManageMilestones } from '../../application/milestone/ManageMilestones.js';
 import { GetPublicTaskAccess } from '../../application/project/GetPublicTaskAccess.js';
 import { GetPublicTaskDetail } from '../../application/project/GetPublicTaskDetail.js';
 import { GetTask } from '../../application/task/GetTask.js';
@@ -48,12 +57,12 @@ import { RecordTaskView } from '../../application/task/RecordTaskView.js';
 import { db } from '../../infrastructure/db/index.js';
 import { idGenerator } from '../../infrastructure/id/idGenerator.js';
 import { now, projectInviteRepo, projectMemberRepo, projectRepo, projectSharingRepo, projectViewRepo, recentTaskViewRepo, resolveActiveWorkspace, resolveWorkspaceId, userRepo, workerPolicy, workspaceInviteRepo, workspaceProjectAccessRepo, workspaceRepo, workspaceService } from '../core.js';
-import { activityRecorder, activityRepo, getActivityFeed, notificationActionStates, notificationAlerts, notificationHub, notificationRepo, notifyCommentAdded, notifyStatusChanged, notifyTaskChanged, pushNotificationDispatcher, pushSubscriptionRepo, realtimeHub, vapidKeys } from '../notifications.js';
+import { activityRecorder, activityRepo, getActivityFeed, notificationActionStates, notificationAlerts, notificationHub, notificationRepo, notifyCommentAdded, notifyProjectChanged, notifyStatusChanged, notifyTaskChanged, pushNotificationDispatcher, pushSubscriptionRepo, realtimeHub, vapidKeys } from '../notifications.js';
 import { advanceUnblockedDependents, agentRateLimiter, aiPromptLlm, appBaseUrl, attachmentStorage, automationRepo, commentAcknowledgementRepo, createWorkspaceInvite, deliverWorkspaceInvites, gitTokenDelegationRepo, githubApi, githubTokenRepo, hiddenTaskIds, kbStore, llmTextGenerator, manageProjectRepositoryCode, projectNotifier, resolveDefaultDispatcher, resolveTaskOrigin, taskApprovalService, taskAttachmentRepo, taskCommentRepo, taskCommitRepo, taskRepo, taskVersionRepo, telegramGroupMembers, telegramWorkGroups, workspaceNeighborsRepo, mayEmailInvite } from '../taskServices.js';
 import { createTaskCommentUseCase, submitSupportTicket } from '../messaging.js';
 import { telegramGroupOnboarding } from '../telegramComposer.js';
 import { MAX_SITE_BYTES, SITE_BASE_DOMAIN, appAnalyticsRuntime, appBackendRepo, appDashboardSettingsRepo, appRuntime, getAppBackendStatus, getAppTraffic, manageAppAuthProviders, provisionAppBackend, siteArtifactRepo, siteArtifactStorage } from '../sitesAndApps.js';
-import { liveRepo, queryAppLogs } from '../liveAndChat.js';
+import { liveRepo, queryAppLogs, workerBudgetRepo } from '../liveAndChat.js';
 import { manageAppBackendData, manageAppDashboardSettings } from '../automationJobs.js';
 import { bulkSetWorkspaceCommitSync, listWorkspaceCommitSyncProjects, manageWorkspaceAssigneeDigest, setWorkspaceCommitSyncProjects } from '../digests.js';
 import { createdPublicBoardSnapshotCache } from '../aiActions.js';
@@ -155,6 +164,21 @@ export const aiPlannerHttpDeps: AppDeps['aiPlanner'] = {
     notifyTaskChanged,
   }),
   rateLimiter: agentRateLimiter,
+};
+
+export const workerBudgetHttpDeps: AppDeps['workerBudget'] = {
+  manage: new ManageWorkerBudget({
+    projects: projectRepo,
+    members: projectMemberRepo,
+    budgets: workerBudgetRepo,
+  }),
+  getAnalytics: new GetWorkerAnalytics({
+    projects: projectRepo,
+    members: projectMemberRepo,
+    tasks: taskRepo,
+    budgets: workerBudgetRepo,
+    now,
+  }),
 };
 
 export const workspaceTaskTemplatesHttpDeps: AppDeps['workspaceTaskTemplates'] = {
@@ -360,9 +384,28 @@ export const invitesHttpDeps: AppDeps['invites'] = {
   }),
 };
 
+const milestoneRepo = new DrizzleMilestoneRepository(db);
+
+export const milestonesHttpDeps: AppDeps['milestones'] = {
+  manage: new ManageMilestones({
+    projects: projectRepo,
+    members: projectMemberRepo,
+    milestones: milestoneRepo,
+    tasks: taskRepo,
+    idGen: idGenerator,
+  }),
+  notifyProjectChanged,
+  notifyTaskChanged,
+};
+
 // Публичная доска (Publish to web, db/096) — анонимный доступ по slug.
 export const publicHttpDeps: AppDeps['public'] = {
   getPublicBoard: new GetPublicBoard({ projects: projectRepo, tasks: taskRepo }),
+  getPublicRoadmap: new GetPublicRoadmap({
+    projects: projectRepo,
+    milestones: milestoneRepo,
+    tasks: taskRepo,
+  }),
   getPublicTaskDetail: new GetPublicTaskDetail({
     projects: projectRepo,
     tasks: taskRepo,
@@ -441,4 +484,43 @@ export const appBackendHttpDeps: AppDeps['appBackend'] = {
 export const appTrafficHttpDeps: AppDeps['appTraffic'] = {
   getAppTraffic,
   recordRuntime: appAnalyticsRuntime,
+};
+
+// Портал обращений клиентов (db/208): публичные формы, ИИ-триаж в Backlog и read-only трекинг.
+const intakeRepo = new DrizzleIntakeRepository(db);
+export const intakeHttpDeps: NonNullable<AppDeps['intake']> = {
+  manage: new ManageIntakeForms({
+    intake: intakeRepo,
+    projects: projectRepo,
+    members: projectMemberRepo,
+    idGen: idGenerator,
+    appUrl: appBaseUrl,
+  }),
+  submit: new SubmitIntakeForm({
+    intake: intakeRepo,
+    projects: projectRepo,
+    createTask: new CreateTask({
+      resolveOrigin: resolveTaskOrigin,
+      approval: taskApprovalService,
+      workerPolicy,
+      projects: projectRepo,
+      members: projectMemberRepo,
+      tasks: taskRepo,
+      idGen: idGenerator,
+      activityRecorder,
+    }),
+    attachments: taskAttachmentRepo,
+    storage: attachmentStorage,
+    llm: aiPromptLlm,
+    idGen: idGenerator,
+    appUrl: appBaseUrl,
+    notifyTaskChanged,
+    log: (message) => console.warn(message),
+  }),
+  track: new TrackIntakeSubmission({
+    intake: intakeRepo,
+    tasks: taskRepo,
+  }),
+  rateLimiter: agentRateLimiter,
+  appUrl: appBaseUrl,
 };

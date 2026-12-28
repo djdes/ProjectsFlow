@@ -33,8 +33,13 @@ import { ListUserProjectsWithDispatcher } from '../../application/admin/ListUser
 import { ListUserProjectsWithFavorites } from '../../application/admin/ListUserProjectsWithFavorites.js';
 import { ManageEmployees } from '../../application/finance/ManageEmployees.js';
 import { ManageProjectFinance } from '../../application/finance/ManageProjectFinance.js';
+import { ManageTimeTracking } from '../../application/time-tracking/ManageTimeTracking.js';
 import { PutSecret } from '../../application/secrets/PutSecret.js';
 import { SearchTasks } from '../../application/task/SearchTasks.js';
+import { IndexProjectDocuments } from '../../application/semantic-search/IndexProjectDocuments.js';
+import { SemanticSearchAndAsk } from '../../application/semantic-search/SemanticSearchAndAsk.js';
+import { DrizzleSemanticDocumentRepository } from '../../infrastructure/repositories/DrizzleSemanticDocumentRepository.js';
+import { db } from '../../infrastructure/db/index.js';
 import { SendPasswordResetAsAdmin } from '../../application/admin/SendPasswordResetAsAdmin.js';
 import { SetSupportTicketStatus } from '../../application/admin/SetSupportTicketStatus.js';
 import { SetUserPlanAsAdmin } from '../../application/admin/SetUserPlanAsAdmin.js';
@@ -45,11 +50,11 @@ import { WriteKbDocument } from '../../application/kb/WriteKbDocument.js';
 import { idGenerator } from '../../infrastructure/id/idGenerator.js';
 import { now, projectMemberRepo, projectRepo, resolveActiveWorkspace, sessionRepo, userRepo } from '../core.js';
 import { manageWebhooks, manageWorkflows } from '../notifications.js';
-import { adminAuditLog, adminRepo, attachmentStorage, connectTelegramAccount, emailSender, employeeRepo, getTelegramStatus, gitTokenDelegationRepo, githubTokenRepo, kbRepo, kbStore, llmConnectionService, llmGateway, llmSettingsService, llmTextGenerator, pairTelegramAccount, platformStatsRepo, projectFinanceRepo, secretsRepo, taskSearchRepo, telegramWebhookSecret, visibleTaskIds } from '../taskServices.js';
+import { adminAuditLog, adminRepo, aiPromptLlm, attachmentStorage, connectTelegramAccount, emailSender, employeeRepo, getTelegramStatus, gitTokenDelegationRepo, githubTokenRepo, kbDocumentRepo, kbRepo, kbStore, llmConnectionService, llmGateway, llmSettingsService, llmTextGenerator, pairTelegramAccount, platformStatsRepo, projectFinanceRepo, secretsRepo, taskCommitRepo, taskRepo, taskSearchRepo, telegramWebhookSecret, timeEntryRepo, visibleTaskIds } from '../taskServices.js';
 import { supportTicketRepo } from '../messaging.js';
 import { handleTelegramWebhook } from '../telegramComposer.js';
 import { siteEditorService } from '../sitesAndApps.js';
-import { enqueueMonitoringAnalysisJob, listServerAnalysisHistory, listServersUseCase, manageAlertRules, manageServers, monitoringAlertCenter, monitoringOverview, monitoringQueries, waitForMonitoringAnalysisJob } from '../monitoring.js';
+import { enqueueMonitoringAnalysisJob, listServerAnalysisHistory, listServersUseCase, manageAlertRules, manageIncidentPolicy, manageServers, monitoringAlertCenter, monitoringOverview, monitoringQueries, waitForMonitoringAnalysisJob } from '../monitoring.js';
 import { requestPasswordReset } from '../automationJobs.js';
 
 export const integrationsHttpDeps: AppDeps['integrations'] = {
@@ -69,6 +74,27 @@ export const searchHttpDeps: AppDeps['search'] = {
   // глобален by-design).
   searchTasks: new SearchTasks({ search: taskSearchRepo, resolveActiveWorkspace, visibleTaskIds }),
 };
+
+const semanticDocRepo = new DrizzleSemanticDocumentRepository(db);
+const semanticIndexer = new IndexProjectDocuments({
+  semanticDocs: semanticDocRepo,
+  tasks: taskRepo,
+  comments: semanticDocRepo,
+  commits: taskCommitRepo,
+  kbDocs: kbDocumentRepo,
+  idGen: idGenerator,
+});
+
+export const semanticSearchHttpDeps: AppDeps['semanticSearch'] = new SemanticSearchAndAsk({
+  semanticDocs: semanticDocRepo,
+  indexer: semanticIndexer,
+  projects: projectRepo,
+  members: projectMemberRepo,
+  tasks: taskRepo,
+  llm: aiPromptLlm,
+  resolveActiveWorkspace,
+  visibleTaskIds,
+});
 
 export const telegramHttpDeps: AppDeps['telegram'] = {
   pairing: pairTelegramAccount,
@@ -150,6 +176,23 @@ export const financeHttpDeps: AppDeps['finance'] = {
   }),
 };
 
+const envUsdToRub = Number(process.env['TIME_TRACKING_USD_TO_RUB_RATE'] ?? '');
+export const timeTrackingHttpDeps: AppDeps['timeTracking'] = {
+  manage: new ManageTimeTracking({
+    projects: projectRepo,
+    members: projectMemberRepo,
+    tasks: taskRepo,
+    users: userRepo,
+    employees: employeeRepo,
+    finance: projectFinanceRepo,
+    timeEntries: timeEntryRepo,
+    aiCosts: timeEntryRepo,
+    idGen: idGenerator,
+    now,
+    usdToRubRate: Number.isFinite(envUsdToRub) && envUsdToRub > 0 ? envUsdToRub : undefined,
+  }),
+};
+
 export const secretsHttpDeps: AppDeps['secrets'] = {
   putSecret: new PutSecret({ projects: projectRepo, members: projectMemberRepo, repo: secretsRepo }),
   getSecret: new GetSecret({ projects: projectRepo, members: projectMemberRepo, repo: secretsRepo }),
@@ -167,6 +210,10 @@ export const monitoringHttpDeps: AppDeps['monitoring'] = {
   analysisEnqueue: enqueueMonitoringAnalysisJob,
   analysisWaitFor: waitForMonitoringAnalysisJob,
   analysisHistory: listServerAnalysisHistory,
+};
+
+export const incidentsHttpDeps: NonNullable<AppDeps['incidents']> = {
+  manage: manageIncidentPolicy,
 };
 
 export const kbHttpDeps: AppDeps['kb'] = {

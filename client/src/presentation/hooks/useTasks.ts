@@ -43,6 +43,7 @@ export type UseTasks = State & {
     deadline?: string | null;
     startDate?: string | null;
     parentTaskId?: string | null;
+    milestoneId?: string | null;
     priority?: TaskPriority | null;
   }) => Promise<Task>;
   update: (
@@ -56,6 +57,7 @@ export type UseTasks = State & {
       runMode?: RunMode;
       deadline?: string | null;
       startDate?: string | null;
+      milestoneId?: string | null;
       priority?: TaskPriority | null;
     },
   ) => Promise<Task>;

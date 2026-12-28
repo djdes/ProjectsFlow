@@ -30,6 +30,8 @@ import {
   serverSnapshots,
   serverAlerts,
   serverAlertRules,
+  incidentTaskLinks,
+  projectIncidentPolicies,
   commitSyncJobs,
   aiPromptJobs,
   monitoringAnalysisJobs,
@@ -485,6 +487,8 @@ export async function deleteProjectRows(tx: Transaction, projectId: string): Pro
   await tx.delete(serverSnapshots).where(eq(serverSnapshots.projectId, projectId));
   await tx.delete(serverAlerts).where(eq(serverAlerts.projectId, projectId));
   await tx.delete(serverAlertRules).where(eq(serverAlertRules.projectId, projectId));
+  await tx.delete(incidentTaskLinks).where(eq(incidentTaskLinks.projectId, projectId));
+  await tx.delete(projectIncidentPolicies).where(eq(projectIncidentPolicies.projectId, projectId));
   await tx.delete(projectServers).where(eq(projectServers.projectId, projectId));
   await tx.delete(commitSyncJobs).where(eq(commitSyncJobs.projectId, projectId));
   await tx.delete(aiPromptJobs).where(eq(aiPromptJobs.projectId, projectId));

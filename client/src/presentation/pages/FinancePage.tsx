@@ -2,7 +2,7 @@ import { PageSkeleton } from '@/presentation/components/loading/LoadingLayouts';
 import { PageLoadError } from '@/presentation/components/loading/PageLoadError';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Plus, Trash2, Wallet } from 'lucide-react';
+import { Clock, Plus, RefreshCw, Trash2, Wallet } from 'lucide-react';
 import { ProjectBreadcrumbs } from '@/presentation/layout/ProjectBreadcrumbs';
 import { PageTitle, PageTopBar } from '@/presentation/layout/PageChrome';
 import { HeaderCompletedTodayPill } from '@/presentation/components/stats/CompletedTodayPill';
@@ -20,7 +20,12 @@ import {
 import { toast } from '@/components/ui/sonner';
 import { cn } from '@/lib/utils';
 import { formatRub, rublesToKopecks } from '@/lib/money';
+import { plural } from '@/lib/i18n/runtime';
 import type { Employee, ProjectFinance } from '@/domain/finance/types';
+import {
+  secondsToHoursDecimal,
+  type ProjectCostBreakdown,
+} from '@/domain/time-tracking/TimeEntry';
 import { HttpError } from '@/lib/HttpError';
 import { useContainer } from '@/infrastructure/di/container';
 import { useProject } from '@/presentation/hooks/useProject';
@@ -32,6 +37,11 @@ const dateFmt = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short
 const fmtDate = (d: Date): string => dateFmt.format(d);
 // Маржа по-русски: «−943,7 %», а не «-943.68%».
 const percentFmt = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 });
+const hoursFmt = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 });
+const usdFmt = new Intl.NumberFormat('ru-RU', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
 const isoDay = (d: Date): string => d.toISOString().slice(0, 10);
 
 export function FinancePage(): React.ReactElement {
@@ -39,11 +49,13 @@ export function FinancePage(): React.ReactElement {
   const pid = projectId ?? '';
   const { data: project, error: projectError, notFound: projectNotFound } = useProject(pid);
   const { user } = useCurrentUser();
-  const { projectFinanceRepository, employeeRepository } = useContainer();
+  const { projectFinanceRepository, employeeRepository, timeTrackingRepository } = useContainer();
 
   const canManage = hasOwnerRights(project?.role) || user?.isAdmin === true;
 
   const [finance, setFinance] = useState<ProjectFinance | null>(null);
+  const [timeSummary, setTimeSummary] = useState<ProjectCostBreakdown | null>(null);
+  const [syncingTime, setSyncingTime] = useState(false);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [forbidden, setForbidden] = useState(false);
   // Оптимистичная видимость финансов (UP2): провайдер проекта не обновляется после
@@ -68,7 +80,31 @@ export function FinancePage(): React.ReactElement {
           setLoadError(true);
         }
       });
-  }, [pid, projectFinanceRepository]);
+    timeTrackingRepository
+      .getProjectSummary(pid)
+      .then(setTimeSummary)
+      .catch(() => setTimeSummary(null));
+  }, [pid, projectFinanceRepository, timeTrackingRepository]);
+
+  const handleSyncTimeToFinance = async (): Promise<void> => {
+    if (syncingTime) return;
+    setSyncingTime(true);
+    try {
+      const result = await timeTrackingRepository.syncToFinance(pid);
+      if (result.syncedEntryCount === 0) {
+        toast.info('Нет новых завершённых записей для выгрузки');
+      } else {
+        toast.success(
+          `Выгружено ${result.syncedEntryCount} ${plural(result.syncedEntryCount, 'запись', 'записи', 'записей')} на ${formatRub(result.amountKopecks)}`,
+        );
+      }
+      reload();
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setSyncingTime(false);
+    }
+  };
 
   useEffect(() => {
     reload();
@@ -141,6 +177,98 @@ export function FinancePage(): React.ReactElement {
           hint={finance.marginPercent === null ? undefined : `маржа ${percentFmt.format(finance.marginPercent)} %`}
         />
       </div>
+
+      {/* Учёт времени и себестоимость (люди + AI) */}
+      {timeSummary && (
+        <Card>
+          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Clock className="size-4 shrink-0 text-muted-foreground" />
+              Учёт времени и себестоимость (люди + AI)
+            </CardTitle>
+            {canManage && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="gap-1.5"
+                disabled={syncingTime || timeSummary.unsyncedEntryCount === 0}
+                onClick={() => void handleSyncTimeToFinance()}
+              >
+                <RefreshCw className={cn('size-3.5', syncingTime && 'motion-safe:animate-spin')} />
+                Выгрузить в расходы проекта
+              </Button>
+            )}
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div className="rounded-lg border border-border bg-muted p-2.5">
+                <p className="truncate text-2xs text-muted-foreground">Учтено времени</p>
+                <p className="font-mono text-base font-semibold tabular-nums">
+                  {hoursFmt.format(secondsToHoursDecimal(timeSummary.totalHumanSeconds))} ч
+                </p>
+                {timeSummary.unsyncedSeconds > 0 && (
+                  <p className="truncate text-2xs text-muted-foreground">
+                    не выгружено {hoursFmt.format(secondsToHoursDecimal(timeSummary.unsyncedSeconds))} ч
+                  </p>
+                )}
+              </div>
+              <div className="rounded-lg border border-border bg-muted p-2.5">
+                <p className="truncate text-2xs text-muted-foreground">Труд людей</p>
+                <p className="font-mono text-base font-semibold tabular-nums">
+                  {formatRub(timeSummary.totalHumanCostKopecks)}
+                </p>
+              </div>
+              <div className="rounded-lg border border-border bg-muted p-2.5">
+                <p className="truncate text-2xs text-muted-foreground">AI-воркеры</p>
+                <p className="font-mono text-base font-semibold tabular-nums">
+                  {formatRub(timeSummary.totalAiCostKopecks)}
+                </p>
+                <p className="truncate text-2xs text-muted-foreground">
+                  ${usdFmt.format(timeSummary.totalAiCostUsd)}
+                </p>
+              </div>
+              <div className="rounded-lg border border-border bg-muted p-2.5">
+                <p className="truncate text-2xs text-muted-foreground">Полная себестоимость</p>
+                <p className="font-mono text-base font-semibold tabular-nums">
+                  {formatRub(timeSummary.totalCostKopecks)}
+                </p>
+              </div>
+            </div>
+
+            {canManage && (
+              <p className="text-xs text-muted-foreground">
+                {timeSummary.unsyncedEntryCount > 0
+                  ? `К выгрузке: ${timeSummary.unsyncedEntryCount} ${plural(timeSummary.unsyncedEntryCount, 'запись', 'записи', 'записей')} на ${formatRub(timeSummary.unsyncedCostKopecks)}.`
+                  : 'Все завершённые записи времени уже выгружены в расходы.'}
+              </p>
+            )}
+
+            {timeSummary.tasks.length > 0 && (
+              <ul className="divide-y divide-border border-bs border-border pbs-1">
+                {timeSummary.tasks.slice(0, 10).map((item) => (
+                  <li key={item.taskId} className="flex items-center justify-between gap-3 py-2">
+                    <div className="min-w-0">
+                      <Link
+                        to={`/projects/${pid}/tasks/${item.taskId}`}
+                        className="block truncate text-sm font-medium hover:underline"
+                      >
+                        {item.taskTitle}
+                      </Link>
+                      <p className="text-xs text-muted-foreground">
+                        {hoursFmt.format(secondsToHoursDecimal(item.humanSeconds))} ч (
+                        {formatRub(item.humanCostKopecks)}) · AI ${usdFmt.format(item.aiCostUsd)}
+                      </p>
+                    </div>
+                    <span className="shrink-0 font-mono text-sm tabular-nums">
+                      {formatRub(item.totalCostKopecks)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       {/* Трудозатраты */}
       <Card>
@@ -471,6 +599,7 @@ const EXPENSE_CATEGORIES: ReadonlyArray<{ value: string; label: string }> = [
   { value: 'ads', label: 'Реклама' },
   { value: 'infra', label: 'Хостинг' },
   { value: 'tools', label: 'Сервисы' },
+  { value: 'time_tracking', label: 'Учёт времени' },
   { value: 'other', label: 'Прочее' },
 ];
 

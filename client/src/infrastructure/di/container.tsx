@@ -16,6 +16,8 @@ import { HttpTaskAssigneeRepository } from "@/infrastructure/http/HttpTaskAssign
 import { HttpStatsRepository } from "@/infrastructure/http/HttpStatsRepository";
 import { HttpDigestSettingsRepository } from "@/infrastructure/http/HttpDigestSettingsRepository";
 import { HttpTaskSearchRepository } from "@/infrastructure/http/HttpTaskSearchRepository";
+import { HttpSemanticSearchRepository } from "@/infrastructure/http/HttpSemanticSearchRepository";
+import type { SemanticSearchRepository } from "@/application/semantic-search/SemanticSearchRepository";
 import { HttpInviteRepository } from "@/infrastructure/http/HttpInviteRepository";
 import { HttpNotificationRepository } from "@/infrastructure/http/HttpNotificationRepository";
 import { HttpAgentTokenRepository } from "@/infrastructure/http/HttpAgentTokenRepository";
@@ -31,14 +33,18 @@ import { HttpLlmAdminRepository } from "@/infrastructure/http/HttpLlmAdminReposi
 import { HttpMailingRepository } from "@/infrastructure/http/HttpMailingRepository";
 import { HttpEmployeeRepository } from "@/infrastructure/http/HttpEmployeeRepository";
 import { HttpProjectFinanceRepository } from "@/infrastructure/http/HttpProjectFinanceRepository";
+import { HttpTimeTrackingRepository } from "@/infrastructure/http/HttpTimeTrackingRepository";
 import { HttpTelegramRepository } from "@/infrastructure/http/HttpTelegramRepository";
 import { HttpMonitoringRepository } from "@/infrastructure/http/HttpMonitoringRepository";
+import { HttpIncidentPolicyRepository } from "@/infrastructure/http/HttpIncidentPolicyRepository";
 import { HttpLiveRepository } from "@/infrastructure/http/HttpLiveRepository";
+import { HttpWorkerBudgetRepository } from "@/infrastructure/http/HttpWorkerBudgetRepository";
 import { HttpChatRepository } from "@/infrastructure/http/HttpChatRepository";
 import { HttpWorkspaceRepository } from "@/infrastructure/http/HttpWorkspaceRepository";
 import { HttpActivityRepository } from "@/infrastructure/http/HttpActivityRepository";
 import { HttpRecentTaskViewRepository } from "@/infrastructure/http/HttpRecentTaskViewRepository";
 import { HttpBoardViewRepository } from "@/infrastructure/http/HttpBoardViewRepository";
+import { HttpMilestoneRepository } from "@/infrastructure/http/HttpMilestoneRepository";
 import { HttpTaskTemplateRepository } from "@/infrastructure/http/HttpTaskTemplateRepository";
 import { HttpWorkspaceTaskTemplateRepository } from "@/infrastructure/http/HttpWorkspaceTaskTemplateRepository";
 import { HttpTaskPropertyRepository } from "@/infrastructure/http/HttpTaskPropertyRepository";
@@ -94,9 +100,12 @@ import type {
   EmployeeRepository,
   ProjectFinanceRepository,
 } from "@/application/finance/FinanceRepository";
+import type { TimeTrackingRepository } from "@/application/time-tracking/TimeTrackingRepository";
 import type { TelegramRepository } from "@/application/telegram/TelegramRepository";
 import type { MonitoringRepository } from "@/application/monitoring/MonitoringRepository";
+import type { IncidentPolicyRepository } from "@/application/incidents/IncidentPolicyRepository";
 import type { LiveRepository } from "@/application/live/LiveRepository";
+import type { WorkerBudgetRepository } from "@/application/worker-budget/WorkerBudgetRepository";
 import type { ChatRepository } from "@/application/chat/ChatRepository";
 import type { UserRepository } from "@/application/user/UserRepository";
 import type { WorkspaceRepository } from "@/application/workspace/WorkspaceRepository";
@@ -104,7 +113,10 @@ import type { ActivityRepository } from "@/application/activity/ActivityReposito
 import { HttpUsageRepository } from "@/infrastructure/http/HttpUsageRepository";
 import { HttpPublicBoardRepository } from "@/infrastructure/http/HttpPublicBoardRepository";
 import type { PublicBoardRepository } from "@/application/public/PublicBoardRepository";
+import { HttpIntakeRepository } from "@/infrastructure/http/HttpIntakeRepository";
+import type { IntakeRepository } from "@/application/intake/IntakeRepository";
 import type { BoardViewRepository } from "@/application/project/BoardViewRepository";
+import type { MilestoneRepository } from "@/application/milestone/MilestoneRepository";
 import type { TaskTemplateRepository } from "@/application/task/TaskTemplateRepository";
 import type { WorkspaceTaskTemplateRepository } from "@/application/task/WorkspaceTaskTemplateRepository";
 import type { TaskPropertyRepository } from "@/application/task/TaskPropertyRepository";
@@ -145,6 +157,7 @@ type Container = {
   updateProfile: UpdateProfile;
   uploadAvatar: UploadAvatar;
   searchTasks: SearchTasks;
+  semanticSearchRepository: SemanticSearchRepository;
   resolveDestructiveTargets: ResolveDestructiveTargets;
   projectRepository: ProjectRepository;
   projectCodeRepository: ProjectCodeRepository;
@@ -169,9 +182,12 @@ type Container = {
   mailingRepository: MailingRepository;
   employeeRepository: EmployeeRepository;
   projectFinanceRepository: ProjectFinanceRepository;
+  timeTrackingRepository: TimeTrackingRepository;
   telegramRepository: TelegramRepository;
   monitoringRepository: MonitoringRepository;
+  incidentPolicyRepository: IncidentPolicyRepository;
   liveRepository: LiveRepository;
+  workerBudgetRepository: WorkerBudgetRepository;
   chatRepository: ChatRepository;
   aiPromptRepository: AiPromptRepository;
   aiConversationRepository: AiConversationRepository;
@@ -198,7 +214,9 @@ type Container = {
   getUsage: GetUsage;
   changePlan: ChangePlan;
   publicBoardRepository: PublicBoardRepository;
+  intakeRepository: IntakeRepository;
   boardViewRepository: BoardViewRepository;
+  milestoneRepository: MilestoneRepository;
   taskTemplateRepository: TaskTemplateRepository;
   // Шаблоны задач пространства (db/187): «Сохранить как шаблон» и «Шаблон» в новой задаче.
   workspaceTaskTemplateRepository: WorkspaceTaskTemplateRepository;
@@ -231,6 +249,7 @@ function buildContainer(client: HttpClient = httpClient): Container {
   const statsRepo = new HttpStatsRepository(client);
   const digestSettingsRepo = new HttpDigestSettingsRepository(client);
   const taskSearchRepo = new HttpTaskSearchRepository(client);
+  const semanticSearchRepo = new HttpSemanticSearchRepository(client);
   const inviteRepo = new HttpInviteRepository(client);
   const notificationRepo = new HttpNotificationRepository(client);
   const agentTokenRepo = new HttpAgentTokenRepository(client);
@@ -243,9 +262,12 @@ function buildContainer(client: HttpClient = httpClient): Container {
   const adminRepo = new HttpAdminRepository(client);
   const employeeRepo = new HttpEmployeeRepository(client);
   const projectFinanceRepo = new HttpProjectFinanceRepository(client);
+  const timeTrackingRepo = new HttpTimeTrackingRepository(client);
   const telegramRepo = new HttpTelegramRepository(client);
   const monitoringRepo = new HttpMonitoringRepository(client);
+  const incidentPolicyRepo = new HttpIncidentPolicyRepository(client);
   const liveRepo = new HttpLiveRepository(client);
+  const workerBudgetRepo = new HttpWorkerBudgetRepository(client);
   const chatRepo = new HttpChatRepository(client);
   const workspaceRepo = new HttpWorkspaceRepository(client);
   const activityRepo = new HttpActivityRepository(client);
@@ -254,6 +276,7 @@ function buildContainer(client: HttpClient = httpClient): Container {
   const usageRepo = new HttpUsageRepository(client);
   const publicBoardRepo = new HttpPublicBoardRepository();
   const boardViewRepo = new HttpBoardViewRepository(client);
+  const milestoneRepo = new HttpMilestoneRepository(client);
   const taskTemplateRepo = new HttpTaskTemplateRepository(client);
   const taskPropertyRepo = new HttpTaskPropertyRepository(client);
   const siteEditorRepo = new HttpSiteEditorRepository(client);
@@ -271,6 +294,7 @@ function buildContainer(client: HttpClient = httpClient): Container {
     updateProfile: new UpdateProfile(userRepo),
     uploadAvatar: new UploadAvatar(userRepo),
     searchTasks: new SearchTasks(taskSearchRepo),
+    semanticSearchRepository: semanticSearchRepo,
     resolveDestructiveTargets: new ResolveDestructiveTargets(taskRepo),
     projectRepository: projectRepo,
     projectCodeRepository: projectCodeRepo,
@@ -294,9 +318,12 @@ function buildContainer(client: HttpClient = httpClient): Container {
     mailingRepository: new HttpMailingRepository(client),
     employeeRepository: employeeRepo,
     projectFinanceRepository: projectFinanceRepo,
+    timeTrackingRepository: timeTrackingRepo,
     telegramRepository: telegramRepo,
     monitoringRepository: monitoringRepo,
+    incidentPolicyRepository: incidentPolicyRepo,
     liveRepository: liveRepo,
+    workerBudgetRepository: workerBudgetRepo,
     chatRepository: chatRepo,
     aiPromptRepository: aiPromptRepo,
     aiConversationRepository: aiConversationRepo,
@@ -324,7 +351,9 @@ function buildContainer(client: HttpClient = httpClient): Container {
     getUsage: new GetUsage(usageRepo),
     changePlan: new ChangePlan(usageRepo),
     publicBoardRepository: publicBoardRepo,
+    intakeRepository: new HttpIntakeRepository(client),
     boardViewRepository: boardViewRepo,
+    milestoneRepository: milestoneRepo,
     taskTemplateRepository: taskTemplateRepo,
     workspaceTaskTemplateRepository: new HttpWorkspaceTaskTemplateRepository(client),
     taskPropertyRepository: taskPropertyRepo,
