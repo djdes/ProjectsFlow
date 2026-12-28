@@ -7,7 +7,7 @@ import { breadcrumbs } from '@/lib/seo';
 import { nbspDash } from '@/lib/typo';
 import { readingLinks } from '@/data/library/reading';
 
-const appBase = (import.meta.env.PUBLIC_APP_URL ?? '').replace(/\/+$/, '');
+const appBase = (import.meta.env.PUBLIC_APP_URL ?? import.meta.env.PUBLIC_APP_ORIGIN ?? '').replace(/\/+$/, '');
 
 export async function getStaticPaths() {
   const posts = await publishedPosts();
@@ -113,7 +113,7 @@ const jsonLd = {
             Войти
           </a>
           <a
-            href={`${appBase}/login`}
+            href={`${appBase}/register`}
             data-auth-anon=""
             class="inline-flex items-center gap-1.5 px-4 sm:px-5 py-2.5 rounded-xl bg-white text-[#12061c] font-extrabold text-xs hover:bg-rose-50 transition-all shadow-md"
           >
@@ -205,10 +205,19 @@ const jsonLd = {
           </p>
         </div>
         <a
-          href={`${appBase}/login`}
+          href={`${appBase}/register`}
+          data-auth-anon=""
           class="shrink-0 inline-flex items-center gap-2 px-7 py-4 rounded-2xl bg-white text-[#12061c] font-extrabold text-sm hover:bg-rose-50 transition-all shadow-lg"
         >
           <span>Начать бесплатно</span>
+          <span>→</span>
+        </a>
+        <a
+          href={`${appBase}/`}
+          data-auth-authed=""
+          class="shrink-0 inline-flex items-center gap-2 px-7 py-4 rounded-2xl bg-white text-[#12061c] font-extrabold text-sm hover:bg-rose-50 transition-all shadow-lg"
+        >
+          <span>Открыть приложение</span>
           <span>→</span>
         </a>
       </div>
