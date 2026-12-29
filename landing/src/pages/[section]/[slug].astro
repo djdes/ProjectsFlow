@@ -1,8 +1,10 @@
 ---
 import Library from '@/layouts/Library.astro';
+import ProjectTemplate from '@/components/ProjectTemplate.astro';
 import Calculator from '@/components/Calculator.astro';
 import { SITE_URL } from '@/data/site';
-import { sections, type Section, type Entry } from '@/data/library';
+import { sections, libraryUpdates, type Section, type Entry } from '@/data/library';
+import { practiceNote } from '@/data/library/practice';
 import { readingLinks } from '@/data/library/reading';
 
 export function getStaticPaths() {
@@ -14,19 +16,19 @@ interface Props { section: Section; entry: Entry }
 const { section: s, entry: page } = Astro.props;
 const path = Astro.url.pathname;
 const url = SITE_URL + path;
-const template = s.id === 'templates' && 'steps' in page
-  ? ['# ' + page.title, '', ...page.steps.map(line => '- ' + line), '', '## Самопроверка', '', page.check].join('\n') : '';
+const updated = libraryUpdates.get(path);
 const schema = {
   '@context':'https://schema.org',
   '@type': s.id === 'glossary' ? 'DefinedTerm' : s.id === 'tools' ? 'WebPage' : 'Article',
   name: page.title, description: page.description, url,
   ...(s.id === 'glossary' ? { inDefinedTermSet: SITE_URL + '/glossary/' } :
-    { headline: page.title, author: { '@type':'Organization', name:'ProjectsFlow' }, image: SITE_URL + '/og' + path.slice(0,-1) + '.png' }),
+    { headline: page.title, inLanguage: 'ru', dateModified: updated, author: { '@type':'Organization', name:'ProjectsFlow' }, image: SITE_URL + '/og' + path.slice(0,-1) + '.png' }),
 };
 const headings: Record<string, string> = {
-  tools: 'Формула расчёта', templates: 'Заготовка для задачи', solutions: 'Как организовать работу',
+  tools: 'Формула расчёта', solutions: 'Как организовать работу',
   knowledge: 'Порядок действий', compare: 'Как провести пилот', features: 'Как попробовать',
 };
+const note = practiceNote(s.id + '/' + page.slug);
 const related = readingLinks(`${s.id}/${page.slug}`, page.related);
 ---
 <Library title={page.title} description={page.description} trail={[[s.name, `/${s.id}/`], [page.title, path]]} schema={schema}>
@@ -34,25 +36,23 @@ const related = readingLinks(`${s.id}/${page.slug}`, page.related);
     <div>
       <h1>{page.title}</h1>
       <p class="lead">{page.description}</p>
+      {updated && <p class="updated">Обновлено <time datetime={updated}>{updated.split('-').reverse().join('.')}</time></p>}
       {'inputs' in page && <Calculator tool={page} />}
       {'baseline' in page && <p>{page.baseline} <a href={page.source} rel="external">Описание сервиса ↗</a></p>}
       <h2>{s.id === 'compare' ? 'Задача для сравнения' : 'Пример'}</h2>
       <p>{page.example}</p>
-      {'steps' in page && <Fragment>
-        <h2>{headings[s.id]}</h2>
-        {template ? <div class="paper">
-          <pre>{template}</pre>
-          <div class="actions">
-            <button type="button" data-copy hidden>Скопировать</button>
-            <a href={'data:text/markdown;charset=utf-8,' + encodeURIComponent(template)} download={page.slug + '.md'}>Скачать .md</a>
-            <span role="status"></span>
-          </div>
-        </div> : <ol>{page.steps.map(step => <li>{step}</li>)}</ol>}
-      </Fragment>}
-      {!template && <Fragment>
+      {'fields' in page ? <ProjectTemplate page={page} /> : <Fragment>
+        {'steps' in page && <Fragment>
+          <h2>{headings[s.id]}</h2>
+          <ol>{page.steps.map(step => <li>{step}</li>)}</ol>
+        </Fragment>}
         <h2>{s.id === 'glossary' ? 'На что обратить внимание' : s.id === 'compare' ? 'Как выбрать' : 'Как проверить результат'}</h2>
         <p>{page.check}</p>
       </Fragment>}
+      {note && <section data-practice>
+        <h2>{note.question}</h2>
+        {note.steps.map(([label, explanation]) => <p><strong>{label}.</strong> {explanation}</p>)}
+      </section>}
     </div>
     <aside>
       <span class="marker">По теме</span>
@@ -62,18 +62,3 @@ const related = readingLinks(`${s.id}/${page.slug}`, page.related);
     </aside>
   </article>
 </Library>
-<script>
-  const copy = document.querySelector<HTMLButtonElement>('[data-copy]');
-  if (copy && navigator.clipboard) {
-    copy.hidden = false;
-    copy.addEventListener('click', async () => {
-      const status = document.querySelector<HTMLElement>('.actions [role=status]')!;
-      try {
-        await navigator.clipboard.writeText(document.querySelector('pre')!.textContent ?? '');
-        status.textContent = 'Скопировано';
-      } catch {
-        status.textContent = 'Выделите текст выше или скачайте файл';
-      }
-    });
-  }
-</script>

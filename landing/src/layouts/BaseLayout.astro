@@ -4,7 +4,8 @@ import '@fontsource-variable/golos-text';
 import '@fontsource-variable/jetbrains-mono';
 import '@/styles/globals.css';
 import type { LandingLocale } from '@/data/i18n';
-import { SITE_URL } from '@/data/site';
+import { SITE_URL, SITE_TITLE, SITE_DESCRIPTION } from '@/data/site';
+import { SITE_TITLE as EN_TITLE, SITE_DESCRIPTION as EN_DESCRIPTION } from '@/data/en/site';
 
 export interface LocaleAlternates {
   readonly ru: string;
@@ -14,6 +15,9 @@ export interface LocaleAlternates {
 
 interface Props {
   locale?: LandingLocale;
+  publishedAt?: string;
+  articlePage?: boolean;
+  modifiedAt?: string;
   title?: string;
   description?: string;
   /** Структурированные данные schema.org (один объект или массив) — уйдут в <head>. */
@@ -29,19 +33,17 @@ interface Props {
 const SITE = SITE_URL;
 const {
   locale = 'ru',
-  title = locale === 'en'
-    ? 'ProjectsFlow — describe an idea, get a working product'
-    : 'ProjectsFlow — опиши идею, получи готовый продукт',
-  description = locale === 'en'
-    ? 'A platform for people building with AI: describe what you want in plain words, AI workers ship it in your repo, and you review live and approve. Free to start.'
-    : 'Платформа для тех, кто строит с AI: ты описываешь идею — она доводит проект до готового ' +
-      'результата сама. Без настройки и технической возни. Прозрачные расходы, старт бесплатно.',
+  publishedAt,
+  articlePage = false,
+  modifiedAt,
+  title = locale === 'en' ? EN_TITLE : SITE_TITLE,
+  description = locale === 'en' ? EN_DESCRIPTION : SITE_DESCRIPTION,
   jsonLd,
   markdownPath,
   themeColor = '#0b0414',
   alternates,
 } = Astro.props;
-const article = /^\/blog\/[^/]+\/$/.test(Astro.url.pathname);
+const article = articlePage || /^\/blog\/[^/]+\/$/.test(Astro.url.pathname);
 const ogImage = new URL(Astro.url.pathname === '/' ? '/og.png' : '/og' + Astro.url.pathname.slice(0, -1) + '.png', SITE).href;
 const canonical = new URL(Astro.url.pathname, SITE).href;
 const ogLocale = locale === 'en' ? 'en_US' : 'ru_RU';
@@ -99,6 +101,8 @@ const resolvedAlternates: LocaleAlternates | null =
     <meta property="og:description" content={description} />
     <meta property="og:locale" content={ogLocale} />
     {resolvedAlternates && <meta property="og:locale:alternate" content={ogAlternateLocale} />}
+    {article && publishedAt && <meta property="article:published_time" content={publishedAt} />}
+    {article && modifiedAt && <meta property="article:modified_time" content={modifiedAt} />}
     <meta property="og:url" content={canonical} />
     <meta property="og:image" content={ogImage} />
     <meta property="og:image:width" content="1200" />

@@ -122,7 +122,7 @@ export const seoService = new SeoService(new MysqlSeoRepository(pool),
   new SearchReports(process.env), Date.now,
   production ? new SiteCheck(new PublicPageProbe(fetch, { ...publicAnalytics(process.env), proof })) : undefined,
   production && proof
-    ? new IndexNotice(new IndexNowGateway(proof, seoCache)) : undefined);
+    ? new IndexNotice(IndexNowGateway.production(proof, seoCache)) : undefined);
 
 export const adminHttpDeps: AppDeps['admin'] = {
   seo: seoService,

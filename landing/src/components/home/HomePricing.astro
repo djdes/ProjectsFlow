@@ -37,7 +37,7 @@ const guaranteeIcon: Record<(typeof GUARANTEES)[number]['id'], string> = {
       <div class="plans">
         {
           plans.map((plan, i) => (
-            <article class:list={['plan', 'rb', { 'plan--hi': plan.highlight }]} style={`--d:${i * 120}ms`}>
+            <article id={plan.id} class:list={['plan', 'rb', { 'plan--hi': plan.highlight }]} style={`--d:${i * 120}ms`}>
               <div class="plan__top">
                 <h3 class="plan__name">{plan.name}</h3>
                 {plan.badge && <span class="badge">{plan.badge}</span>}
@@ -73,6 +73,7 @@ const guaranteeIcon: Record<(typeof GUARANTEES)[number]['id'], string> = {
         }
       </div>
     </div>
+    {locale === 'ru' && <p class="price-link"><a href="/pricing/">Рассчитать стоимость подписки на несколько месяцев →</a></p>}
     <ul class="guar" aria-label={pr.guaranteesAria}>
       {
         guarantees.map((g, i) => (
@@ -88,3 +89,7 @@ const guaranteeIcon: Record<(typeof GUARANTEES)[number]['id'], string> = {
     </ul>
   </div>
 </section>
+<style>
+  .price-link { text-align: center; margin-block-start: 24px; }
+  .price-link a { text-decoration: underline; text-underline-offset: .25em; }
+</style>

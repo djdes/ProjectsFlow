@@ -17,6 +17,8 @@ export const GET: APIRoute = async () => {
     `> ${SITE_DESCRIPTION}`,
     '',
     `- Сайт: ${SITE_URL}/ (Markdown: ${SITE_URL}/index.md)`,
+    `- [Подборки по задачам](${SITE_URL}/resources/)`,
+    `- [Рассчитать стоимость подписки](${SITE_URL}/pricing/)`,
     ...sections.flatMap(s => [
       '- [' + s.name + '](' + SITE_URL + '/' + s.id + '/) — ' + s.description,
       ...s.entries.map(e => '  - [' + e.title + '](' + SITE_URL + '/' + s.id + '/' + e.slug + '.md)'),

@@ -4,7 +4,7 @@ import type { APIRoute } from 'astro';
 import { publishedPosts } from '@/lib/posts';
 
 import { SITE_URL as SITE } from '@/data/site';
-import { libraryPaths } from '@/data/library';
+import { libraryPaths, libraryUpdates } from '@/data/library';
 
 interface AlternateLink {
   readonly hreflang: string;
@@ -37,7 +37,7 @@ export const GET: APIRoute = async () => {
     { loc: `${SITE}/en/`, alternates: homeAlternates },
     { loc: `${SITE}/blog/`, alternates: blogAlternates },
     { loc: `${SITE}/en/blog/`, alternates: blogAlternates },
-    ...libraryPaths.map((path) => ({ loc: SITE + path })),
+    ...libraryPaths.map((path) => ({ loc: SITE + path, lastmod: libraryUpdates.get(path) })),
     ...posts.map((p) => ({
       loc: `${SITE}/blog/${p.id}/`,
       lastmod: p.data.date.toISOString().slice(0, 10),

@@ -1145,6 +1145,11 @@ async function library({page, check, baseUrl}) {
   const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth &&
     ![...document.querySelectorAll('.library main *')].some(n => n.getBoundingClientRect().right > innerWidth + 1));
   check('библиотека помещается на телефоне', await fits());
+  await page.locator('.guides summary').first().click();
+  check('подборка по задаче раскрывается на телефоне', await fits() && await page.locator('.guides a:visible').count() === 3);
+  await page.locator('.guides a[href="/templates/mvp/"]').click();
+  check('из подборки можно перейти к заданию на MVP', new URL(page.url()).pathname === '/templates/mvp/' && await fits());
+  await page.goto(baseUrl + '/resources/');
   await page.locator('.shelf a[href="/pricing/"]').click();
   check('тарифы помещаются на телефоне', await fits() && await page.locator('.offer a:visible').count() === 3);
   await page.locator('#months').fill('2');
@@ -1167,6 +1172,11 @@ async function library({page, check, baseUrl}) {
   check('пересчёт по вводу', (await out()).startsWith('17250₽') && await fits());
   await page.locator('button[type=reset]').click();
   await page.waitForFunction(() => document.querySelector('output').value.replace(/\s/g, '').startsWith('55200'));
+  await page.locator('.scenarios summary').last().click();
+  await page.locator('.scenarios [data-values]').last().click();
+  check('подстановка резерва 25% и пересчёт бюджета', (await out()).startsWith('60000₽') && await fits());
+  await page.locator('.calc [type=reset]').click();
+  await page.waitForFunction(() => document.querySelector('.calc output').value.replace(/\s/g, '').startsWith('55200'));
   await page.goto(baseUrl + '/tools/conversion/');
   await page.locator('input').first().fill('3');
   check('проверка количества заявок', (await out()).includes('больше'));
@@ -1184,6 +1194,43 @@ async function library({page, check, baseUrl}) {
     await page.goto(baseUrl + '/features/kanban/');
     await page.locator('a[data-resource-link][href="/compare/trello/"]').click();
     check('сравнение доступно из описания доски', new URL(page.url()).pathname === '/compare/trello/' && await fits());
+}
+
+async function templateEditor({page, check}) {
+  const fields = page.locator('[data-editor] textarea');
+  const first = fields.first();
+  const marker = 'Личный черновик $& <b>проверка</b>';
+  const requests = [];
+  page.on('request', request => requests.push([request.url(),request.postData()]));
+  await first.fill(marker);
+  await page.locator('[data-example]').click();
+  check('пример не заменяет введённое', await first.inputValue() === marker && await fields.nth(1).inputValue() !== '');
+  const file = page.waitForEvent('download');
+  await page.locator('[download]').click();
+  const result = await file;
+  const text = readFileSync(await result.path(),'utf8');
+  check('загружен заполненный баг-репорт', result.suggestedFilename() === 'bug.md' && text.includes(marker) &&
+    text.includes(await fields.nth(1).inputValue()) && !text.includes('[…]') && text.includes('## Самопроверка'));
+  check('редактор не отправляет черновик и не записывает его в хранилище',
+    !JSON.stringify(requests).includes('черновик') && !JSON.stringify(requests).includes(encodeURIComponent('черновик')) &&
+    await page.evaluate(() => !JSON.stringify([localStorage,sessionStorage]).includes('черновик') && !location.search));
+  check('шаблон не вызывает горизонтальную прокрутку', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+}
+
+async function templateWithoutScript({page, check, baseUrl}) {
+  check('без JS доступны заготовка и скачивание', await page.locator('[data-template] pre').isVisible() &&
+    (await page.locator('[download]').getAttribute('href')).startsWith('data:text/markdown') &&
+    await page.locator('[data-editor]').isHidden());
+  await page.locator('[data-template] summary').click();
+  check('пример сметы читается без JS', await page.locator('[data-template] dd').first().isVisible() &&
+    (await page.locator('[data-template] dl').innerText()).includes('24 000'));
+  await page.goto(baseUrl + '/resources/');
+  await page.locator('.guides summary').first().click();
+  await page.locator('.guides a[href="/tools/budget/"]').click();
+  await page.locator('.scenarios summary').last().click();
+  check('из библиотеки без JS виден расчёт с резервом 25%', await page.locator('.scenarios strong').last().isVisible() &&
+    (await page.locator('.scenarios strong').last().innerText()).replace(/\s/g,'').startsWith('60000₽') &&
+    await page.locator('.scenarios button:visible').count() === 0);
 }
 
 async function metrikaActions({page, check, baseUrl}) {
@@ -1319,6 +1366,8 @@ async function englishConsent({page, check, baseUrl}) {
 }
 
 const CASES = [
+  { id: 'template-editor', title: 'Документ на телефоне', viewport: NARROW, path:'/templates/bug/', run:templateEditor },
+  { id: 'template-no-js', title: 'Пример и скачивание без JavaScript', viewport: PHONE, javaScript:false, path:'/templates/estimate/', run:templateWithoutScript },
   { id: 'seo-actions', title: 'События Метрики на реальных страницах', viewport: DESKTOP, path:'/blog/', run:metrikaActions },
   { id: 'seo-consent-en', title: 'Смена счётчика и английская версия', viewport: {width:320,height:720}, path:'/en/blog/', run:englishConsent },
   { id: 'seo-consent', title: 'Согласие на аналитику', viewport: {width: 390, height: 800}, path:'/blog/', run:analyticsConsent },

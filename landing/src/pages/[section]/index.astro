@@ -1,13 +1,24 @@
 ---
 import Library from '@/layouts/Library.astro';
+import { SITE_URL } from '@/data/site';
 import { sections, type Section } from '@/data/library';
 export function getStaticPaths() {
   return sections.map(section => ({params: {section: section.id}, props:{section}}));
 }
 interface Props { section: Section }
 const { section: s } = Astro.props;
+const schema = {
+  '@context': 'https://schema.org', '@type': 'CollectionPage', inLanguage: 'ru',
+  name: s.title, description: s.description, url: SITE_URL + Astro.url.pathname,
+  mainEntity: {
+    '@type': 'ItemList', numberOfItems: s.entries.length,
+    itemListElement: s.entries.map((entry,i) => ({
+      '@type': 'ListItem', name: entry.title, position: i + 1, url: SITE_URL + '/' + s.id + '/' + entry.slug + '/',
+    })),
+  },
+};
 ---
-<Library title={s.title} description={s.description} trail={[[s.name, Astro.url.pathname]]}>
+<Library schema={schema} title={s.title} description={s.description} trail={[[s.name, Astro.url.pathname]]}>
   <h1>{s.title}</h1>
   <p class="lead">{s.description}</p>
   <label class="filter" hidden>Поиск в разделе

@@ -1,4 +1,5 @@
 ---
+import { planOffers } from '@/lib/seo';
 import Library from '@/layouts/Library.astro';
 import { PLANS, formatRub } from '@/data/pricing';
 import { SITE_URL } from '@/data/site';
@@ -9,10 +10,7 @@ const schema = {
   '@context': 'https://schema.org', '@type': 'SoftwareApplication',
   name: 'ProjectsFlow', url: SITE_URL + '/pricing/', applicationCategory: 'BusinessApplication',
   operatingSystem: 'Web', description,
-  offers: PLANS.map(p => ({
-    '@type': 'Offer', name: p.name, price: String(p.priceRub), priceCurrency: 'RUB',
-    url: SITE_URL + '/pricing/#' + p.id, description: p.tagline,
-  })),
+  offers: planOffers(PLANS, '/pricing/'),
 };
 ---
 <Library title="Тарифы ProjectsFlow и расчёт стоимости" description={description} trail={[[ 'Тарифы', '/pricing/' ]]} schema={schema}>

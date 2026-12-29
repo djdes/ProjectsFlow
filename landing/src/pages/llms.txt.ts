@@ -24,6 +24,7 @@ export const GET: APIRoute = async () => {
     '',
     `- [Главная](${SITE_URL}/): что умеет платформа, тарифы, вопросы и ответы`,
     `- [Тарифы](${SITE_URL}/pricing/): сравнение планов и расчёт расходов за несколько месяцев`,
+    `- [Подборки по задачам](${SITE_URL}/resources/)`,
     ...sections.map(s => '- [' + s.name + '](' + SITE_URL + '/' + s.id + '/): ' + s.description),
     `- [Блог](${SITE_URL}/blog/): статьи о создании продуктов с AI`,
     '',

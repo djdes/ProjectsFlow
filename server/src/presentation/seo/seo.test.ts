@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { once } from 'node:events';
+import { get, type IncomingMessage } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import express from 'express';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -184,6 +185,22 @@ test('release inventory blocks stale HTML and Markdown and redirects index.html 
   await once(server,'listening');
   t.after(() => server.close());
   const base = 'http://127.0.0.1:' + (server.address() as AddressInfo).port;
+  const visit = (path: string, host = 'www.projectsflow.ru') => new Promise<IncomingMessage>((resolve,reject) => {
+    get(base + path, { headers:{ host } }, res => { res.resume(); resolve(res); }).on('error',reject);
+  });
+  for (const [path, destination] of [
+    ['/', '/'], ['/features/kanban?from=www','/features/kanban/?from=www'],
+    ['/en/blog/index.html?a=1&b=2','/en/blog/?a=1&b=2'], ['/features/kanban.md','/features/kanban.md'],
+  ]) {
+    const r = await visit(path);
+    assert.equal(r.statusCode,301,path);
+    assert.equal(r.headers.location,'https://projectsflow.ru' + destination);
+  }
+  assert.equal((await visit('/features/old')).statusCode,404);
+  assert.equal((await visit('/', 'www.projectsflow.ru.example')).statusCode,200);
+  for (const path of ['/admin/seo','/api/health','/login','/projects/123']) {
+    assert.equal((await visit(path)).statusCode,200,path);
+  }
   for (const path of ['/en/', '/en/blog/']) {
     const r = await fetch(base + path + 'index.html?lang=en',{redirect:'manual'});
     assert.equal(r.status,301);
@@ -317,9 +334,12 @@ test('IndexNow previews only changes, fails on stale confirmation and never send
   const gateway = new IndexNowGateway('proof-2026',dir,async (input, init) => {
     submissions++;
     assert.equal(input,'https://api.indexnow.org/indexnow');
+    assert.equal(new Headers(init?.headers).get('user-agent'),'ProjectsFlow/1.0 (+https://projectsflow.ru/)');
     assert.equal(init?.redirect,'error');
     const body = JSON.parse(String(init?.body));
-    assert.equal(body.keyLocation,'https://projectsflow.ru/proof-2026.txt');
+    assert.deepEqual(Object.keys(body).sort(), ['host','key','urlList']);
+    assert.equal(body.host,'projectsflow.ru');
+    assert.equal(body.key,'proof-2026');
     urls = body.urlList;
     return new Response(null,{status:code});
   });
@@ -349,4 +369,43 @@ test('IndexNow previews only changes, fails on stale confirmation and never send
   assert.deepEqual((await index.preview(audit,[])).removed,[]);
   await assert.rejects(index.preview({...audit,pages:[...audit.pages,{...page,path:'//other.ru/'}]},[]),/сборку/);
   assert.throws(() => new IndexNowGateway('../bad-key',dir));
+});
+
+test('IndexNow uses the first confirmed batch only when there is no server journal', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'seo-first-'));
+  t.after(() => rm(dir, {recursive:true, force:true}));
+  const production = IndexNowGateway.production('proof-2026',dir);
+  const state = await production.previous();
+  assert.ok(state);
+  assert.equal(state.status,200);
+  assert.equal(Object.keys(state.paths).length,238);
+  assert.ok(Object.keys(state.paths).every(path => /^\/(?:[a-z0-9-]+\/)*$/.test(path)));
+  assert.ok(state.paths['/'] && state.paths['/blog/']);
+  const page = {title:'T', h1:'T', description:'', bytes:20, links:[], schemas:[], fingerprint:'a'.repeat(64)};
+  const audit = {builtAt:'2026-12-29', pages:[{...page,path:'/'},{...page,path:'/blog/'}]};
+  const first = new IndexNotice(new IndexNowGateway('proof-2026',dir,async () => new Response(null,{status:200})));
+  await first.send(audit,[],(await first.preview(audit,[])).version);
+  const initial = await new IndexNowGateway('proof-2026',dir).previous();
+  assert.ok(initial);
+  assert.deepEqual(await production.previous(),initial);
+  await writeFile(join(dir,'indexnow.json'), '{');
+  await assert.rejects(production.previous(), /прочитать предыдущую отправку/);
+  const nextDir = join(dir,'new');
+  const sent: string[][] = [];
+  const gateway = new IndexNowGateway('proof-2026',nextDir,async (_,init) => {
+    sent.push(JSON.parse(String(init?.body)).urlList);
+    return new Response(null,{status:202});
+  },initial);
+  const index = new IndexNotice(gateway);
+  assert.deepEqual((await index.preview(audit,[])).changes,[]);
+  const updated = {...audit,pages:[...audit.pages,{...page,path:'/tools/'}]};
+  const preview = await index.preview(updated,[]);
+  assert.equal(preview.lastStatus,200);
+  assert.deepEqual(preview.changes,['/tools/']);
+  assert.deepEqual(sent,[]);
+  await index.send(updated,[],preview.version);
+  assert.deepEqual(sent,[['https://projectsflow.ru/tools/']]);
+  const after = await new IndexNotice(gateway).preview(updated,[]);
+  assert.deepEqual(after.changes,[]);
+  assert.equal(after.lastStatus,202);
 });

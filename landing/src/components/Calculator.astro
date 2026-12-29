@@ -11,6 +11,18 @@ const { tool } = Astro.props;
   <output aria-live="polite">{calculate(tool.slug, tool.values)}</output>
   <button type="reset">Вернуть пример</button>
   <noscript>Для пересчёта включите JavaScript или используйте формулу ниже.</noscript>
+  <section class="scenarios">
+    <h2>Как меняется результат</h2>
+    <p>{tool.formula}</p>
+    {tool.scenarios.map(item => <details>
+      <summary>{item.label}</summary>
+      <ul>
+        {tool.inputs.map((label,i) => <li>{label} — {item.values[i]}</li>)}
+      </ul>
+      <strong>{calculate(tool.slug, item.values)}</strong>
+      <button hidden type="button" data-values={JSON.stringify(item.values)}>Подставить в калькулятор</button>
+    </details>)}
+  </section>
 </form>
 <script>
   import { calculate } from '@/lib/calculator';
@@ -24,5 +36,23 @@ const { tool } = Astro.props;
     form.addEventListener('input', show);
     form.addEventListener('reset', () => requestAnimationFrame(show));
     form.addEventListener('submit', event => { event.preventDefault(); show(); });
+    for (const button of form.querySelectorAll<HTMLButtonElement>('[data-values]')) {
+      button.hidden = false;
+      button.addEventListener('click', () => {
+        const values: number[] = JSON.parse(button.dataset.values!);
+        fields.forEach((field, i) => { field.valueAsNumber = values[i]!; });
+        show();
+        fields[0]!.focus();
+      });
+    }
   }
 </script>
+<style>
+  .scenarios { grid-column: 1/-1; font-size: 16px; }
+  .scenarios h2 { margin-block-start: 10px; }
+  details { border-block-end: 1px solid oklch(var(--edge)); padding-block: 16px; }
+  summary { color: oklch(var(--accent)); cursor: pointer; }
+  summary:focus-visible { outline: 3px solid oklch(var(--accent)); outline-offset: 4px; }
+  ul { margin-block: 18px; }
+  strong { display: block; margin-block-end: 16px; }
+</style>

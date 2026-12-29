@@ -1,11 +1,22 @@
 ---
 import Library from '@/layouts/Library.astro';
 import { sections } from '@/data/library';
+import { guides } from '@/data/library/guides';
 const description = 'Шаблоны, калькуляторы и инструкции для команд, которые планируют работу и выпускают цифровые продукты.';
 ---
 <Library title="Библиотека ProjectsFlow" description={description}>
   <h1>Библиотека <em>ProjectsFlow</em></h1>
   <p class="lead">{description}</p>
+  <section class="guides" aria-labelledby="guides-title">
+    <h2 id="guides-title">Подберите материалы по задаче</h2>
+    {guides.map(guide => <details>
+      <summary>{guide.question}</summary>
+      <ol>
+        {guide.links.map(([key, label]) => <li><a data-resource-link href={'/' + key + '/'}>{label}</a></li>)}
+      </ol>
+    </details>)}
+  </section>
+  <h2>Все разделы</h2>
   <div class="shelf">
     {sections.map((s, i) => <a href={`/${s.id}/`}>
       <span class="marker">{String(i+1).padStart(2,'0')} / {s.entries.length} шт.</span>
@@ -15,3 +26,10 @@ const description = 'Шаблоны, калькуляторы и инструк�
     <a href="/pricing/"><span class="marker">09 / Подписка</span><h2>Тарифы</h2><p>Сравните свои расходы на Claude с ценой встроенного доступа.</p><span class="arrow" aria-hidden="true">↗</span></a>
   </div>
 </Library>
+<style>
+  details { border-block-end: 1px solid oklch(var(--edge)); }
+  summary { padding-block: 15px; cursor: pointer; font-weight: 550; }
+  summary:hover, summary::marker, ol a { color: oklch(var(--accent)); }
+  summary:focus-visible { outline: 3px solid oklch(var(--accent)); outline-offset: 3px; }
+  ol a { text-decoration: underline; text-underline-offset: .2em; }
+</style>

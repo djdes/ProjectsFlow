@@ -20,6 +20,13 @@ assert.equal(new Set(paths).size, paths.length, 'Duplicate sitemap URL');
 const built = (await readdir(dist, { recursive: true })).filter(file => /(^|[\\/])index\.html$/.test(file))
   .map(file => '/' + file.split(sep).join('/').slice(0, -10));
 assert.deepEqual([...paths].sort(), built.sort(), 'Sitemap must match generated pages');
+const modified = new Map([...sitemap.matchAll(/<loc>[^<]+?<\/loc><lastmod>[^<]+?<\/lastmod>/g)].map(([entry]) => {
+  const [, url, date] = entry.match(/<loc>(.*?)<\/loc><lastmod>(.*?)<\/lastmod>/);
+  assert.match(date, /^\d{4}-\d{2}-\d{2}$/);
+  assert.equal(new Date(date).toISOString().slice(0,10), date, url + ' invalid lastmod');
+  assert.ok(Date.parse(date) <= Date.now(), url + ' future lastmod');
+  return [new URL(url).pathname, date];
+}));
 const rss = await read('rss.xml');
 const articles = paths.filter(path => /^\/blog\/[^/]+\/$/.test(path));
 assert.deepEqual([...rss.matchAll(/<guid isPermaLink="true">(.*?)<\/guid>/g)].map(m => m[1]).sort(),
@@ -129,8 +136,72 @@ for (const path of paths) {
     const target = new URL(attr(node, 'href'), site);
     if (target.origin === site) await access(join(dist, target.pathname));
   }
-  const schemas = tags('script').filter(n => attr(n,'type') === 'application/ld+json')
-    .flatMap(n => JSON.parse(text(n))).map(s => s['@type']);
+  const structured = tags('script').filter(n => attr(n,'type') === 'application/ld+json')
+    .flatMap(n => JSON.parse(text(n)));
+  const schemas = structured.map(s => s['@type']);
+  const collection = structured.find(s => s['@type'] === 'CollectionPage');
+  if (/^\/(?:templates|tools|knowledge|solutions|features|compare|glossary)\/$/.test(path)) {
+    assert.ok(collection, path + ' collection');
+    const cards = tags('a').filter(a => attr(a.parentNode,'class') === 'shelf');
+    const list = collection.mainEntity;
+    assert.equal(list?.['@type'], 'ItemList', path + ' list schema');
+    assert.equal(list.numberOfItems, cards.length, path + ' list length');
+    assert.deepEqual(list.itemListElement, cards.map((card,i) => ({
+      '@type':'ListItem', name: text(card.childNodes.find(n => n.tagName === 'h2')),
+      position:i+1, url:site + attr(card,'href'),
+    })), path + ' list and HTML disagree');
+  }
+  for (const offer of structured.find(s => s['@type'] === 'SoftwareApplication')?.offers ?? []) {
+    const url = new URL(offer.url);
+    assert.equal(url.origin, site, path + ' offer domain');
+    assert.equal(url.pathname, path === '/en/' ? '/en/' : '/pricing/', path + ' offer page');
+    targets.push([path, url.pathname, url.hash.slice(1)]);
+  }
+  if (schemas.includes('Article')) {
+    assert.equal(meta('og:type'), 'article', path + ' article preview');
+    assert.equal(meta('article:modified_time'), modified.get(path) ?? '', path + ' preview date');
+  }
+  const hasTranslation = alternate.some(n => attr(n,'hreflang') === 'en');
+  assert.equal(Boolean(meta('og:locale:alternate')), hasTranslation, path + ' translated preview');
+  if (schemas.includes('BlogPosting')) {
+    const blog = structured.find(s => s['@type'] === 'BlogPosting');
+    assert.equal(meta('article:published_time'), blog.datePublished, path + ' publication date');
+    assert.equal(modified.get(path), blog.dateModified.slice(0,10), path + ' article lastmod');
+  }
+  if (modified.has(path) && !schemas.includes('BlogPosting')) {
+    const date = modified.get(path);
+    assert.ok(tags('time').some(n => attr(n,'datetime') === date), path + ' visible lastmod');
+    if (!schemas.includes('DefinedTerm')) assert.ok(structured.some(s => s.dateModified === date), path + ' dateModified');
+    assert.ok((await read(markdown)).includes('Обновлено ' + date.split('-').reverse().join('.')), path + ' Markdown date');
+  }
+  if (/^\/templates\/[^/]+\/$/.test(path)) {
+    const fields = tags('textarea');
+    const examples = tags('dd').map(text);
+    assert.ok(fields.length >= 1 && fields.length === examples.length, path + ' template inputs');
+    const body = await read(markdown);
+    for (const example of examples) {
+      assert.ok(example.length && !example.includes('[…]') && body.includes(example), path + ' Markdown example');
+    }
+    const blank = text(tags('pre')[0]);
+    assert.equal(blank.split('[…]').length - 1, fields.length, path + ' blank template');
+    const link = tags('a').find(n => attr(n,'download'));
+    assert.equal(attr(link,'download'), path.split('/')[2] + '.md', path + ' download name');
+    assert.equal(decodeURIComponent(attr(link,'href').split(',').slice(1).join(',')), blank, path + ' download');
+  }
+  if (/^\/tools\/[^/]+\/$/.test(path)) {
+    const body = await read(markdown);
+    const scenarios = tags('button').filter(n => attr(n, 'data-values'));
+    assert.ok(scenarios.length >= 2, path + ' worked scenarios');
+    for (const scenario of scenarios) {
+      const values = JSON.parse(attr(scenario, 'data-values'));
+      const inputs = tags('input').filter(n => attr(n,'type') === 'number');
+      assert.equal(values.length, inputs.length, path + ' scenario size');
+      inputs.forEach((input,i) => assert.ok(Number.isFinite(values[i]) && values[i] >= Number(attr(input,'min')) &&
+        values[i] <= Number(attr(input,'max')), path + ' scenario range'));
+      const result = scenario.parentNode.childNodes.find(n => n.tagName === 'strong');
+      assert.ok(body.includes(text(result)),path + ' Markdown calculation');
+    }
+  }
   assert.ok(schemas.length && (path === '/' || schemas.includes('BreadcrumbList')), path + ' structured data');
   anchors.set(path, new Set(nodes.map(n => attr(n, 'id')).filter(Boolean)));
   const links = new Set();

@@ -12,7 +12,7 @@ import {
   STEPS as STEPS_RU,
 } from './home';
 import { PLANS as PLANS_RU, formatRub, type Plan } from './pricing';
-import { SITE_DESCRIPTION as SITE_DESCRIPTION_RU } from './site';
+import { SITE_TITLE as SITE_TITLE_RU, SITE_DESCRIPTION as SITE_DESCRIPTION_RU } from './site';
 
 import { FAQ as FAQ_EN } from './en/faq';
 import {
@@ -529,7 +529,7 @@ export function getLandingBundle(locale: LandingLocale = 'ru'): LocaleBundle {
   }
   return {
     locale: 'ru',
-    siteTitle: 'ProjectsFlow — опиши идею, получи готовый продукт',
+    siteTitle: SITE_TITLE_RU,
     siteDescription: SITE_DESCRIPTION_RU,
     hero: HERO_RU,
     statement: STATEMENT_RU,

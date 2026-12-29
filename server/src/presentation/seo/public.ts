@@ -1,6 +1,6 @@
 import { withAnalytics } from './analytics.js';
 import { prefersMarkdown } from '../public/promoDelivery.js';
-import type { Express } from 'express';
+import type { Express, Request } from 'express';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import type { SeoService } from '../../application/seo/SeoService.js';
@@ -109,21 +109,29 @@ export function renderArticle(p: PublicArticle, variants: readonly PublicArticle
   ${body}</article></main><footer><a href="${home}">${open} →</a></footer></body></html>`;
 }
 
+// Called only for public page routes. Do not redirect API, account or app traffic.
+function canonicalPage(req: Request, path: string): string | undefined {
+  const www = /^www\.projectsflow\.ru(?::(?:80|443))?$/i.test(req.headers.host ?? '');
+  if (!www && !req.path.endsWith('/index.html')) return;
+  const query = req.originalUrl.indexOf('?');
+  return (www ? site : '') + path + (query < 0 ? '' : req.originalUrl.slice(query));
+}
+
 export function mountArticles(app: Express, seo: SeoService, dist: string, production = process.env.NODE_ENV === 'production') {
   // Releases copy into an existing directory. A removed page must stay unpublished even
   // if its old HTML or Markdown is still on disk. Keep dev rebuilds visible without a restart.
   if (production) {
     const inventory = seo.files.audit().then(a => new Set(a.pages.map(p => p.path))).catch(() => null);
-    app.get(/^\/(?:index\.html|(?:en(?:\/blog)?|(?:blog|pricing|resources|templates|tools|knowledge|solutions|features|compare|glossary)(?:\/[a-z0-9-]+)?)(?:\/index\.html|\.md|\/)?)$/, (req,res,next) => {
+    app.get(/^\/(?:index\.html|(?:en(?:\/blog)?|(?:blog|pricing|resources|templates|tools|knowledge|solutions|features|compare|glossary)(?:\/[a-z0-9-]+)?)(?:\/index\.html|\.md|\/)?)?$/, (req,res,next) => {
       void inventory.then(paths => {
         const path = req.path === '/index.html' ? '/' : req.path.replace(/(?:\/index\.html|\.md|\/)?$/, '/');
         if (paths && !paths.has(path)) {
           res.status(404).set('X-Robots-Tag','noindex').type('text').send('Страница не найдена');
           return;
         }
-        if (req.path.endsWith('/index.html')) {
-          const query = req.originalUrl.indexOf('?');
-          res.redirect(301, path + (query < 0 ? '' : req.originalUrl.slice(query)));
+        const redirect = canonicalPage(req, req.path.endsWith('.md') ? req.path : path);
+        if (redirect) {
+          res.redirect(301, redirect);
           return;
         }
         next();
@@ -158,6 +166,8 @@ export function mountArticles(app: Express, seo: SeoService, dist: string, produ
     if (!post) { res.status(404).set('X-Robots-Tag', 'noindex').type('text').send('Статья не найдена'); return; }
     res.vary('Accept').set('Cache-Control','no-cache');
     const explicit = req.path === mdPath(post);
+    const redirect = production && canonicalPage(req, explicit ? mdPath(post) : articlePath(post));
+    if (redirect) { res.redirect(301, redirect); return; }
     if (!explicit && articlePath(post) !== req.path) { res.redirect(301, articlePath(post)); return; }
     if (explicit || prefersMarkdown(req.headers.accept)) {
       if (explicit) res.set('X-Robots-Tag','noindex, follow');

@@ -5,18 +5,20 @@ import { publishedPosts } from '@/lib/posts';
 import { FAQ } from '@/data/faq';
 import { PLANS, formatRub } from '@/data/pricing';
 import { BIG_FEATURES, DETAILS, GUARANTEES, PLATFORMS, STATEMENT, STEPS } from '@/data/home';
-import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from '@/data/site';
+import { SITE_DESCRIPTION, SITE_TITLE, SITE_URL } from '@/data/site';
 import { readingMinutes } from '@/lib/blog';
 
 export const GET: APIRoute = async () => {
   const posts = await publishedPosts();
 
   const lines: string[] = [
-    `# ${SITE_NAME} — опиши идею, получи готовый продукт`,
+    `# ${SITE_TITLE}`,
     '',
     `> ${SITE_DESCRIPTION}`,
     '',
     `- Канонический адрес: ${SITE_URL}/`,
+    `- [Подборки по задачам](${SITE_URL}/resources/)`,
+    `- [Рассчитать стоимость подписки](${SITE_URL}/pricing/)`,
     ...sections.map(s => '- [' + s.name + '](' + SITE_URL + '/' + s.id + '/): ' + s.description),
     `- Журнал: ${SITE_URL}/blog/`,
     `- Справочники для ИИ: ${SITE_URL}/llms.txt | ${SITE_URL}/llms-full.txt`,
