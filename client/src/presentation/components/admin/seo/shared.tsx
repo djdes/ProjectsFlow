@@ -4,7 +4,8 @@ import { actionErrorMessage } from '@/lib/actionFeedback';
 import type { Provider } from '@/domain/seo';
 
 export const names: Record<Provider, string> = {
-  manual: 'Вручную', google: 'Google Search Console', metrika: 'Яндекс Метрика', topvisor: 'Топвизор', gogetlinks: 'GoGetLinks',
+  manual: 'Вручную', google: 'Google Search Console', webmaster: 'Яндекс Вебмастер',
+  metrika: 'Яндекс Метрика', topvisor: 'Топвизор', gogetlinks: 'GoGetLinks',
 };
 
 export function useSeoData<T>(fetchData: () => Promise<T>) {

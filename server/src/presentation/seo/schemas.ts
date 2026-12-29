@@ -31,5 +31,31 @@ const observation = z.discriminatedUnion('kind', [
     status: z.enum(['planned', 'pending', 'placed', 'replace', 'removed']) }),
 ]).refine(row => row.kind !== 'queries' || (row.from <= row.date && row.clicks <= row.impressions));
 export const manualRows = z.array(observation).min(1).max(500);
-export const syncParams = z.object({ provider: z.enum(['topvisor','google','metrika']), from: date, to: date })
+export const syncParams = z.object({ provider: z.enum(['topvisor','google','webmaster','metrika']), from: date, to: date }).strict()
   .refine(({ from, to }) => from <= to && Date.parse(to) - Date.parse(from) <= 30 * 86400000);
+
+// A local export contains only normalized data. No OAuth, server settings, HTML or raw provider replies.
+const searchQuery = { date, from: date, kind: z.literal('queries'), query: line(1024).min(1) };
+const reportRow = z.union([
+  z.object({ ...searchQuery, provider:z.literal('metrika'), visits: count }).strict(),
+  z.object({ ...searchQuery, provider:z.enum(['google','webmaster']), clicks:count.optional(), impressions:count.optional(),
+    position:z.number().min(0).max(10000).optional() }).strict(),
+  z.object({ date, kind:z.literal('positions'), provider:z.literal('topvisor'), query:line(1024).min(1), position:count.max(10000),
+    region:line(9).regex(/^\d+$/), regionTitle:line(150).optional(), page:line(2048) }).strict(),
+]);
+const source = z.object({
+  provider:z.enum(['google','webmaster','topvisor','metrika']), detail:line(1024),
+  metrics:z.array(z.object({label:line(80),value:count}).strict()).max(4).optional(),
+  targets:z.array(z.object({query:line(1024).min(1),group:line(250),path:line(2048).regex(/^(?:\/(?:[a-z0-9-]+\/)*)?$/)}).strict()).max(500).optional(),
+}).strict().refine(s => (!s.targets || s.provider === 'topvisor') && (!s.metrics || s.provider === 'metrika'));
+
+export const reportFile = z.object({
+  format:z.literal('projectsflow-seo-1'), host:z.literal('projectsflow.ru'),
+  capturedAt:z.string().datetime(), from:date, to:date, sources:z.array(source).min(1).max(4), rows:z.array(reportRow).max(15000),
+}).strict().refine(({capturedAt,from,to,sources,rows}) => {
+  const ids = new Set(sources.map(s => s.provider));
+  return ids.size === sources.length && Date.parse(capturedAt) <= Date.now() + 300000 &&
+    from <= to && Date.parse(to) - Date.parse(from) <= 30 * 86400000 && to <= capturedAt.slice(0,10) &&
+    rows.every(r => ids.has(r.provider) && r.date >= from && r.date <= to &&
+      (r.kind !== 'queries' || (r.from >= from && r.from <= r.date)));
+});

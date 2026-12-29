@@ -14,9 +14,25 @@ function text(node?: Node): string {
 }
 const normalized = (s: string) => s.replace(/\s+/g,' ').trim();
 const host = 'https://projectsflow.ru';
+type PublicSettings = { ym: string; ga: string; google: string; yandex: string; proof: string };
 
 export class PublicPageProbe implements PageProbe {
-  constructor(private readonly request: typeof fetch = fetch) {}
+  constructor(private readonly request: typeof fetch = fetch, private readonly settings?: PublicSettings) {}
+
+  // Only test the local loader and proof. Never execute scripts or send a visit.
+  private async assetAvailable(path: string, type: RegExp, expected?: string) {
+    try {
+      const response = await this.request(host + path, { signal: AbortSignal.timeout(6000), redirect:'manual' });
+      if (response.status !== 200 || !type.test(response.headers.get('content-type') ?? '') ||
+        (expected && Number(response.headers.get('content-length')) > 256)) {
+        await response.body?.cancel();
+        return false;
+      }
+      if (expected) return (await response.text()).trim() === expected;
+      await response.body?.cancel();
+      return true;
+    } catch { return false; }
+  }
 
   async inspect(page: AuditPage): Promise<ProbeResult> {
     const start = performance.now();
@@ -46,6 +62,24 @@ export class PublicPageProbe implements PageProbe {
       if (meta('description') !== page.description) warnings.push('Изменилось описание');
       if (!meta('og:image')) warnings.push('Нет og:image');
       if (/noindex|none/i.test(meta('robots') + ' ' + response.headers.get('x-robots-tag'))) warnings.push('Запрещена индексация');
+      if (this.settings) {
+        const { ym, ga, google, yandex, proof } = this.settings;
+        const loaders = tags('script').filter(n => attr(n,'src') === '/seo-analytics.js');
+        if (loaders.length !== (ym || ga ? 1 : 0)) warnings.push('Проверьте число подключений аналитики');
+        else if (loaders.length && (attr(loaders[0],'data-ym') !== ym || attr(loaders[0],'data-ga') !== ga)) {
+          warnings.push('ID счётчиков в HTML не совпадают с настройками');
+        }
+        if (page.path === '/') {
+          if (yandex && meta('yandex-verification') !== yandex) warnings.push('Проверьте метатег Яндекс Вебмастера');
+          if (google && meta('google-site-verification') !== google) warnings.push('Проверьте метатег Search Console');
+          if ((ym || ga) && !await this.assetAvailable('/seo-analytics.js', /^(?:application|text)\/javascript\b/i)) {
+            warnings.push('Недоступен скрипт аналитики');
+          }
+          if (proof && !await this.assetAvailable('/' + proof + '.txt', /^text\/plain\b/i, proof)) {
+            warnings.push('Проверьте доступность и содержимое файла IndexNow');
+          }
+        }
+      }
       return timing;
     } catch { return { ...result(0), warnings:['Нет ответа сайта'] }; }
   }

@@ -29,6 +29,7 @@
     "test:server": "npm run test -w @projectsflow/server",
     "test:smoke": "node e2e/smoke/run.mjs",
     "test:landing": "node e2e/landing/run.mjs",
+    "seo:report": "node --import tsx --env-file-if-exists=.env --env-file-if-exists=.env-local scripts/seo-report.mjs",
     "start": "node server/dist/index.js",
     "db:migrate": "node --env-file-if-exists=.env --env-file-if-exists=.env-local scripts/migrate.mjs",
     "promo-cache:refresh": "node --env-file-if-exists=.env --env-file-if-exists=.env-local scripts/refresh-promo-cache.mjs",

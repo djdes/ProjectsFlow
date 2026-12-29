@@ -5,6 +5,7 @@ import { IndexNowGateway } from '../../infrastructure/seo/IndexNowGateway.js';
 import { IndexNotice } from '../../application/seo/IndexNotice.js';
 import { SiteCheck } from '../../application/seo/SiteCheck.js';
 import { PublicPageProbe } from '../../infrastructure/seo/PublicPageProbe.js';
+import { publicAnalytics } from '../../presentation/seo/analytics.js';
 import { SeoService } from '../../application/seo/SeoService.js';
 import { LocalSeoFiles } from '../../infrastructure/seo/LocalSeoFiles.js';
 import { SearchReports } from '../../infrastructure/seo/SearchReports.js';
@@ -114,12 +115,13 @@ export const llmHttpDeps: AppDeps['llm'] = {
 
 const seoCache = fileURLToPath(new URL('../../../../.cache/seo/', import.meta.url));
 const production = process.env.NODE_ENV === 'production';
-const proof = process.env.SEO_INDEXNOW_KEY;
+const key = process.env.SEO_INDEXNOW_KEY;
+const proof = key && /^[a-zA-Z0-9-]{8,128}$/.test(key) && key.toLowerCase() !== 'llms-full' ? key : '';
 export const seoService = new SeoService(new MysqlSeoRepository(pool),
   new LocalSeoFiles(fileURLToPath(new URL('../../../../landing/dist/', import.meta.url)), seoCache),
   new SearchReports(process.env), Date.now,
-  production ? new SiteCheck(new PublicPageProbe()) : undefined,
-  production && proof && /^[a-zA-Z0-9-]{8,128}$/.test(proof) && proof.toLowerCase() !== 'llms-full'
+  production ? new SiteCheck(new PublicPageProbe(fetch, { ...publicAnalytics(process.env), proof })) : undefined,
+  production && proof
     ? new IndexNotice(new IndexNowGateway(proof, seoCache)) : undefined);
 
 export const adminHttpDeps: AppDeps['admin'] = {

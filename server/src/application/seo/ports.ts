@@ -1,16 +1,19 @@
 import type { Article, Language } from '../../domain/seo/Article.js';
-import type { Audit, AuditPage, Kind, Observation, ProbeResult, Provider } from '../../domain/seo/Reports.js';
+import type { Audit, AuditPage, Connection, Kind, Observation, ProbeResult, Provider, SavedSummary, SearchEngine, StoredReport } from '../../domain/seo/Reports.js';
 
 export interface SeoRepository {
   articles(): Promise<Article[]>;
   save(article: Article, editorId: string): Promise<void>;
   list(kind: Kind): Promise<Observation[]>;
-  record(rows: Observation[], editorId: string): Promise<void>;
+  summaries(): Promise<SavedSummary[]>;
+  record(rows: StoredReport[], editorId: string): Promise<void>;
 }
 
 export interface SeoReports {
   configured(): Provider[];
   load(provider: Provider, from: string, to: string): Promise<Observation[]>;
+  inspect(): Promise<Connection[]>;
+  submitSitemap(engine: SearchEngine): Promise<{ added: boolean }>;
 }
 
 export interface SeoFiles {

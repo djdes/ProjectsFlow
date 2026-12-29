@@ -16,9 +16,9 @@ const captions: Record<string, string> = {
 const statusNames: Record<string,string> = {
   planned:'Запланирована', pending:'На проверке', placed:'Размещена', replace:'Нужна замена', removed:'Снята',
 };
-const providers: Record<Kind, Provider[]> = { queries:['google','metrika'], positions:['topvisor'], links:[], competitors:[] };
+const providers: Record<Kind, Provider[]> = { queries:['google','webmaster','metrika'], positions:['topvisor'], links:[], competitors:[] };
 const help: Record<Kind, string> = {
-  queries: 'Смотрите показы и клики Google отдельно от поисковых визитов Метрики. Отчёт охватывает до 1 000 запросов каждого источника за выбранный период.',
+  queries: 'Показы и клики в поиске за доступный период. Вебмастер возвращает до 500 фраз, Google и Метрика — до 1 000. Метрика учитывает визиты.',
   positions: 'История уже выполненных проверок Топвизора. Загружается до 500 фраз за раз. Нулевая позиция означает, что фраза не попала в проверенную глубину.',
   competitors: 'Заносите оценки месячных посещений и долю органического трафика по доменам. Используйте один источник и одинаковые периоды.',
   links: 'Реестр размещений. Для изменения статуса повторите адреса и текст ссылки с тем же источником. Покупки и платежи здесь не выполняются.',
@@ -30,7 +30,8 @@ const iso = (days: number) => {
 };
 const initial = () => ({ date: iso(0), from: iso(27), status:'planned' });
 const label = (row: Observation, name: string) => {
-  if (name === 'provider') return names[row.provider];
+  if (name === 'provider') return names[row.provider] + (row.imported ? ' · из файла' : '');
+  if (name === 'region' && row.kind === 'positions') return row.regionTitle ?? row.region;
   if (name === 'status' && row.kind === 'links') return statusNames[row.status];
   if (name === 'ctr' && row.kind === 'queries' && row.impressions && row.clicks != null) return (row.clicks * 100 / row.impressions).toFixed(2) + '%';
   if (name === 'position' && row.kind === 'positions' && !row.position) return 'Вне выдачи';
@@ -76,7 +77,12 @@ export function ReportPanel({ kind }: { kind: Kind }) {
       <label>По<Input type="date" value={to} min={from} max={iso(0)} onChange={e => setTo(e.target.value)} /></label>
       {providers[kind].map(provider => state.data?.providers.includes(provider)
         ? <Button key={provider} disabled={!from || !to || from > to || Date.parse(to) - Date.parse(from) > 30 * 86400000}
-          onClick={() => void state.load(async () => `Получено записей — ${(await seoRepository.sync(provider,from,to)).count}`)}>
+          onClick={() => void state.load(async () => {
+            const { count } = await seoRepository.sync(provider, from, to);
+            if (count) return names[provider] + ' · получено записей — ' + count;
+            return provider === 'topvisor' ? 'За период нет проверок. Платный съём не запускается.' :
+              names[provider] + ' · за период нет доступных поисковых фраз.';
+          })}>
           Загрузить · {names[provider]}</Button>
         : <span className="text-xs text-muted-foreground" key={provider}>{names[provider]} · нет подключения</span>)}
       <p className="w-full text-xs text-muted-foreground">Период для загрузки — до 31 дня включительно.</p>

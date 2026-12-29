@@ -1,7 +1,7 @@
 import type { IndexNotice } from './IndexNotice.js';
 import type { SiteCheck } from './SiteCheck.js';
 import { asOf, editArticle, publicArticles, SeoError, type Article, type Edit, type PublicArticle } from '../../domain/seo/Article.js';
-import type { Kind, Observation, Provider } from '../../domain/seo/Reports.js';
+import type { Connection, Kind, Provider, SearchEngine, StoredReport } from '../../domain/seo/Reports.js';
 import type { SeoFiles, SeoReports, SeoRepository } from './ports.js';
 
 export class SeoService {
@@ -11,6 +11,8 @@ export class SeoService {
   private visible: PublicArticle[] = [];
   private refreshAt = 0;
   private syncing = new Map<string, Promise<number>>();
+  private checking?: Promise<Connection[]>;
+  private submitting = new Set<SearchEngine>();
 
   constructor(private readonly repo: SeoRepository, readonly files: SeoFiles,
     private readonly reports: SeoReports, private readonly clock = Date.now, readonly check?: SiteCheck,
@@ -56,8 +58,19 @@ export class SeoService {
   }
 
   configured() { return this.reports.configured(); }
+  inspect() {
+    this.checking ??= this.reports.inspect().finally(() => { this.checking = undefined; });
+    return this.checking;
+  }
+  async submitSitemap(engine: SearchEngine) {
+    if (this.submitting.has(engine)) throw new SeoError('conflict', 'Карта сайта уже отправляется.');
+    this.submitting.add(engine);
+    try { return await this.reports.submitSitemap(engine); }
+    finally { this.submitting.delete(engine); }
+  }
   list(kind: Kind) { return this.repo.list(kind); }
-  record(rows: Observation[], editorId: string) { return this.repo.record(rows, editorId); }
+  summaries() { return this.repo.summaries(); }
+  record(rows: StoredReport[], editorId: string) { return this.repo.record(rows, editorId); }
 
   async sync(provider: Provider, from: string, to: string, editorId: string) {
     if (!this.configured().includes(provider)) throw new SeoError('unavailable', 'Источник не настроен на сервере.');

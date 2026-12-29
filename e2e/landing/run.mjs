@@ -1173,6 +1173,63 @@ async function library({page, check, baseUrl}) {
   await page.goto(baseUrl + '/blog/');
   const cta = page.locator('header a[data-auth-authed]');
   check('из журнала в приложение без 404', await cta.isVisible() && await cta.getAttribute('href') === '/');
+    await page.goto(baseUrl + '/blog/ai-vorkery-delegirovanie/');
+    check('вошедший читатель открывает приложение из шапки и после статьи',
+      await page.locator('a[data-auth-authed][href="/"]:visible').count() === 2 &&
+      await page.locator('a[data-auth-anon]:visible').count() === 0);
+    const material = page.locator('a[data-resource-link][href="/knowledge/worker-review/"]');
+    check('у статьи виден переход к проверке работы ИИ', await material.isVisible() && await fits());
+    await material.click();
+    check('открылась инструкция к статье', new URL(page.url()).pathname === '/knowledge/worker-review/' && await fits());
+    await page.goto(baseUrl + '/features/kanban/');
+    await page.locator('a[data-resource-link][href="/compare/trello/"]').click();
+    check('сравнение доступно из описания доски', new URL(page.url()).pathname === '/compare/trello/' && await fits());
+}
+
+async function metrikaActions({page, check, baseUrl}) {
+  for (const path of ['/blog/','/en/blog/']) {
+    if (new URL(page.url()).pathname !== path) await page.goto(baseUrl + path);
+    check('переход к регистрации из ' + path, await page.locator('header a[href="/register"]').isVisible());
+  }
+  for (const [path, selector, goal] of [
+    ['/blog/ai-vorkery-delegirovanie/', 'main a[href="/register"]', 'registration_click'],
+    ['/templates/ai-task/', 'a[download]', 'template_download'],
+    ['/tools/budget/', '.calc input', 'calculator_used'],
+  ]) {
+    await page.goto(baseUrl + path);
+    await page.evaluate(src => new Promise(resolve => {
+      localStorage.setItem('pf.analytics.v1', 'yes:12345:');
+      const append = document.head.append.bind(document.head);
+      document.head.append = node => {
+        if (node instanceof HTMLScriptElement && node.src.startsWith('https://')) return;
+        append(node);
+      };
+      const script = document.createElement('script');
+      script.dataset.ym = '12345';
+      script.src = src;
+      script.onload = () => resolve();
+      document.head.append(script);
+      document.addEventListener('click', event => event.preventDefault(), true);
+    }), baseUrl + '/seo-analytics.js');
+    const control = page.locator(selector).first();
+    if (goal === 'registration_click') {
+      const login = page.locator('header a[href="/login"]');
+      check('в статье доступны вход и регистрация', await login.isVisible() &&
+        await page.locator('header a[href="/register"]').isVisible());
+      await login.click();
+    }
+    if (goal === 'calculator_used') {
+      for (const value of ['17','18']) {
+        await control.fill(value);
+        await control.blur();
+      }
+    } else {
+      await control.evaluate(link => link.scrollIntoView({ block:'center', behavior:'instant' }));
+      await control.click();
+    }
+    const events = await page.evaluate(() => window.ym.a.filter(args => args[1] === 'reachGoal').map(args => args[2]));
+    check('одно событие ' + goal + ' на ' + path, events.length === 1 && events[0] === goal, events.join(','));
+  }
 }
 
 async function analyticsConsent({page, check, baseUrl}) {
@@ -1235,7 +1292,35 @@ async function analyticsConsent({page, check, baseUrl}) {
   check('в целях нет введённых значений и параметров ссылок', !goals.leaked);
 }
 
+async function englishConsent({page, check, baseUrl}) {
+  await page.evaluate(src => new Promise(resolve => {
+    localStorage.setItem('pf.analytics.v1', 'yes:12345:');
+    window.startedCounters = [];
+    const append = document.head.append.bind(document.head);
+    document.head.append = node => {
+      if (node instanceof HTMLScriptElement && node.src.startsWith('https://')) window.startedCounters.push(node.src);
+      else append(node);
+    };
+    const script = document.createElement('script');
+    script.src = src;
+    script.dataset.ym = '12345';
+    script.dataset.ga = 'G-TEST00';
+    script.onload = () => resolve();
+    document.head.append(script);
+  }), baseUrl + '/seo-analytics.js');
+  const panel = page.getByRole('complementary', {name:'Site analytics'});
+  const bounds = await panel.boundingBox();
+  check('английский выбор целиком на мобильном экране', bounds && bounds.x >= 0 && bounds.x + bounds.width <= 320 &&
+    bounds.y >= 0 && bounds.y + bounds.height <= 720);
+  check('при добавлении GA4 запрашивается новое согласие', await page.evaluate(() => window.startedCounters.length === 0));
+  await panel.getByRole('button',{name:'Decline'}).click();
+  check('отказ сохраняется', await page.evaluate(() => localStorage.getItem('pf.analytics.v1') === 'no' && !window.startedCounters.length));
+  check('изменение настроек доступно на английском', await panel.getByRole('button',{name:'Analytics settings'}).isVisible());
+}
+
 const CASES = [
+  { id: 'seo-actions', title: 'События Метрики на реальных страницах', viewport: DESKTOP, path:'/blog/', run:metrikaActions },
+  { id: 'seo-consent-en', title: 'Смена счётчика и английская версия', viewport: {width:320,height:720}, path:'/en/blog/', run:englishConsent },
   { id: 'seo-consent', title: 'Согласие на аналитику', viewport: {width: 390, height: 800}, path:'/blog/', run:analyticsConsent },
   { id: 'library', title: 'Библиотека, шаблоны, расчёты и вход из журнала', viewport: {width: 320, height: 720}, path: '/resources/', authed: true, run: library },
   { id: 'data', title: 'данные: /index.md, /llms-full.txt, без старой витрины', fsOnly: true, run: checkData },

@@ -18,7 +18,7 @@ const topics = Array.from(new Set(cards.map((c) => c.topic))).map((t) => ({
   count: cards.filter((c) => c.topic === t).length,
 }));
 
-const appBase = (import.meta.env.PUBLIC_APP_URL ?? import.meta.env.PUBLIC_APP_ORIGIN ?? '').replace(/\/$/, '');
+const appBase = (import.meta.env.PUBLIC_APP_URL ?? import.meta.env.PUBLIC_APP_ORIGIN ?? '').replace(/\/+$/, '');
 ---
 
 <BaseLayout
@@ -71,7 +71,7 @@ const appBase = (import.meta.env.PUBLIC_APP_URL ?? import.meta.env.PUBLIC_APP_OR
             ← На главную
           </a>
           <a
-            href={`${appBase}/login`}
+            href={`${appBase}/register`}
             data-auth-anon=""
             class="inline-flex items-center gap-1.5 px-4 sm:px-5 py-2.5 rounded-xl bg-white text-[#12061c] font-extrabold text-xs hover:bg-rose-50 transition-all shadow-md"
           >

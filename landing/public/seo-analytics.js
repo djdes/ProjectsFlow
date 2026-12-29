@@ -3,6 +3,14 @@
   const { ga, ym } = document.currentScript.dataset;
   if (!ga && !ym) return;
   const key = 'pf.analytics.v1';
+  // A new analytics service or a new ID needs a fresh decision.
+  const consent = 'yes:' + (ym || '') + ':' + (ga || '');
+  const locale = document.documentElement.lang.split('-')[0];
+  const copy = ({
+    en: ['Site analytics', 'Analytics settings', 'Privacy policy', 'Allow analytics cookies for', 'Allow', 'Decline'],
+    uz: ['Sayt tahlili', 'Tahlil sozlamalari', 'Maxfiylik siyosati', 'Tahlil uchun cookie fayllariga ruxsat berasizmi?', 'Ruxsat berish', 'Rad etish'],
+  })[locale] || ['Аналитика сайта', 'Настроить аналитику', 'Политика конфиденциальности',
+    'Разрешить аналитику посещений с использованием файлов cookie?', 'Разрешить', 'Отказаться'];
   const stored = () => {
     try { return localStorage.getItem(key); } catch { return null; }
   };
@@ -54,8 +62,8 @@
   }
 
   const panel = document.createElement('aside');
-  panel.setAttribute('aria-label', 'Аналитика сайта');
-  panel.style.cssText = 'background:#161619;color:#fff;padding:16px;font:15px/1.5 system-ui;position:relative;z-index:60';
+  panel.setAttribute('aria-label', copy[0]);
+  const style = 'box-sizing:border-box;background:#161619;color:#fff;font:14px/1.5 system-ui;overflow-wrap:anywhere;z-index:60;';
   function button(label, fn) {
     const b = document.createElement('button');
     b.type = 'button';
@@ -73,25 +81,31 @@
     }
   }
   window.addEventListener('storage', event => {
-    if ((event.key === key || event.key === null) && stored() !== 'yes') disable();
+    if ((event.key === key || event.key === null) && stored() !== consent) disable();
   });
-  function choose(agree) {
-    try { localStorage.setItem(key, agree ? 'yes' : 'no'); } catch { /* this page only */ }
+  function choose(agree, persist = true) {
+    if (persist) {
+      try { localStorage.setItem(key, agree ? consent : 'no'); } catch { /* this page only */ }
+    }
     if (!agree) disable();
     if (agree) enable();
-    panel.replaceChildren(button('Настроить аналитику', ask));
+    panel.style.cssText = style + 'padding:4px 12px;position:relative;text-align:center';
+    panel.replaceChildren(button(copy[1], () => { ask(); panel.querySelector('button').focus(); }));
   }
   function ask() {
-    const services = [ga && 'Google Analytics', ym && 'Яндекс Метрика'].filter(Boolean).join(', ');
+    const services = [ga && 'Google Analytics', ym && (locale === 'en' || locale === 'uz' ? 'Yandex Metrica' : 'Яндекс Метрика')].filter(Boolean).join(', ');
     const policy = document.createElement('a');
-    policy.textContent = 'Политика конфиденциальности';
+    policy.textContent = copy[2];
     policy.href = '/privacy';
     policy.style.cssText = 'color:inherit;text-decoration:underline';
-    panel.replaceChildren('Разрешить аналитику посещений с использованием файлов cookie? Сервисы — ' + services + '. ',
-      policy, button('Разрешить', () => choose(true)), button('Отказаться', () => choose(false)));
+    panel.style.cssText = style + 'position:fixed;inset-inline-end:12px;bottom:12px;width:min(410px,calc(100% - 24px));' +
+      'padding:16px;border:1px solid #494950;border-radius:16px;box-shadow:0 6px 26px #0005;max-height:50vh;overflow:auto';
+    const actions = document.createElement('div');
+    actions.append(button(copy[4], () => choose(true)), button(copy[5], () => choose(false)));
+    panel.replaceChildren(copy[3] + ' ' + services + (locale === 'en' ? '? ' : '. '), policy, actions);
   }
   document.body.append(panel);
   const answer = stored();
-  if (answer === 'yes' || answer === 'no') choose(answer === 'yes');
+  if (answer === consent || answer === 'no') choose(answer === consent, false);
   else ask();
 })();

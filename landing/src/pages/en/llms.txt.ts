@@ -1,6 +1,6 @@
 // /en/llms.txt — concise English site overview for AI assistants (llmstxt.org format).
 import type { APIRoute } from 'astro';
-import { getCollection } from 'astro:content';
+import { publishedPosts } from '@/lib/posts';
 import { enBlogMeta } from '@/data/en/blog';
 import { FAQ } from '@/data/en/faq';
 import { PLANS, formatRubEn } from '@/data/en/pricing';
@@ -9,9 +9,7 @@ import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from '@/data/en/site';
 const oneLine = (s: string): string => s.replace(/\s+/g, ' ').trim();
 
 export const GET: APIRoute = async () => {
-  const posts = (await getCollection('blog', ({ data }) => !data.draft)).sort(
-    (a, b) => b.data.date.valueOf() - a.data.date.valueOf(),
-  );
+  const posts = await publishedPosts();
 
   const lines: string[] = [
     `# ${SITE_NAME}`,

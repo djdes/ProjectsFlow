@@ -9,6 +9,7 @@ const OWN_BODY_PATHS = [
   '/api/agent/transcribe',
   '/api/ai/text-jobs',
   '/api/admin/seo/records',
+  '/api/admin/seo/report-file',
   '/api/public/intake',
 ];
 const json = express.json({ limit: '256kb' });

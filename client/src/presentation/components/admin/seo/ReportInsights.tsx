@@ -26,7 +26,7 @@ export function Positions({ rows }: { rows: Observation[] }) {
         <tbody>{shown.slice(0,limit).map(({current, previous, days, key, change, changedPage}) =>
           <tr key={key} className="border-bs border-border">
             <td className="min-w-44 max-w-xs px-3 py-2 [overflow-wrap:anywhere]">{current.query}
-              <small className="block text-muted-foreground">{names[current.provider]} · {current.region} · {current.date}</small>
+              <small className="block text-muted-foreground">{names[current.provider]}{current.imported && ' · из файла'} · {current.regionTitle ?? current.region} · {current.date}</small>
             </td>
             <td className="min-w-28 px-3"><span className={change.alert ? 'text-destructive' : undefined}>{change.text}</span></td>
             {dates.map(day => {

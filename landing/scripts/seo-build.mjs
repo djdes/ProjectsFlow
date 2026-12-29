@@ -35,7 +35,9 @@ const rules = [...robots.matchAll(/^(Allow|Disallow):[ \t]*(\/\S*)/gmi)].map(([,
 for (const path of paths) {
   assert.notEqual(rules.find(r => path.startsWith(r.prefix))?.allowed, false, 'Blocked by robots.txt: ' + path);
 }
-assert.ok((await read('blog/index.html')).includes('<div id="editorial-posts"></div>'), 'Editorial insertion point missing');
+for (const journal of ['blog/', 'en/blog/']) {
+  assert.ok((await read(journal + 'index.html')).includes('<div id="editorial-posts"></div>'), journal + ' editorial insertion point missing');
+}
 assert.doesNotMatch(sitemap, /<changefreq>/);
 
 function* walk(node) {
@@ -101,7 +103,28 @@ for (const path of paths) {
   assert.equal(meta('twitter:image'), og);
   if (path !== '/') await card(new URL(og).pathname, h1, sections[path.split('/')[1]] ?? 'ProjectsFlow');
   const alternate = link('alternate');
-  assert.equal(alternate.filter(n => attr(n,'type') === 'text/markdown').length,1,path + ' Markdown');
+  const markdown = path === '/' || path === '/en/' ? path + 'index.md' : path.slice(0,-1) + '.md';
+  assert.deepEqual(alternate.filter(n => attr(n,'type') === 'text/markdown').map(n => attr(n,'href')),
+    [site + markdown], path + ' Markdown');
+  const materials = tags('a').filter(a => a.attrs.some(item => item.name === 'data-resource-link')).map(a => attr(a,'href'));
+  if (materials.length) {
+    const body = await read(markdown);
+    assert.equal(new Set(materials).size, materials.length, path + ' repeated material');
+    for (const href of materials) {
+      assert.notEqual(href,path,path + ' links to itself');
+      assert.ok(body.includes('](' + site + href + ')'), path + ' Markdown missing ' + href);
+    }
+  }
+  if (['/','/en/','/blog/','/en/blog/'].includes(path)) {
+    const ru = path.endsWith('/blog/') ? '/blog/' : '/';
+    const variants = {ru, en:'/en' + ru, 'x-default':ru};
+    const entry = sitemap.split('<url>').find(section => section.startsWith('<loc>' + site + path + '</loc>'))?.split('</url>')[0];
+    for (const [locale, url] of Object.entries(variants)) {
+      assert.deepEqual(alternate.filter(n => attr(n,'hreflang') === locale).map(n => attr(n,'href')),
+        [site + url], path + ' hreflang ' + locale);
+      assert.ok(entry?.includes('hreflang="' + locale + '" href="' + site + url + '"'), path + ' sitemap ' + locale);
+    }
+  }
   for (const node of alternate) {
     const target = new URL(attr(node, 'href'), site);
     if (target.origin === site) await access(join(dist, target.pathname));
@@ -142,4 +165,12 @@ for (const path of reachable) {
 assert.deepEqual([...reachable].sort(), built, 'Unreachable pages');
 for (const [source, path, id] of targets) assert.ok(anchors.get(path)?.has(id), `${source} → ${path}#${id}`);
 await writeFile(join(dist, '.seo-audit.json'), JSON.stringify({ builtAt: new Date().toISOString(), pages: report }));
+const incoming = new Map(paths.map(path => [path,0]));
+for (const page of report) {
+  for (const link of page.links) {
+    if (link !== page.path) incoming.set(link, incoming.get(link) + 1);
+  }
+}
+const weak = [...incoming].filter(([,n]) => n < 2);
+console.log('SEO: pages with fewer than two incoming links:', weak.length, weak.slice(0,10).map(([path]) => path).join(' '));
 console.log(`SEO: ${paths.length} pages, ${articles.length} RSS entries, ${images.size} social cards, all links OK`);

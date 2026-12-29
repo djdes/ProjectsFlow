@@ -6,7 +6,7 @@ module.exports = {
       name: "projectsflow",
       script: "server/dist/index.js",
       cwd: "/var/www/projectsflow/data/www/projectsflow.ru",
-      node_args: "--env-file=.env",
+      node_args: "--env-file=.env --env-file-if-exists=server/dist/.env.seo-public",
       env: {
         NODE_ENV: "production",
       },

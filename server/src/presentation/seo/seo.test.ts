@@ -3,7 +3,7 @@ import test from 'node:test';
 import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
 import express from 'express';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { IndexNowGateway } from '../../infrastructure/seo/IndexNowGateway.js';
@@ -12,7 +12,7 @@ import { PublicPageProbe } from '../../infrastructure/seo/PublicPageProbe.js';
 import { SiteCheck } from '../../application/seo/SiteCheck.js';
 import { SeoService } from '../../application/seo/SeoService.js';
 import { editArticle, type Edit, type Article, publicArticles } from '../../domain/seo/Article.js';
-import { identity, type Observation } from '../../domain/seo/Reports.js';
+import { identity, type StoredReport } from '../../domain/seo/Reports.js';
 import { SearchReports } from '../../infrastructure/seo/SearchReports.js';
 import { LocalSeoFiles } from '../../infrastructure/seo/LocalSeoFiles.js';
 import { includeEditorialLinks, includeEditorialSitemap, mountArticles } from './public.js';
@@ -44,15 +44,18 @@ test('SEO admin API requires authentication and platform admin, public endpoints
   t.after(() => rm(dir, {recursive:true, force:true}));
   await writeFile(join(dir, 'rss.xml'), '<channel><item>static</item></channel>');
   for (const file of ['llms.txt','llms-full.txt','blog.md']) await writeFile(join(dir,file),'# Test');
+  await mkdir(join(dir,'en'));
+  for (const file of ['llms.txt','llms-full.txt','blog.md']) await writeFile(join(dir,'en',file),'# Journal');
   await writeFile(join(dir, '.seo-audit.json'), JSON.stringify({ builtAt: '2026-01-01', pages: [] }));
   const db = new Map<string, Article>();
-  const records = new Map<string, Observation>();
+  const records = new Map<string, StoredReport>();
   let now = 100;
   let reads = 0;
   const seo = new SeoService({
     async articles() { reads++; return [...db.values()]; },
     async save(article) { db.set(article.slug + article.locale, article); },
-    async list(kind) { return [...records.values()].filter(r => r.kind === kind); },
+    async list(kind) { return [...records.values()].filter(r => r.kind !== 'summary').filter(r => r.kind === kind); },
+    async summaries() { return [...records.values()].filter(r => r.kind === 'summary'); },
     async record(rows) { for (const r of rows) records.set(identity(r), r); },
   }, new LocalSeoFiles(dir, join(dir, 'cache')), new SearchReports({}), () => now);
   await seo.initialize();
@@ -73,13 +76,18 @@ test('SEO admin API requires authentication and platform admin, public endpoints
     method: value ? 'POST' : 'GET', headers: { role, 'Content-Type': 'application/json' }, body: JSON.stringify(value),
   });
   for (const role of ['', 'user']) {
-    for (const [path, data] of [['health'], ['articles'], ['articles', edit], ['records/links'], ['records', []], ['sync', {}], ['check', {}], ['indexnow', {}]] as const) {
+    for (const [path, data] of [['health'], ['articles'], ['articles', edit], ['records/links'], ['records', []], ['sync', {}],
+      ['connections', {}], ['sitemap', {engine:'google'}], ['report-file', {}], ['check', {}], ['indexnow', {}]] as const) {
       assert.equal((await api(path, data, role)).status, role ? 403 : 401);
     }
   }
   assert.equal(db.size, 0);
   assert.equal((await api('indexnow', {})).status, 503);
   assert.equal((await api('check', {})).status, 503);
+  assert.deepEqual(await (await api('connections', {})).json(), {sources:[]});
+  assert.equal((await api('sitemap', {engine:'webmaster'})).status, 503);
+  assert.equal((await api('sitemap', {engine:'google', url:'https://other.ru/'})).status, 400);
+  assert.equal((await api('sync', {provider:'webmaster',from:'2026-01-01',to:'2026-01-31'})).status, 503);
   assert.equal((await api('articles', { ...edit, slug: '../bad' })).status, 400);
   assert.equal((await api('articles', { ...edit, publishAt: 200 })).status, 200);
   assert.equal((await api('articles', edit)).status, 409);
@@ -89,6 +97,7 @@ test('SEO admin API requires authentication and platform admin, public endpoints
   assert.doesNotMatch(await (await fetch(base + '/rss.xml')).text(), /Пробный/);
   now = 200;
   assert.equal((await api('articles', { ...edit, locale: 'uz', sourceRevision: 1 })).status, 200);
+  assert.equal((await api('articles', { ...edit, locale: 'en', title:'English translation', sourceRevision:1 })).status,200);
   const html = await (await fetch(url)).text();
   assert.match(html, /&lt;script&gt;/);
   assert.doesNotMatch(html, /<script>alert/);
@@ -108,10 +117,27 @@ test('SEO admin API requires authentication and platform admin, public endpoints
     assert.equal(listing.includes(edit.body.trim()),path === '/llms-full.txt');
   }
   assert.match(await (await fetch(base + '/uz/blog/posts/first/')).text(), /lang="uz"/);
+  const en = await (await fetch(base + '/en/blog/posts/first/')).text();
+  assert.match(en,/href="\/en\/blog\/"/);
+  assert.match(en,/href="\/en\/"/);
+  for (const path of ['/en/blog/','/en/blog.md','/en/llms.txt','/en/llms-full.txt']) {
+    const r = await fetch(base + path,{headers:{Accept:'text/markdown'}});
+    const listing = await r.text();
+    assert.ok(listing.includes('English translation'),path);
+    assert.ok(!listing.includes(edit.title),path);
+    if (path.endsWith('.md')) assert.match(r.headers.get('x-robots-tag') ?? '',/noindex/);
+  }
+  const journal = includeEditorialLinks('<div id="editorial-posts"></div>',seo.published(),'en');
+  assert.match(journal,/English translation/);
+  assert.ok(!journal.includes(edit.title));
   assert.match(await (await fetch(base + '/rss.xml')).text(), /Пробный/);
   assert.match(includeEditorialLinks('<div id="editorial-posts"></div>', seo.published()), /Пробный/);
   assert.match(includeEditorialSitemap('<urlset></urlset>', seo.published()), /\/uz\/blog\/posts\/first\//);
-  assert.equal((await (await api('health')).json()).pages.length, 2);
+  const localized = includeEditorialSitemap('<urlset></urlset>', seo.published());
+  for (const locale of ['ru','en','uz','x-default']) {
+    assert.equal(localized.split('hreflang="' + locale + '"').length,4);
+  }
+  assert.equal((await (await api('health')).json()).pages.length, 3);
   assert.equal((await api('articles', { ...edit, action: 'withdraw', revision: 1 })).status, 200);
   assert.equal((await fetch(url)).status, 404);
   assert.equal((await fetch(base + '/uz/blog/posts/first/')).status, 404);
@@ -127,16 +153,30 @@ test('SEO admin API requires authentication and platform admin, public endpoints
   assert.equal(records.size, 1);
   assert.equal((await api('sync', {provider:'google',from:row.from,to:row.date})).status, 503);
   assert.equal((await api('records', [{...row, provider:'google'}])).status, 400);
+  const file = { format:'projectsflow-seo-1',host:'projectsflow.ru',capturedAt:'2026-11-03T00:00:00.000Z',
+    from:row.from, to:row.date, sources:[{provider:'google',detail:'https://projectsflow.ru/'}], rows:[{...row,provider:'google'}] };
+  for (const patch of [{host:'other.ru'},{token:'private'},{rows:[{...file.rows[0],provider:'webmaster'}]},
+    {rows:[{...file.rows[0],date:'2025-11-01'}]},{sources:[{provider:'google',detail:'test',ready:true}]}]) {
+    assert.equal((await api('report-file', {...file,...patch})).status,400);
+  }
+  assert.equal(records.size,1);
+  assert.equal((await api('report-file',file)).status,200);
+  assert.equal((await api('report-file',file)).status,200);
+  assert.equal(records.size,3);
+  assert.equal((await (await api('health')).json()).summaries[0].capturedAt,file.capturedAt);
+  const imported = (await (await api('records/queries')).json()).rows[1];
+  assert.equal(imported.imported,true);
+  assert.notEqual(identity(imported),identity({...imported,imported:undefined}));
 });
 
 test('release inventory blocks stale HTML and Markdown and redirects index.html to a canonical local path', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'seo-release-'));
   t.after(() => rm(dir, {recursive:true,force:true}));
-  const pages = ['/','/features/','/features/kanban/','/blog/'].map(path => ({path}));
+  const pages = ['/','/features/','/features/kanban/','/blog/','/en/','/en/blog/'].map(path => ({path}));
   await writeFile(join(dir,'.seo-audit.json'),JSON.stringify({pages}));
   const app = express();
   const seo = new SeoService({
-    async articles() { return []; }, async save() {}, async list() { return []; }, async record() {},
+    async articles() { return []; }, async save() {}, async list() { return []; }, async record() {}, async summaries() { return []; },
   },new LocalSeoFiles(dir,dir),new SearchReports({}));
   mountArticles(app,seo,dir,true);
   app.use((_req,res) => { res.send('old files'); });
@@ -144,6 +184,11 @@ test('release inventory blocks stale HTML and Markdown and redirects index.html 
   await once(server,'listening');
   t.after(() => server.close());
   const base = 'http://127.0.0.1:' + (server.address() as AddressInfo).port;
+  for (const path of ['/en/', '/en/blog/']) {
+    const r = await fetch(base + path + 'index.html?lang=en',{redirect:'manual'});
+    assert.equal(r.status,301);
+    assert.equal(r.headers.get('location'),path + '?lang=en');
+  }
   for (const path of ['/blog/removed/','/blog/removed.md','/blog/removed/index.html','/features/old']) {
     const r = await fetch(base + path);
     assert.equal(r.status,404,path);
@@ -163,11 +208,15 @@ test('read-only provider responses retain metric units and redact rejected reque
   const fake: typeof fetch = async (input, init) => {
     const url = new URL(String(input));
     if (url.hostname === 'api.topvisor.com') {
+      if (url.pathname.endsWith('/get/projects_2/projects')) return Response.json({result:[
+        {id:1,url:'projectsflow.ru',searchers:[{key:0,regions:[{index:2,name:'Россия'}]}]},
+      ]});
       assert.match(url.pathname, /\/get\/positions_2\/history/);
       return Response.json({ result: { keywords: [{ name:'a', positionsData:{
         '2026-12-01:1:2': {position:'4'}, '2026-12-02:1:2': {position:'--'}, '2026-12-02:1:8': {position:1},
       } }] } });
     }
+    if (url.pathname.startsWith('/management/v1/counter/')) return Response.json({counter:{id:1,site:'projectsflow.ru'}});
     if (url.hostname === 'api-metrika.yandex.net') return Response.json({ data:[{dimensions:[{name:'a'}], metrics:[13]}] });
     assert.equal(new Headers(init?.headers).get('Authorization'), 'Bearer mock');
     return Response.json({ rows:[{keys:['a'], clicks:3, impressions:9, position:5.25}] });
@@ -191,6 +240,42 @@ test('analytics is off by default, accepts only public IDs and ignores report se
   const head = analyticsHead({ SEO_PUBLIC_GA4:'G-ABCDEF', SEO_PUBLIC_METRIKA:'1234567', SEO_METRIKA_TOKEN:'secret' });
   assert.match(head, /seo-analytics.js/);
   assert.doesNotMatch(head, /secret/);
+});
+
+test('site check compares public IDs, loader and IndexNow proof without sending analytics or following redirects', async () => {
+  const settings = { ym:'1234567', ga:'', google:'', yandex:'example-tag', proof:'example-proof' };
+  const page = {path:'/', title:'Сайт', h1:'Главная', description:'Тест', bytes:20, links:[], schemas:[]};
+  const loader = '<script src="/seo-analytics.js" data-ym="1234567" data-ga=""></script>';
+  let head = loader + '<meta name="yandex-verification" content="example-tag">';
+  let fail = false;
+  const calls: string[] = [];
+  const probe = new PublicPageProbe(async (input, init) => {
+    const url = new URL(String(input));
+    assert.equal(url.origin,'https://projectsflow.ru');
+    assert.equal(init?.redirect,'manual');
+    assert.equal(init?.method ?? 'GET','GET');
+    calls.push(url.pathname);
+    if (url.pathname === '/seo-analytics.js') return fail ? Response.redirect('https://example.org/') :
+      new Response('/* loader */',{ headers:{'content-type':'application/javascript; charset=utf-8'} });
+    if (url.pathname === '/example-proof.txt') return new Response(fail ? 'wrong proof' : settings.proof + '\n');
+    return new Response('<title>Сайт</title><link rel="canonical" href="' + url.href + '">' +
+      '<meta property="og:image" content="/og.png"><meta name="description" content="Тест">' +
+      head + '<h1>Главная</h1>', {headers:{'content-type':'text/html'}});
+  },settings);
+  assert.deepEqual((await probe.inspect(page)).warnings,[]);
+  assert.deepEqual(calls,['/','/seo-analytics.js','/example-proof.txt']);
+  fail = true;
+  head = loader.replace('1234567','7654321');
+  const result = await probe.inspect(page);
+  assert.equal(result.status,200);
+  for (const word of ['ID счётчиков','Вебмастера','скрипт аналитики','IndexNow']) {
+    assert.ok(result.warnings.some(w => w.includes(word)));
+  }
+  assert.doesNotMatch(JSON.stringify(result),/example-proof|wrong proof|7654321/);
+  for (head of ['',loader + loader]) {
+    assert.deepEqual((await probe.inspect({...page,path:'/blog/'})).warnings,['Проверьте число подключений аналитики']);
+  }
+  assert.deepEqual(calls.slice(6),['/blog/','/blog/']);
 });
 
 test('site check is confined to the public site, reports response metadata and reuses the result for an hour', async () => {
