@@ -47,7 +47,7 @@ const source = z.object({
   provider:z.enum(['google','webmaster','topvisor','metrika']), detail:line(1024),
   metrics:z.array(z.object({label:line(80),value:count}).strict()).max(4).optional(),
   targets:z.array(z.object({query:line(1024).min(1),group:line(250),path:line(2048).regex(/^(?:\/(?:[a-z0-9-]+\/)*)?$/)}).strict()).max(500).optional(),
-}).strict().refine(s => (!s.targets || s.provider === 'topvisor') && (!s.metrics || s.provider === 'metrika'));
+}).strict().refine(s => (!s.targets || s.provider === 'topvisor') && (!s.metrics || s.provider === 'metrika' || s.provider === 'webmaster'));
 
 export const reportFile = z.object({
   format:z.literal('projectsflow-seo-1'), host:z.literal('projectsflow.ru'),

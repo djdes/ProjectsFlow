@@ -10,10 +10,15 @@ export function matchesDomain(value: string) {
 export class ProviderClient {
   constructor(readonly env: NodeJS.ProcessEnv, private readonly request: typeof fetch) {}
 
-  async json(url: string, init: RequestInit, empty = false) {
+  async json(url: string, init: RequestInit, empty = false, missingCode?: 'HOST_NOT_FOUND') {
     const response = await this.request(url, { ...init, signal: AbortSignal.timeout(15000), redirect: 'error' });
     if (!response.ok) {
-      await response.body?.cancel();
+      if (missingCode && response.status === 404) {
+        const error = await response.json().catch(() => undefined) as {error_code?:unknown} | undefined;
+        if (error?.error_code === missingCode) return undefined;
+      } else {
+        await response.body?.cancel();
+      }
       throw new SeoError('provider', `Источник вернул HTTP ${response.status}. Проверьте доступ и лимиты.`);
     }
     const text = await response.text();
