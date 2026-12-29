@@ -57,7 +57,7 @@ const jsonLd = {
 };
 ---
 
-<BaseLayout title={`${post.data.title} · ProjectsFlow`} description={post.data.description}
+<BaseLayout publishedAt={post.data.date.toISOString()} title={`${post.data.title} · ProjectsFlow`} description={post.data.description}
   jsonLd={[jsonLd, breadcrumbs([['Журнал', '/blog/'], [post.data.title, canonical]])]}>
   <div class="read-progress" aria-hidden="true"><span data-read-bar></span></div>
 

@@ -1,0 +1,109 @@
+---
+import { templateDocument, type ProjectTemplate } from '@/lib/template';
+
+interface Props { page: ProjectTemplate }
+const { page } = Astro.props;
+const blank = templateDocument(page);
+---
+<section data-template>
+  <details>
+    <summary>Заполненный пример</summary>
+    <dl>
+      {page.fields.map(field => <Fragment>
+        <dt>{field.label}</dt>
+        <dd>{field.example}</dd>
+      </Fragment>)}
+    </dl>
+  </details>
+  <h2>Подготовьте свой документ</h2>
+  <div class="paper">
+    <pre>{blank}</pre>
+    <div data-editor hidden>
+      <p>Поля заполняются в браузере. Скачайте или скопируйте документ до закрытия страницы.</p>
+      {page.fields.map(field => <label>{field.label}
+        <textarea rows="2" maxlength="4000" autocomplete="off" spellcheck="false" class="ym-disable-keys"></textarea>
+      </label>)}
+      <p><strong>Самопроверка.</strong> {page.check}</p>
+      <button type="button" class="example" data-example>Заполнить пустые поля по примеру</button>
+    </div>
+    <div class="actions">
+      <button type="button" data-copy hidden>Скопировать</button>
+      <a href={'data:text/markdown;charset=utf-8,' + encodeURIComponent(blank)} download={page.slug + '.md'}>Скачать .md</a>
+      <span role="status"></span>
+    </div>
+  </div>
+</section>
+<script>
+  function enableEditor(root: HTMLElement) {
+    const preview = root.querySelector('pre')!;
+    const original = preview.textContent!;
+    const editor = root.querySelector<HTMLElement>('[data-editor]')!;
+    const inputs = [...editor.querySelectorAll('textarea')];
+    const examples = [...root.querySelectorAll('dd')];
+    const copy = root.querySelector<HTMLButtonElement>('[data-copy]')!;
+    const download = root.querySelector<HTMLAnchorElement>('a[download]')!;
+    const status = root.querySelector<HTMLElement>('[role=status]')!;
+    const sample = root.querySelector<HTMLButtonElement>('[data-example]')!;
+    if (original.split('[…]').length !== inputs.length + 1 || inputs.length !== examples.length) return;
+
+    function content() {
+      let i = 0;
+      return original.replaceAll('[…]', () => inputs[i++]!.value.trim().replaceAll('\n', '\n  ') || '[…]');
+    }
+    function refresh() {
+      status.textContent = '';
+      sample.disabled = inputs.every(field => field.value.trim());
+    }
+    editor.addEventListener('input', refresh);
+    sample.addEventListener('click', () => {
+      for (const [i, field] of inputs.entries()) {
+        if (!field.value.trim()) field.value = examples[i]!.textContent ?? '';
+      }
+      refresh();
+      status.textContent = 'Пример добавлен в пустые поля';
+    });
+    if (navigator.clipboard?.writeText) {
+      copy.hidden = false;
+      copy.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(content());
+          status.textContent = 'Скопировано';
+        } catch {
+          status.textContent = 'Не удалось скопировать. Скачайте файл.';
+        }
+      });
+    }
+    // Never put the draft into a query string, the page URL or persistent storage.
+    const blank = download.href;
+    download.addEventListener('click', () => {
+      const url = URL.createObjectURL(new Blob([content()], { type: 'text/markdown;charset=utf-8' }));
+      download.href = url;
+      setTimeout(() => {
+        if (download.href === url) download.href = blank;
+        URL.revokeObjectURL(url);
+      }, 1000);
+    });
+    refresh();
+    preview.hidden = true;
+    editor.hidden = false;
+  }
+  const root = document.querySelector<HTMLElement>('[data-template]');
+  if (root) enableEditor(root);
+</script>
+<style>
+  details { margin-block: 20px; border-block: 1px solid oklch(var(--edge)); padding-block: 14px; }
+  summary { color: oklch(var(--accent)); cursor: pointer; }
+  dt, label { display: block; font-weight: 580; margin-block-start: 18px; }
+  dd { margin-block: 4px 16px; }
+  textarea {
+    display: block; margin-block-start: 6px; width: 100%; padding: 12px 14px; resize: vertical;
+    font: 400 16px/1.5 "Inter Variable", sans-serif; color: oklch(var(--ink));
+    background: oklch(13% .01 245); border-radius: 12px; border: 1px solid oklch(45% .016 245);
+  }
+  :is(textarea,summary):focus-visible { outline: 3px solid oklch(var(--accent)); outline-offset: 4px; }
+  [data-editor] p { color: oklch(var(--subtle)); font-size: 15px; }
+  [data-editor] label + p { margin-block: 22px 12px; }
+  button.example { color: oklch(var(--accent)); background: transparent; padding: 8px 0; text-align: start; }
+  button.example:disabled { display: none; }
+  .actions { margin-block-start: 16px; }
+</style>

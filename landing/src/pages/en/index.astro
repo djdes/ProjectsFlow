@@ -1,4 +1,5 @@
 ---
+import { planOffers } from '@/lib/seo';
 // English landing page (/en/): mirrors landing/src/pages/index.astro with English data & schema.org.
 import '@fontsource-variable/inter/opsz.css';
 import '@/styles/home.css';
@@ -53,14 +54,7 @@ const jsonLd = [
     url: `${SITE_URL}/en/`,
     inLanguage: 'en-US',
     description: SITE_DESCRIPTION,
-    offers: PLANS.map((p) => ({
-      '@type': 'Offer',
-      name: p.name,
-      price: String(p.priceRub),
-      priceCurrency: 'RUB',
-      url: `${SITE_URL}${p.href}`,
-      availability: 'https://schema.org/InStock',
-    })),
+    offers: planOffers(PLANS, '/en/'),
   },
   {
     '@context': 'https://schema.org',

@@ -1,3 +1,4 @@
+import { practiceNote } from './practice';
 import { features } from './features';
 import { solutions } from './solutions';
 import { compare } from './compare';
@@ -7,7 +8,7 @@ import { knowledge } from './knowledge';
 import { tools } from './tools';
 
 export const sections = [
-  { id: 'templates', name: 'Шаблоны', title: 'Шаблоны задач и проектных документов', description: 'Возьмите заготовку для запуска, проверки или передачи работы. Скопируйте её в карточку или скачайте в Markdown.', entries: templates },
+  { id: 'templates', name: 'Шаблоны', title: 'Шаблоны задач и проектных документов', description: 'Выберите один из 30 шаблонов с заполненными примерами. Внесите свои данные в браузере, скопируйте текст или скачайте документ в Markdown.', entries: templates },
   { id: 'tools', name: 'Калькуляторы', title: 'Калькуляторы для управления проектами', description: 'Оцените срок, бюджет и загрузку команды на своих цифрах. Все расчёты остаются в вашем браузере.', entries: tools },
   { id: 'knowledge', name: 'База знаний', title: 'База знаний ProjectsFlow', description: 'Пошаговые инструкции для команды. Как поставить задачу, проверить работу ИИ, подготовить релиз и организовать поддержку.', entries: knowledge },
   { id: 'features', name: 'Возможности', title: 'Возможности ProjectsFlow', description: 'Посмотрите, как устроена работа с задачами, ИИ-воркерами, кодом и расходами проекта на конкретных примерах.', entries: features },
@@ -19,6 +20,16 @@ export const sections = [
 export const libraryPaths = ['/resources/', '/pricing/', ...sections.flatMap(s => [
   `/${s.id}/`, ...s.entries.map(e => `/${s.id}/${e.slug}/`),
 ])];
+
+// Use editorial dates only. Rebuilding the same content must not advance lastmod.
+export const libraryUpdates = new Map<string, string>();
+for (const section of sections) {
+  for (const entry of section.entries) {
+    const resource = section.id + '/' + entry.slug;
+    const updated = 'updated' in entry ? entry.updated : practiceNote(resource)?.updated;
+    if (updated) libraryUpdates.set('/' + resource + '/', updated);
+  }
+}
 
 export type Section = typeof sections[number];
 export type Entry = Section['entries'][number];

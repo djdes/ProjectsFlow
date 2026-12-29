@@ -10,7 +10,7 @@ interface Props {
   title: string;
   description: string;
   trail?: [string, string][];
-  schema?: object;
+  schema?: object & { '@type'?: string; dateModified?: string };
 }
 const { title, description, trail = [], schema } = Astro.props;
 const crumbs: [string, string][] = [['Библиотека', '/resources/'], ...trail];
@@ -18,6 +18,7 @@ const app = (import.meta.env.PUBLIC_APP_URL ?? '').replace(/\/+$/, '');
 const page = schema ?? { '@context': 'https://schema.org', '@type': 'CollectionPage', name: title, description, url: SITE_URL + Astro.url.pathname };
 ---
 <BaseLayout title={title.includes('ProjectsFlow') ? title : title + ' · ProjectsFlow'} description={description}
+  articlePage={schema?.['@type'] === 'Article'} modifiedAt={schema?.dateModified}
   markdownPath={Astro.url.pathname.replace(/\/$/, '') + '.md'} jsonLd={[page, breadcrumbs(crumbs)]} themeColor="#070809">
   <div class="library">
     <header>

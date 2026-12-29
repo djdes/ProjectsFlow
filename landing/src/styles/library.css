@@ -30,6 +30,7 @@
 .library h1 { font-size: clamp(34px, 5vw, 65px); line-height: 1.08; letter-spacing: -.045em; font-weight: 530; text-wrap: balance; }
 .library h1 em { font-style: normal; color: oklch(var(--subtle)); }
 .library .lead { max-inline-size: 68ch; margin-block: 22px 40px; font-size: clamp(18px, 2vw, 22px); color: oklch(var(--subtle)); }
+.library .updated { margin-block: -24px 32px; color: oklch(var(--subtle)); font-size: 14px; }
 .library .shelf { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 16px; }
 .library :where(.shelf > a,aside,.paper,.calc) {
   border-radius: 22px; padding: clamp(20px, 2.4vw, 32px);

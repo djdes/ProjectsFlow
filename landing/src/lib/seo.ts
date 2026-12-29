@@ -1,4 +1,12 @@
 import { SITE_URL } from '@/data/site';
+import type { Plan } from '@/data/pricing';
+
+export function planOffers(plans: readonly Plan[], path: '/pricing/' | '/en/') {
+  return plans.map(plan => ({
+    '@type': 'Offer', name: plan.name, price: String(plan.priceRub), priceCurrency: 'RUB',
+    url: SITE_URL + path + '#' + plan.id, description: plan.tagline,
+  }));
+}
 
 export function breadcrumbs(items: [string, string][]) {
   return {
