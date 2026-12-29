@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, lt, notInArray, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, lt, notInArray, sql } from 'drizzle-orm';
 import type { Database } from '../db/index.js';
 import type {
   AiPromptJob,
@@ -11,6 +11,7 @@ import type {
   NewAiPromptJobInput,
   PendingAiPromptJob,
 } from '../../application/ai-prompt/AiPromptJobRepository.js';
+import { AiPromptJobNotInRunningStateError } from '../../domain/ai-prompt/errors.js';
 import { idGenerator } from '../id/idGenerator.js';
 import { aiPromptJobs, projects, type AiPromptJobRow } from '../db/schema.js';
 
@@ -26,6 +27,8 @@ export class DrizzleAiPromptJobRepository implements AiPromptJobRepository {
       dispatcherUserId: input.dispatcherUserId,
       status: 'queued',
       mode: input.mode,
+      sourceId: input.sourceId ?? null,
+      operation: input.operation ?? null,
       inputText: input.inputText,
       kbContext: input.kbContext,
     });
@@ -51,6 +54,8 @@ export class DrizzleAiPromptJobRepository implements AiPromptJobRepository {
         jobId: aiPromptJobs.id,
         projectId: aiPromptJobs.projectId,
         projectName: projects.name,
+        sourceId: aiPromptJobs.sourceId,
+        operation: aiPromptJobs.operation,
         mode: aiPromptJobs.mode,
         createdAt: aiPromptJobs.createdAt,
       })
@@ -70,6 +75,8 @@ export class DrizzleAiPromptJobRepository implements AiPromptJobRepository {
       id: r.jobId,
       projectId: r.projectId ?? null,
       projectName: r.projectName ?? null,
+      sourceId: r.sourceId,
+      operation: r.operation,
       mode: r.mode,
       createdAt: r.createdAt,
     }));
@@ -136,10 +143,10 @@ export class DrizzleAiPromptJobRepository implements AiPromptJobRepository {
     }));
   }
 
-  async claimById(jobId: string): Promise<AiPromptJob | null> {
+  async claimById(jobId: string, runId?: string): Promise<AiPromptJob | null> {
     const result = await this.db
       .update(aiPromptJobs)
-      .set({ status: 'running', claimedAt: sql`CURRENT_TIMESTAMP` })
+      .set({ status: 'running', runId: runId ?? null, claimedAt: sql`CURRENT_TIMESTAMP` })
       .where(and(eq(aiPromptJobs.id, jobId), eq(aiPromptJobs.status, 'queued')));
     // Drizzle MySQL2 возвращает [ResultSetHeader, FieldPacket[]] для UPDATE —
     // tuple, не объект. См. DrizzleTaskRepository.delete на правильный паттерн.
@@ -149,6 +156,7 @@ export class DrizzleAiPromptJobRepository implements AiPromptJobRepository {
   }
 
   async complete(input: {
+    expectedRunId?: string | null;
     id: string;
     status: Extract<AiPromptJobStatus, 'succeeded' | 'failed' | 'cancelled'>;
     improvedText: string | null;
@@ -157,7 +165,9 @@ export class DrizzleAiPromptJobRepository implements AiPromptJobRepository {
     tokensIn?: number | null;
     tokensOut?: number | null;
   }): Promise<void> {
-    await this.db
+    // Cleanup or another completion can win after the application read. Only one write may win.
+    const expected = input.expectedRunId;
+    const result = await this.db
       .update(aiPromptJobs)
       .set({
         status: input.status,
@@ -169,7 +179,18 @@ export class DrizzleAiPromptJobRepository implements AiPromptJobRepository {
         tokensOut: input.tokensOut ?? null,
         finishedAt: sql`CURRENT_TIMESTAMP`,
       })
-      .where(eq(aiPromptJobs.id, input.id));
+      .where(and(
+        eq(aiPromptJobs.id, input.id),
+        expected !== undefined ? eq(aiPromptJobs.status, 'running') : undefined,
+        expected === undefined
+          ? undefined
+          : expected === null ? isNull(aiPromptJobs.runId) : eq(aiPromptJobs.runId, expected),
+      ));
+    const affected = (result as unknown as [{ affectedRows: number }])[0]?.affectedRows ?? 0;
+    if (expected !== undefined && affected === 0) {
+      const current = await this.findById(input.id);
+      throw new AiPromptJobNotInRunningStateError(input.id, current?.status ?? 'missing');
+    }
   }
 
   async cancelStale(input: {
@@ -226,6 +247,9 @@ function rowToJob(row: AiPromptJobRow): AiPromptJob {
     dispatcherUserId: row.dispatcherUserId,
     status: row.status,
     mode: row.mode,
+    sourceId: row.sourceId,
+    operation: row.operation,
+    runId: row.runId,
     inputText: row.inputText,
     kbContext: row.kbContext ?? null,
     improvedText: row.improvedText ?? null,

@@ -1173,6 +1173,7 @@ export function createApp(deps: AppDeps): CreatedApp {
   }
   // Текстовый шлюз Codex (пара к image-jobs): очередь ai_prompt_jobs, mode='text'.
   app.use('/api/ai/text-jobs', aiTextJobsRouter({
+    textSources: config.textSources,
     enqueueAiPromptJob: deps.agent.enqueueAiPromptJob,
     waitForAiPromptJob: deps.agent.waitForAiPromptJob,
     authenticate: deps.agent.authenticateAgentToken,

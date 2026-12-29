@@ -1,5 +1,7 @@
 // Centralized config. Читаем env один раз на старте.
 
+import { parseTextSources } from './ai-text/textSources.js';
+
 const num = (raw: string | undefined, def: number): number => {
   const n = raw === undefined ? def : Number(raw);
   if (!Number.isFinite(n)) throw new Error(`Invalid numeric env value: ${raw}`);
@@ -7,6 +9,7 @@ const num = (raw: string | undefined, def: number): number => {
 };
 
 export const config = {
+  textSources: parseTextSources(process.env['RALPH_TEXT_SOURCES_JSON']),
   port: num(process.env.PORT, 4317),
   nodeEnv: process.env.NODE_ENV ?? 'development',
   session: {

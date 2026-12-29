@@ -41,6 +41,9 @@ export type AiPromptJob = {
   readonly projectId: string | null;
   readonly dispatcherUserId: string;
   readonly status: AiPromptJobStatus;
+  readonly sourceId?: string | null;
+  readonly operation?: string | null;
+  readonly runId?: string | null;
   readonly mode: AiPromptJobMode;
   readonly inputText: string;
   readonly kbContext: string | null;

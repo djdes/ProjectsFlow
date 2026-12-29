@@ -8,6 +8,8 @@ export type NewAiPromptJobInput = {
   readonly createdBy: string;
   readonly projectId: string | null;
   readonly dispatcherUserId: string;
+  readonly sourceId?: string | null;
+  readonly operation?: string | null;
   readonly mode: AiPromptJobMode;
   readonly inputText: string;
   readonly kbContext: string | null;
@@ -19,6 +21,8 @@ export type PendingAiPromptJob = {
   readonly projectName: string | null;
   // Нужен воркерам ДО claim'а: воркеры продуктов берут только свои ('assistant' + свой
   // projectId), ralph — только improve/compose-режимы.
+  readonly sourceId?: string | null;
+  readonly operation?: string | null;
   readonly mode: AiPromptJobMode;
   readonly createdAt: Date;
 };
@@ -57,12 +61,14 @@ export type AiPromptJobRepository = {
    * Атомарный claim: UPDATE WHERE id=? AND status='queued' SET status='running',
    * claimed_at=NOW(). Возвращает обновлённый job если apply удался, null иначе.
    */
-  claimById(jobId: string): Promise<AiPromptJob | null>;
+  claimById(jobId: string, runId?: string): Promise<AiPromptJob | null>;
   /**
    * Финализация: queued|running → succeeded|failed|cancelled. Записывает
    * improved_text/error и finished_at.
    */
   complete(input: {
+    /** Set for dispatcher completions, including null for legacy claims. */
+    readonly expectedRunId?: string | null;
     readonly id: string;
     readonly status: Extract<AiPromptJobStatus, 'succeeded' | 'failed' | 'cancelled'>;
     readonly improvedText: string | null;

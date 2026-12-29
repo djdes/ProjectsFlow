@@ -3,6 +3,7 @@ import {
   AiPromptJobNotInRunningStateError,
   NotDispatcherForAiPromptJobError,
 } from '../../domain/ai-prompt/errors.js';
+import { SERVER_ONLY_AI_PROMPT_MODES } from './aiPromptServerQueue.js';
 import type { AiPromptJobRepository } from './AiPromptJobRepository.js';
 
 // 600000: compose-результат — большая JSON-строка (2 варианта + сегменты). improve кладёт
@@ -17,6 +18,7 @@ type Deps = {
 export type CompleteAiPromptJobInput = {
   readonly userId: string;
   readonly jobId: string;
+  readonly runId?: string;
   readonly ok: boolean;
   readonly improvedText: string | null;
   readonly error: string | null;
@@ -29,13 +31,26 @@ export type CompleteAiPromptJobInput = {
 export class CompleteAiPromptJob {
   constructor(private readonly deps: Deps) {}
 
-  async execute(input: CompleteAiPromptJobInput): Promise<void> {
+  private async ownedJob(input: { userId: string; jobId: string }) {
     const job = await this.deps.aiPromptJobs.findById(input.jobId);
     if (!job) throw new AiPromptJobNotFoundError(input.jobId);
     if (job.dispatcherUserId !== input.userId) {
       throw new NotDispatcherForAiPromptJobError(input.jobId);
     }
-    if (job.status !== 'running') {
+    return job;
+  }
+
+  async receipt(input: { userId: string; jobId: string }) {
+    const job = await this.ownedJob(input);
+    if (SERVER_ONLY_AI_PROMPT_MODES.includes(job.mode)) {
+      throw new NotDispatcherForAiPromptJobError(input.jobId);
+    }
+    return { id: job.id, status: job.status, runId: job.runId ?? null };
+  }
+
+  async execute(input: CompleteAiPromptJobInput): Promise<void> {
+    const job = await this.ownedJob(input);
+    if (job.status !== 'running' || (job.runId ?? null) !== (input.runId ?? null)) {
       throw new AiPromptJobNotInRunningStateError(input.jobId, job.status);
     }
 
@@ -47,6 +62,7 @@ export class CompleteAiPromptJob {
       const truncated = text.length > MAX_IMPROVED_TEXT ? text.slice(0, MAX_IMPROVED_TEXT) : text;
       await this.deps.aiPromptJobs.complete({
         id: input.jobId,
+        expectedRunId: input.runId ?? null,
         status: 'succeeded',
         improvedText: truncated,
         error: null,
@@ -59,6 +75,7 @@ export class CompleteAiPromptJob {
       if (err.length === 0) throw new Error('ok=false requires non-empty error');
       await this.deps.aiPromptJobs.complete({
         id: input.jobId,
+        expectedRunId: input.runId ?? null,
         status: 'failed',
         improvedText: null,
         error: err.slice(0, MAX_ERROR),
