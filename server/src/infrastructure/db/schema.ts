@@ -1354,6 +1354,10 @@ export const aiPromptJobs = mysqlTable(
     mode: mysqlEnum('mode', ['improve', 'compose', 'compose-advanced', 'assistant', 'text', 'merge'])
       .notNull()
       .default('improve'),
+    // db/210. Authenticated integration alias and unique dispatcher attempt.
+    sourceId: varchar('source_id', { length: 96 }),
+    operation: varchar('operation', { length: 96 }),
+    runId: char('run_id', { length: 32 }),
     // MEDIUMTEXT (db/066): свободный текст до 50000 символов (≈100КБ в utf8mb4) и JSON
     // сегментов для compose-advanced не влезают в TEXT (64КБ).
     inputText: mediumtext('input_text').notNull(),

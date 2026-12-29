@@ -14,7 +14,7 @@ type Deps = {
 export class ClaimAiPromptJob {
   constructor(private readonly deps: Deps) {}
 
-  async execute(input: { userId: string; jobId: string }): Promise<AiPromptJob> {
+  async execute(input: { userId: string; jobId: string; runId?: string }): Promise<AiPromptJob> {
     const job = await this.deps.aiPromptJobs.findById(input.jobId);
     if (!job) throw new AiPromptJobNotFoundError(input.jobId);
     // Слияние задач исполняет только сервер — диспетчеру такой job не отдаём.
@@ -22,7 +22,7 @@ export class ClaimAiPromptJob {
       throw new NotDispatcherForAiPromptJobError(input.jobId);
     }
     // AI-переработка бесплатна для всех — гейта плана/бюджета инициатора тут нет (см. EnqueueAiPromptJob).
-    const claimed = await this.deps.aiPromptJobs.claimById(input.jobId);
+    const claimed = await this.deps.aiPromptJobs.claimById(input.jobId, input.runId);
     if (!claimed) throw new AiPromptJobAlreadyClaimedError(input.jobId);
     return claimed;
   }

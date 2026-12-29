@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { test } from 'node:test';
+import { parseTextSources } from './textSources.js';
 import type { AddressInfo } from 'node:net';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { ZodError } from 'zod';
@@ -65,6 +66,7 @@ function buildApp(h: Harness): express.Express {
     next();
   });
   app.use('/api/ai/text-jobs', aiTextJobsRouter({
+    textSources: parseTextSources('{"token-1":{"sourceId":"example.test","operation":"review"}}'),
     enqueueAiPromptJob: {
       async execute(input) {
         h.enqueued.push(input);
@@ -221,4 +223,28 @@ test('auth: account-токен проходит, проектный — 403, б�
     assert.equal((await post(url, { input: 'x' }, { 'x-anonymous': '1' })).status, 401);
   });
   assert.equal(h.enqueued.length, 1);
+});
+
+test('POST assigns the registered account integration only, ignoring untrusted hints', async () => {
+  const h = harness();
+  await withServer(h, async (url) => {
+    const headers = { Authorization: 'Bearer account-token', 'X-Ralph-Source': 'other.test' };
+    assert.equal((await post(url, { input: 'data', sourceId: 'other.test' }, headers)).status, 400);
+    assert.equal((await post(url, { input: 'data', operation: 'other' }, headers)).status, 400);
+    assert.equal((await post(url, { input: 'sourceId=other.test' }, headers)).status, 202);
+    assert.equal((await post(url, { input: 'data' }, { 'X-Ralph-Source': 'other.test' })).status, 202);
+  });
+  assert.equal(h.enqueued.length, 2);
+  assert.equal(h.enqueued[0]?.sourceId, 'example.test');
+  assert.equal(h.enqueued[0]?.operation, 'review');
+  assert.equal(h.enqueued[1]?.sourceId, undefined);
+  assert.deepEqual(JSON.parse(h.enqueued[0]!.text), { v: 1, input: 'sourceId=other.test', instructions: '' });
+});
+
+test('missing or invalid source mapping disables attribution without disabling the text gateway', () => {
+  for (const raw of [undefined, '', '{', '[]', '{"t":{"sourceId":"bad label"}}',
+    '{"t":{"sourceId":"test","operation":"a/b"}}', '{"t":{"sourceId":"test","other":1}}']) {
+    assert.equal(parseTextSources(raw).size, 0);
+  }
+  assert.equal(parseTextSources('{"token-1":{"sourceId":"example.test"}}').get('other'), undefined);
 });

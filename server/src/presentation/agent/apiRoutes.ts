@@ -397,6 +397,7 @@ function commentToDto(c: TaskComment): CommentDto {
 }
 
 // AI-prompt-job: complete body (см. spec 2026-05-28-ai-prompt-improvement-design.md).
+const ralphRunHeader = z.string().regex(/^[a-f0-9]{32}$/).optional();
 const completeAiPromptJobBodySchema = z
   .object({
     ok: z.boolean(),
@@ -456,7 +457,14 @@ const aiPromptWaitQuerySchema = z.object({
     .pipe(z.number().int().min(1).max(60)),
 });
 
-type PendingAiPromptJobDto = {
+type IntegrationFields = { sourceId?: string; operation?: string };
+
+function integrationFields(job: Pick<AiPromptJob, 'sourceId' | 'operation'>): IntegrationFields {
+  if (!job.sourceId) return {};
+  return { sourceId: job.sourceId, ...(job.operation ? { operation: job.operation } : {}) };
+}
+
+type PendingAiPromptJobDto = IntegrationFields & {
   id: string;
   projectId: string | null;
   projectName: string | null;
@@ -471,12 +479,13 @@ function pendingAiPromptJobToDto(p: PendingAiPromptJob): PendingAiPromptJobDto {
     id: p.id,
     projectId: p.projectId,
     projectName: p.projectName,
+    ...integrationFields(p),
     mode: p.mode,
     createdAt: p.createdAt.toISOString(),
   };
 }
 
-type AiPromptJobDto = {
+type AiPromptJobDto = IntegrationFields & {
   id: string;
   projectId: string | null;
   status: AiPromptJob['status'];
@@ -494,6 +503,7 @@ function aiPromptJobToAgentDto(j: AiPromptJob): AiPromptJobDto {
     projectId: j.projectId,
     status: j.status,
     mode: j.mode,
+    ...integrationFields(j),
     inputText: j.inputText,
     kbContext: j.kbContext,
     claimedAt: j.claimedAt ? j.claimedAt.toISOString() : null,
@@ -1294,11 +1304,13 @@ export function agentApiRouter(deps: Deps): Router {
       try {
         const limitParam = req.query['limit'];
         const limit = typeof limitParam === 'string' ? parseInt(limitParam, 10) : undefined;
+        const consumer = req.query['consumer'] === 'ralph' ? 'ralph' : undefined;
         const jobs = await deps.listPendingAiPromptJobs.execute({
+          ...(consumer ? { consumer } : {}),
           userId: req.user!.id,
           limit: Number.isFinite(limit) ? limit : undefined,
         });
-        res.json({ jobs: jobs.map(pendingAiPromptJobToDto) });
+        res.json({ consumer, jobs: jobs.map(pendingAiPromptJobToDto) });
       } catch (e) {
         next(e);
       }
@@ -1311,13 +1323,25 @@ export function agentApiRouter(deps: Deps): Router {
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const jobId = req.params['jobId'] as string;
-        const job = await deps.claimAiPromptJob.execute({ userId: req.user!.id, jobId });
+        const runId = ralphRunHeader.parse(req.get('X-Ralph-Run'));
+        const job = await deps.claimAiPromptJob.execute({ userId: req.user!.id, jobId, runId });
         res.json({ job: aiPromptJobToAgentDto(job) });
       } catch (e) {
         next(e);
       }
     },
   );
+
+  // Safe reconciliation after losing the response to a completion. No request or result text.
+  router.get('/ai-prompt-jobs/:jobId/receipt', async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const jobId = req.params['jobId'] as string;
+      const receipt = await deps.completeAiPromptJob.receipt({ userId: req.user!.id, jobId });
+      res.set('Cache-Control', 'no-store').json(receipt);
+    } catch (e) {
+      next(e);
+    }
+  });
 
   // Финализация: running → succeeded | failed. Тело: { ok, improvedText?, error? }.
   // ok=true ⇒ improvedText обязателен; ok=false ⇒ error обязателен.
@@ -1328,6 +1352,7 @@ export function agentApiRouter(deps: Deps): Router {
         const jobId = req.params['jobId'] as string;
         const body = completeAiPromptJobBodySchema.parse(req.body);
         await deps.completeAiPromptJob.execute({
+          runId: ralphRunHeader.parse(req.get('X-Ralph-Run')),
           userId: req.user!.id,
           jobId,
           ok: body.ok,

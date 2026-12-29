@@ -70,6 +70,8 @@ export type EnqueueAiPromptJobInput = {
   // 'improve' (legacy, default) | 'compose' (pass-1) | 'compose-advanced' (ленивый pass-2)
   // | 'assistant' (очередь ИИ-ассистентов продуктов, только agent-API)
   // | 'text' (текстовый шлюз Codex, только POST /api/ai/text-jobs).
+  readonly sourceId?: string | null;
+  readonly operation?: string | null;
   readonly mode?: AiPromptJobMode;
   // compose: проекты-кандидаты активного пространства (по умолчанию, веб) или всех
   // пространств пользователя ('all' — Telegram-бот). См. ComposeProjectScope.
@@ -177,6 +179,7 @@ export class EnqueueAiPromptJob {
       dispatcherUserId,
       mode,
       inputText: input.text,
+      ...(isText && input.sourceId ? { sourceId: input.sourceId, operation: input.operation } : {}),
       kbContext,
     });
   }
