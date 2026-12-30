@@ -45,6 +45,8 @@ function sampleProject(id: string, name: string): Project {
 test('GET /api/agent/me/dispatched-projects/signature enforces agent auth and matches full endpoint signature', async () => {
   const projectList = [sampleProject('p-b', 'Beta'), sampleProject('p-a', 'Alpha')];
   let taskRepoTouched = 0;
+  let taskChecks = 0;
+  let kbChecks = 0;
 
   const projects = {
     listDispatchedByUser: async () => projectList,
@@ -90,6 +92,19 @@ test('GET /api/agent/me/dispatched-projects/signature enforces agent auth and ma
         aiPromptJobs,
         automation,
       }),
+      getDispatchChanges: {
+        tasks: async (user: string, input: Project[]) => {
+          taskChecks++;
+          assert.equal(user, 'dispatcher-1');
+          assert.deepEqual(input, taskChecks === 2 ? projectList.filter(p => p.id === 'p-a') : projectList);
+          if (taskChecks > 2) throw new Error('test outage');
+          return new Map([['p-a', { revision: 't' }]]);
+        },
+        kb: async () => {
+          kbChecks++;
+          return new Map([['p-b', { revision: 'k' }]]);
+        },
+      },
       getDispatchedProjectsSignature: new GetDispatchedProjectsSignature({ projects }),
       maxAttachmentBytes: 1024 * 1024,
     } as unknown as Parameters<typeof agentApiRouter>[0]),
@@ -142,6 +157,32 @@ test('GET /api/agent/me/dispatched-projects/signature enforces agent auth and ma
     assert.equal(taskRepoTouched, 1);
     assert.equal(fullBody.projects.find((p) => p.id === 'p-a')?.openTaskCount, 2);
     assert.equal(fullBody.projects.find((p) => p.id === 'p-b')?.openTaskCount, 0);
+    assert.equal('indexVersion' in fullBody, false);
+    assert.equal(taskChecks + kbChecks, 0);
+
+    const get = (kind: string, token = 'pfat_account') => fetch(`${base}/me/dispatched-projects?changes=${kind}`,
+      { headers: { Authorization: `Bearer ${token}` } });
+    for (const kind of ['kb', 'tasks', 'active']) assert.equal((await get(kind, 'pfat_worker')).status, 403);
+    assert.equal(taskChecks + kbChecks, 0);
+    const tasksRes = await get('tasks');
+    assert.equal(tasksRes.status, 200);
+    assert.match(tasksRes.headers.get('cache-control') ?? '', /no-store/);
+    const board = JSON.stringify(await tasksRes.json());
+    assert.match(board, /"indexVersion":1/);
+    assert.match(board, /"taskIndex":\{"revision":"t"\}/);
+    assert.doesNotMatch(board, /kbIndex/);
+    assert.equal(taskChecks, 1);
+    const active = await get('active');
+    assert.match(JSON.stringify(await active.json()), /"taskIndex":\{"revision":"t"\}/);
+    assert.equal(taskChecks, 2);
+    const kbRes = await get('kb');
+    const kb = JSON.stringify(await kbRes.json());
+    assert.match(kb, /"kbIndex":\{"revision":"k"\}/);
+    assert.doesNotMatch(kb, /taskIndex/);
+    assert.equal(kbChecks, 1);
+    const degraded = await get('tasks');
+    assert.equal(degraded.status, 200);
+    assert.deepEqual(await degraded.json(), fullBody);
   } finally {
     await new Promise<void>((resolve, reject) =>
       server.close((err) => (err ? reject(err) : resolve())),

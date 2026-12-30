@@ -33,6 +33,10 @@ import { LinkCommit } from '../../application/task/LinkCommit.js';
 import { ListAgentTokens } from '../../application/agent/ListAgentTokens.js';
 import { ListKbDocuments } from '../../application/kb/ListKbDocuments.js';
 import { ListMyDispatchedProjects } from '../../application/agent/ListMyDispatchedProjects.js';
+import { GetDispatchChanges } from '../../application/agent/GetDispatchChanges.js';
+import { DrizzleDispatchChangeReader } from '../../infrastructure/repositories/DrizzleDispatchChangeReader.js';
+import { GithubDispatchChanges } from '../../infrastructure/kb/GithubDispatchChanges.js';
+import { db } from '../../infrastructure/db/index.js';
 import { GetDispatchedProjectsSignature } from '../../application/agent/GetDispatchedProjectsSignature.js';
 import { ListPendingAiPromptJobs } from '../../application/ai-prompt/ListPendingAiPromptJobs.js';
 import { ListProjectMembers } from '../../application/project/ListProjectMembers.js';
@@ -345,6 +349,14 @@ export const agentHttpDeps: AppDeps['agent'] = {
     tasks: taskRepo,
     aiPromptJobs: aiPromptJobRepo,
     automation: automationRepo,
+  }),
+  getDispatchChanges: new GetDispatchChanges({
+    projects: projectRepo,
+    members: projectMemberRepo,
+    reader: new DrizzleDispatchChangeReader(db),
+    github: new GithubDispatchChanges({
+      api: githubApi, projects: projectRepo, users: userRepo, delegations: gitTokenDelegationRepo, tokens: githubTokenRepo,
+    }),
   }),
   getDispatchedProjectsSignature: new GetDispatchedProjectsSignature({
     projects: projectRepo,

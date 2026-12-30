@@ -76,6 +76,7 @@ export type GithubUserInfo = {
 };
 
 export type ListCommitsInput = {
+  readonly signal?: AbortSignal;
   readonly owner: string;
   readonly repo: string;
   readonly limit: number;
@@ -161,7 +162,9 @@ export interface GithubApiClient {
   repoExists(accessToken: string, fullName: string): Promise<boolean>;
   getRepoFile(accessToken: string, fullName: string, path: string): Promise<RepoFileContent | null>;
   listRepoTree(accessToken: string, fullName: string, path?: string): Promise<RepoFileSummary[]>;
-  listRepoTreeRecursive(accessToken: string, fullName: string): Promise<RepoTreeResult>;
+  listRepoTreeRecursive(
+    accessToken: string, fullName: string, pinned?: { readonly ref: string; readonly signal: AbortSignal },
+  ): Promise<RepoTreeResult>;
   putRepoFile(input: PutFileInput): Promise<{ sha: string }>;
   deleteRepoFile(accessToken: string, fullName: string, path: string, sha: string, message: string): Promise<void>;
 }
