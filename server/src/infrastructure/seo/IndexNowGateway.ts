@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { IndexGateway, IndexState } from '../../application/seo/IndexNotice.js';
-import firstSubmission from './indexnow-2026-12-29.json' with { type: 'json' };
+import confirmedSnapshot from './indexnow-2026-12-29.json' with { type: 'json' };
 import { SeoError } from '../../domain/seo/Article.js';
 
 const host = 'projectsflow.ru';
@@ -12,9 +12,9 @@ const schema = z.object({
 });
 
 export class IndexNowGateway implements IndexGateway {
-  // The initial production submission was made outside the admin panel.
+  // The latest out-of-band submission is included in the release, without a provider key.
   static production(proof: string, dir: string) {
-    return new IndexNowGateway(proof, dir, fetch, schema.parse(firstSubmission));
+    return new IndexNowGateway(proof, dir, fetch, schema.parse(confirmedSnapshot));
   }
 
   private readonly file: string;
@@ -24,8 +24,10 @@ export class IndexNowGateway implements IndexGateway {
     this.file = resolve(dir, 'indexnow.json');
   }
   async previous(): Promise<IndexState | null> {
-    try { return schema.parse(JSON.parse(await readFile(this.file,'utf8'))); }
-    catch (e) {
+    try {
+      const journal = schema.parse(JSON.parse(await readFile(this.file,'utf8')));
+      return this.initial && this.initial.at > journal.at ? this.initial : journal;
+    } catch (e) {
       if ((e as NodeJS.ErrnoException).code === 'ENOENT') return this.initial ?? null;
       throw new SeoError('unavailable', 'Не удалось прочитать предыдущую отправку IndexNow.');
     }

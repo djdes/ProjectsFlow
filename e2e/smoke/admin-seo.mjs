@@ -21,7 +21,12 @@ export const seoScenarios = [{
       const choose = host => p.getByLabel('Локальный отчёт SEO').setInputFiles({
         name:'sample.pfseo', mimeType:'application/json',
         buffer:Buffer.from(JSON.stringify({format:'projectsflow-seo-1',host,capturedAt:'2026-11-28T15:00:00.000Z',
-          from:'2026-11-01', to:'2026-11-27', sources:[{provider:'metrika', detail:'Сводка с компьютера'}],rows:[]})),
+          from:'2026-11-01', to:'2026-11-27', sources:[
+            {provider:'metrika', detail:'Сводка с компьютера'},
+            {provider:'webmaster',detail:'https://projectsflow.ru/',metrics:[
+              {label:'Страниц в поиске Яндекса',value:17},{label:'Исключено из поиска',value:0},
+            ]},
+          ],rows:[]})),
       });
       await choose('example.org');
       await byName('Импортировать отчёт').click();
@@ -29,6 +34,11 @@ export const seoScenarios = [{
       await choose('projectsflow.ru');
       await byName('Импортировать отчёт').click();
       await t.visible(p.getByText(/Из файла .*Сводка с компьютера/),'локальная сводка');
+      for (const [label, value] of [['Страниц в поиске Яндекса','17'],['Исключено из поиска','0']]) {
+        const metric = p.getByText(label,{exact:true}).locator('..');
+        await t.visible(metric.getByText(value,{exact:true}),label);
+      }
+      t.assert(!(await p.getByRole('button',{name:/Отправить карту сайта/}).count()),'импорт не даёт прав на отправку карты');
       await p.getByText('Счётчики и поисковые системы', {exact:true}).click();
     });
     await t.step('отбор страниц', async () => {

@@ -22,6 +22,10 @@ export async function collectReport(reports, now = new Date()) {
       sources.push({ provider, detail, metrics, targets });
       rows.push(...records);
     } catch {
+      if (provider === 'webmaster' && metrics?.length) {
+        sources.push({ provider, detail:detail + ' · данные запросов недоступны', metrics });
+        continue;
+      }
       skipped.push(provider);
     }
   }

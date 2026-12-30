@@ -168,6 +168,17 @@ test('SEO admin API requires authentication and platform admin, public endpoints
   const imported = (await (await api('records/queries')).json()).rows[1];
   assert.equal(imported.imported,true);
   assert.notEqual(identity(imported),identity({...imported,imported:undefined}));
+  const metrics = [{label:'Страниц в поиске Яндекса',value:17},{label:'Исключено из поиска',value:0}];
+  const wm = {provider:'webmaster',detail:'https://projectsflow.ru/',metrics};
+  for (const invalid of [{...wm,provider:'google'},{...wm,metrics:[{label:'x',value:-1}]},{...wm,token:'private'}]) {
+    assert.equal((await api('report-file',{...file,sources:[invalid],rows:[]})).status,400);
+  }
+  const wmFile = {...file,sources:[wm],rows:[]};
+  const upload = await api('report-file',wmFile);
+  assert.equal(upload.status,200);
+  assert.deepEqual((await upload.json()).summaries[0].metrics,metrics);
+  const loaded = await (await api('health')).json();
+  assert.deepEqual(loaded.summaries.find((s: {provider:string}) => s.provider === 'webmaster').metrics,metrics);
 });
 
 test('release inventory blocks stale HTML and Markdown and redirects index.html to a canonical local path', async t => {
@@ -371,13 +382,14 @@ test('IndexNow previews only changes, fails on stale confirmation and never send
   assert.throws(() => new IndexNowGateway('../bad-key',dir));
 });
 
-test('IndexNow uses the first confirmed batch only when there is no server journal', async t => {
+test('IndexNow prefers the latest confirmed state, preserves newer journals and fails on damaged data', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'seo-first-'));
   t.after(() => rm(dir, {recursive:true, force:true}));
   const production = IndexNowGateway.production('proof-2026',dir);
   const state = await production.previous();
   assert.ok(state);
   assert.equal(state.status,200);
+  assert.equal(state.at,1798573555263);
   assert.equal(Object.keys(state.paths).length,238);
   assert.ok(Object.keys(state.paths).every(path => /^\/(?:[a-z0-9-]+\/)*$/.test(path)));
   assert.ok(state.paths['/'] && state.paths['/blog/']);
@@ -387,7 +399,11 @@ test('IndexNow uses the first confirmed batch only when there is no server journ
   await first.send(audit,[],(await first.preview(audit,[])).version);
   const initial = await new IndexNowGateway('proof-2026',dir).previous();
   assert.ok(initial);
-  assert.deepEqual(await production.previous(),initial);
+  await writeFile(join(dir,'indexnow.json'),JSON.stringify({...initial,at:state.at-1}));
+  assert.deepEqual(await production.previous(),state);
+  const recent = {...initial,at:state.at+1,status:202};
+  await writeFile(join(dir,'indexnow.json'),JSON.stringify(recent));
+  assert.deepEqual(await production.previous(),recent);
   await writeFile(join(dir,'indexnow.json'), '{');
   await assert.rejects(production.previous(), /прочитать предыдущую отправку/);
   const nextDir = join(dir,'new');
