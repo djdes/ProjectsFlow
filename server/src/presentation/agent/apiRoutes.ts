@@ -14,6 +14,7 @@ import type { CreateProjectWithGit } from '../../application/project/CreateProje
 import type { UpdateProject } from '../../application/project/UpdateProject.js';
 import type { ListUserRepos } from '../../application/github/ListUserRepos.js';
 import type { GithubRepoSummary } from '../../domain/github/GithubConnection.js';
+import type { GetDispatchChanges } from '../../application/agent/GetDispatchChanges.js';
 import type { ListKbDocuments } from '../../application/kb/ListKbDocuments.js';
 import type { GetAgentCredential } from '../../application/agent/GetAgentCredential.js';
 import type { GetAgentTask } from '../../application/agent/GetAgentTask.js';
@@ -204,6 +205,7 @@ type Deps = {
   readonly getMyAccount: GetMyAccount;
   readonly deleteProject: DeleteProject;
   readonly listMyDispatchedProjects: ListMyDispatchedProjects;
+  readonly getDispatchChanges: GetDispatchChanges;
   readonly getDispatchedProjectsSignature: GetDispatchedProjectsSignature;
   readonly getAutomationForDispatcher: GetAutomationForDispatcher;
   readonly recordAutomationTask: RecordAutomationTask;
@@ -1968,10 +1970,23 @@ export function agentApiRouter(deps: Deps): Router {
     try {
       const me = req.user!.id;
       const list = await deps.listMyDispatchedProjects.execute(me);
+      const projects = list.map((d) => d.project);
+      const probe = req.query['changes'];
+      // Existing clients pay no additional query cost. A missing index always
+      // asks Ralph to perform the ordinary, access-checked read.
+      // The fast worker poll doesn't need a digest of every archived board.
+      const boards = probe === 'active' ? list.filter(d => d.openTaskCount > 0).map(d => d.project)
+        : probe === 'tasks' ? projects : null;
+      const taskIndexes = boards ? await deps.getDispatchChanges.tasks(me, boards).catch(() => null) : null;
+      const kbIndexes = probe === 'kb' ? await deps.getDispatchChanges.kb(me, projects).catch(() => null) : null;
+      if (probe) res.set('Cache-Control', 'private, no-store');
       res.json({
-        signature: computeDispatchedProjectsSignature(list.map((d) => d.project)),
+        signature: computeDispatchedProjectsSignature(projects),
+        ...(taskIndexes || kbIndexes ? { indexVersion: 1 } : {}),
         projects: list.map((d) => ({
           ...projectToAgentDto(d.project, me),
+          ...(taskIndexes ? { taskIndex: taskIndexes.get(d.project.id) } : {}),
+          ...(kbIndexes ? { kbIndex: kbIndexes.get(d.project.id) } : {}),
           openTaskCount: d.openTaskCount,
           pendingAiPromptJobCount: d.pendingAiPromptJobCount,
           // Включена ли автоматизация — чтобы диспетчер за один round-trip знал, какие

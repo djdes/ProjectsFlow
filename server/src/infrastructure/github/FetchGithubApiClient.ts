@@ -142,6 +142,7 @@ export class FetchGithubApiClient implements GithubApiClient {
     const url = new URL(`https://api.github.com/repos/${encodeURIComponent(input.owner)}/${encodeURIComponent(input.repo)}/commits`);
     url.searchParams.set('per_page', String(input.limit));
     const res = await fetch(url.toString(), {
+      ...(input.signal ? { signal: input.signal } : {}),
       headers: {
         Authorization: `Bearer ${accessToken}`,
         Accept: 'application/vnd.github+json',
@@ -501,19 +502,27 @@ export class FetchGithubApiClient implements GithubApiClient {
     }));
   }
 
-  async listRepoTreeRecursive(accessToken: string, fullName: string): Promise<RepoTreeResult> {
+  async listRepoTreeRecursive(
+    accessToken: string, fullName: string, pinned?: { readonly ref: string; readonly signal: AbortSignal },
+  ): Promise<RepoTreeResult> {
     const headers = { Authorization: `Bearer ${accessToken}`, Accept: 'application/vnd.github+json' };
-    const repoRes = await fetch(`https://api.github.com/repos/${fullName}`, { headers });
-    if (!repoRes.ok) throw new GithubApiError(repoRes.status, `get repository failed: ${await repoRes.text()}`);
-    const repo = (await repoRes.json()) as { default_branch?: string };
-    const branch = repo.default_branch || 'main';
-    const treeRes = await fetch(`https://api.github.com/repos/${fullName}/git/trees/${encodeURIComponent(branch)}?recursive=1`, { headers });
-    if (treeRes.status === 409) return { entries: [], truncated: false };
+    let branch = pinned?.ref;
+    if (!branch) {
+      const repoRes = await fetch(`https://api.github.com/repos/${fullName}`, { headers });
+      if (!repoRes.ok) throw new GithubApiError(repoRes.status, `get repository failed: ${await repoRes.text()}`);
+      const repo = (await repoRes.json()) as { default_branch?: string };
+      branch = repo.default_branch || 'main';
+    }
+    const treeRes = await fetch(`https://api.github.com/repos/${fullName}/git/trees/${encodeURIComponent(branch)}?recursive=1`, {
+      headers, ...(pinned ? { signal: pinned.signal } : {}),
+    });
+    if (treeRes.status === 409 && !pinned) return { entries: [], truncated: false };
     if (!treeRes.ok) throw new GithubApiError(treeRes.status, `list repository tree failed: ${await treeRes.text()}`);
     const data = (await treeRes.json()) as {
       truncated?: boolean;
       tree?: Array<{ path: string; sha: string; type: string; size?: number }>;
     };
+    if (pinned && !Array.isArray(data.tree)) throw new GithubApiError(502, 'missing tree');
     return {
       entries: (data.tree ?? [])
         .filter((entry) => entry.type === 'blob' || entry.type === 'tree')
