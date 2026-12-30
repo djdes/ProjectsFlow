@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { Project } from '../../domain/project/Project.js';
+import type { ProjectMembership } from '../../domain/project/ProjectMembership.js';
 import type { VisibleTaskLike } from '../project/TaskVisibility.js';
 import { requireProjectAccess, type ProjectAccessDeps } from '../project/projectAccess.js';
 
@@ -66,7 +67,9 @@ function group<T>(rows: readonly T[], key: (row: T) => string): Map<string, T[]>
 
 // Hash the complete membership, not MAX(updated_at). Deleting an older row or
 // editing two rows in the same database second must invalidate the cache too.
-function taskIndex(projectId: string, cards: TaskStamp[], notes: Map<string, CommentStamp[]>): TaskIndex {
+function taskIndex(
+  projectId: string, membership: ProjectMembership, cards: TaskStamp[], notes: Map<string, CommentStamp[]>,
+): TaskIndex {
   cards.sort((a, b) => order(a.id, b.id));
   const comments = cards.filter(t => t.status !== 'done').map(t => {
     const rows = (notes.get(t.id) ?? []).sort((a, b) => order(a.id, b.id));
@@ -78,7 +81,10 @@ function taskIndex(projectId: string, cards: TaskStamp[], notes: Map<string, Com
     };
   });
   return {
-    revision: hash([projectId, cards.map(t => [t.id, t.updatedAt, t.fingerprint]), comments]),
+    // ListTasks includes canEdit and canCancelWork. A role change must invalidate
+    // the cached projection even when no card changed.
+    revision: hash([projectId, membership.userId, membership.role, !!membership.guest,
+      cards.map(t => [t.id, t.updatedAt, t.fingerprint]), comments]),
     updatedAt: latest([...cards.map(t => t.updatedAt.toISOString()), ...comments.map(c => c.updatedAt)]),
     count: cards.length,
     planCount: cards.filter(t => t.hasDescription && ['todo', 'backlog', 'awaiting_clarification'].includes(t.status)).length,
@@ -99,17 +105,29 @@ export class GetDispatchChanges {
 
   async tasks(userId: string, projects: readonly Project[]): Promise<Map<string, TaskIndex>> {
     const members = this.deps.members;
-    // The dispatcher assignment alone doesn't grant read permission. Unsupported
-    // repositories and inaccessible projects fall back to the normal guarded GET.
-    if (!members.listAccessibleProjectIds || !members.filterVisibleTasks) return new Map();
-    const accessible = new Set(await members.listAccessibleProjectIds(userId));
-    const ids = projects.filter(p => p.dispatcherUserId === userId && accessible.has(p.id)).map(p => p.id);
+    // Match ListTasks, including a legitimately assigned dispatcher outside
+    // the workspace. A project list is not the permission check for a board.
+    if (!members.filterVisibleTasks) return new Map();
+    const candidates = projects.filter(p => p.dispatcherUserId === userId);
+    const granted = new Map<string, ProjectMembership>();
+    let next = 0;
+    const run = async () => {
+      while (next < candidates.length) {
+        const id = candidates[next++]!.id;
+        try {
+          const { project, membership } = await requireProjectAccess(this.deps, id, userId, 'read_project');
+          if (project.dispatcherUserId === userId) granted.set(id, membership);
+        } catch { /* Missing permission or unavailable project. Omit the index. */ }
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(4, candidates.length) }, run));
+    const ids = candidates.map(p => p.id).filter(id => granted.has(id));
     if (!ids.length) return new Map();
     const visible = await members.filterVisibleTasks(userId, await this.deps.reader.tasks(ids));
     const watched = visible.filter(t => t.status !== 'done').map(t => t.id);
     const comments = group(watched.length ? await this.deps.reader.comments(watched) : [], r => r.taskId);
     const byProject = group(visible, r => r.projectId);
-    return new Map(ids.map(id => [id, taskIndex(id, byProject.get(id) ?? [], comments)]));
+    return new Map(ids.map(id => [id, taskIndex(id, granted.get(id)!, byProject.get(id) ?? [], comments)]));
   }
 
   async kb(userId: string, projects: readonly Project[]): Promise<Map<string, KbIndex>> {

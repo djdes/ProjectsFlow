@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Project } from '../../domain/project/Project.js';
-import type { ProjectAccessDeps } from '../project/projectAccess.js';
+import { configureAdminBypass, type ProjectAccessDeps } from '../project/projectAccess.js';
 import { GetDispatchChanges, type CommentStamp, type KbStamp, type TaskStamp } from './GetDispatchChanges.js';
 
 const user = 'dispatcher';
@@ -27,14 +27,14 @@ function fixture() {
     members: {
       findForProject: async (id: string) => id === 'hidden' ? null :
         { role: 'editor', projectId: id, userId: user, joinedAt: instant, guest: id === 'guest' },
-      listAccessibleProjectIds: async () => ['p', 'other', 'guest'],
+      listAccessibleProjectIds: async () => { throw new Error('board access must use read_project'); },
       filterVisibleTasks: async (_: string, rows: TaskStamp[]) => rows.filter(t => t.id !== 'not-visible'),
     },
   } as unknown as ProjectAccessDeps;
   const service = new GetDispatchChanges({
     ...deps,
     reader: {
-      tasks: async ids => { assert.deepEqual(ids, ['p','guest']); return cards; },
+      tasks: async ids => { assert.deepEqual(ids, ['p', 'guest', 'git']); return cards; },
       comments: async ids => { assert.deepEqual(ids, ['x']); return notes; },
       localKb: async ids => {
         assert.deepEqual(ids, ['p']);
@@ -49,7 +49,7 @@ function fixture() {
 test('tasks use assigned projects, read access and workspace visibility before loading comments', async () => {
   const { service, projects } = fixture();
   const result = await service.tasks(user, projects);
-  assert.deepEqual([...result.keys()], ['p', 'guest']);
+  assert.deepEqual([...result.keys()], ['p', 'guest', 'git']);
   assert.equal(result.get('guest')?.count, 0);
   const p = result.get('p')!;
   assert.equal(p.planCount, 1);
@@ -58,6 +58,44 @@ test('tasks use assigned projects, read access and workspace visibility before l
   assert.equal(p.comments.length, 1);
   assert.equal(p.comments[0]!.count, 2);
   assert.doesNotMatch(JSON.stringify(p), /-body|-content|not-visible/);
+});
+
+test('assigned system dispatcher outside the workspace follows the board ACL and current assignment', async t => {
+  const sources = [project('a'), project('hidden'), project('other'), project('moved')];
+  let isAdmin = true;
+  let role: 'editor' | 'viewer' | null = null;
+  let assigned = true;
+  configureAdminBypass(async id => isAdmin && id === user);
+  t.after(() => configureAdminBypass(async () => false));
+  const service = new GetDispatchChanges({
+    projects: { getById: async (id: string) => id === 'moved' || !assigned ? project('other') : project(id) },
+    members: {
+      findForProject: async (id: string) => id === 'a' && role ? { role, guest: false, projectId: id, userId: user, joinedAt: instant } : null,
+      isProjectHidden: async (id: string) => id === 'hidden',
+      listAccessibleProjectIds: async () => [],
+      filterVisibleTasks: async (_: string, rows: TaskStamp[]) => rows.filter(row => row.id !== 'not-visible'),
+    },
+    reader: {
+      tasks: async (ids: string[]) => {
+        assert.deepEqual(ids, ['a']);
+        return [{ ...card('visible'), projectId: 'a' }, { ...card('not-visible'), projectId: 'a' }];
+      },
+      comments: async (ids: string[]) => { assert.deepEqual(ids, ['visible']); return []; },
+    },
+  } as unknown as ConstructorParameters<typeof GetDispatchChanges>[0]);
+  const read = () => service.tasks(user, sources);
+  const admin = await read();
+  assert.deepEqual([...admin.keys()], ['a']);
+  assert.equal(admin.get('a')!.count, 1);
+  isAdmin = false;
+  assert.equal((await read()).size, 0);
+  role = 'editor';
+  const editor = (await read()).get('a')!;
+  assert.notEqual(editor.revision, admin.get('a')!.revision);
+  role = 'viewer';
+  assert.notEqual((await read()).get('a')!.revision, editor.revision);
+  assigned = false;
+  assert.equal((await read()).size, 0);
 });
 
 test('same-second card and comment changes, reordering and removal', async () => {
