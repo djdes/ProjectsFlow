@@ -1,5 +1,6 @@
 // Telegram-конструктор задач, предложения закрыть задачу, рабочие группы.
 // Часть composition root сервера (порядок модулей = порядок инициализации, см. index.ts).
+import { dispatchSignals } from './dispatchSignals.js';
 import { AcceptAndMergeTaskPr } from '../application/approval-summary/AcceptAndMergeTaskPr.js';
 import { BroadcastTelegramNotificationByTask } from '../application/telegram/BroadcastTelegramNotificationByTask.js';
 import { CompleteAiPromptJob } from '../application/ai-prompt/CompleteAiPromptJob.js';
@@ -108,6 +109,7 @@ export const isWorkspaceMember = async (userId: string, workspaceId: string): Pr
 // переиспользуются HTTP-роутами ниже (см. createApp). Best-effort — если AI недоступен,
 // конструктор откатывается на ручной флоу.
 export const enqueueAiPromptJob = new EnqueueAiPromptJob({
+  onQueued: dispatcher => dispatchSignals.notify(dispatcher, 'queue'),
   resolveActiveWorkspace,
   listWorkspacesForUser: listWorkspaceOptionsForUser,
   projects: projectRepo,

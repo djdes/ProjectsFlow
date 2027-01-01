@@ -1,5 +1,6 @@
 // Почта, приёмка, повторы, вложения, ИИ-метеринг, KB, Telegram-уведомления, LLM.
 // Часть composition root сервера (порядок модулей = порядок инициализации, см. index.ts).
+import { dispatchSignals } from './dispatchSignals.js';
 import { AiConversationEventHub } from '../infrastructure/realtime/AiConversationEventHub.js';
 import { AiConversationService } from '../application/ai-conversation/AiConversationService.js';
 import { AiPromptJobCleanup } from '../application/ai-prompt/AiPromptJobCleanup.js';
@@ -319,6 +320,7 @@ export const manageProjectRepositoryCode = new ManageProjectRepositoryCode({
 // v0.16+: GithubKbBackend получает `delegations`/`projects`/`users` для
 // fallback'а на делегированный токен в `resolveEffectiveGithubToken`.
 export const kbStore = new DispatchingKbStore({
+  onChange: dispatcher => dispatchSignals.notify(dispatcher, 'kb'),
   github: new GithubKbBackend({
     kb: kbRepo,
     tokens: githubTokenRepo,

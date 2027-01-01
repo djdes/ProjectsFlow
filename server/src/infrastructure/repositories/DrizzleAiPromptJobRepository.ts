@@ -1,4 +1,5 @@
 import { and, asc, eq, inArray, isNull, lt, notInArray, sql } from 'drizzle-orm';
+import { replyOperations, backgroundOperations, maxPriorityWaitSec } from '../../domain/ai-prompt/dispatchPolicy.js';
 import type { Database } from '../db/index.js';
 import type {
   AiPromptJob,
@@ -45,13 +46,17 @@ export class DrizzleAiPromptJobRepository implements AiPromptJobRepository {
   async listPendingForDispatcher(
     userId: string,
     limit: number,
-    opts?: { readonly excludeModes?: readonly AiPromptJobMode[] },
+    opts?: { readonly excludeModes?: readonly AiPromptJobMode[]; readonly fair?: boolean },
   ): Promise<PendingAiPromptJob[]> {
     const excluded = opts?.excludeModes ?? [];
     // LEFT JOIN projects, потому что project_id может быть NULL (Inbox-задачи).
     const rows = await this.db
       .select({
         jobId: aiPromptJobs.id,
+        ...(opts?.fair ? {
+          oldestMs: sql<number>`GREATEST(0, TIMESTAMPDIFF(MICROSECOND, MIN(${aiPromptJobs.createdAt}) OVER (), CURRENT_TIMESTAMP(3)) DIV 1000)`.mapWith(Number),
+          queuedCount: sql<number>`COUNT(*) OVER ()`.mapWith(Number),
+        } : {}),
         projectId: aiPromptJobs.projectId,
         projectName: projects.name,
         sourceId: aiPromptJobs.sourceId,
@@ -68,11 +73,21 @@ export class DrizzleAiPromptJobRepository implements AiPromptJobRepository {
           excluded.length > 0 ? notInArray(aiPromptJobs.mode, [...excluded]) : undefined,
         ),
       )
-      .orderBy(asc(aiPromptJobs.createdAt))
+      // Aging above every class bounds starvation, including a one-slot pool.
+      // Only a trusted, server-mapped operation can change scheduling priority.
+      .orderBy(...(opts?.fair ? [
+        sql`CASE
+          WHEN TIMESTAMPDIFF(SECOND, ${aiPromptJobs.createdAt}, CURRENT_TIMESTAMP) >= ${maxPriorityWaitSec} THEN 0
+          WHEN ${inArray(aiPromptJobs.operation, [...replyOperations])} THEN 1
+          WHEN ${inArray(aiPromptJobs.operation, [...backgroundOperations])} THEN 3
+          ELSE 2 END`,
+        asc(aiPromptJobs.createdAt), asc(aiPromptJobs.id),
+      ] : [asc(aiPromptJobs.createdAt)]))
       .limit(limit);
 
     return rows.map((r) => ({
       id: r.jobId,
+      ...(opts?.fair ? { oldestMs: r.oldestMs, queuedCount: r.queuedCount } : {}),
       projectId: r.projectId ?? null,
       projectName: r.projectName ?? null,
       sourceId: r.sourceId,

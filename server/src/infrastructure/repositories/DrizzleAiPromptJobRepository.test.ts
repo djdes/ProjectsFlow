@@ -50,3 +50,23 @@ test('a concurrent cancellation or earlier completion cannot be overwritten by a
   await assert.rejects(h.repository.complete({ ...result, expectedRunId: run }), AiPromptJobNotInRunningStateError);
   assert.equal(h.patches.length, 1);
 });
+
+test('only opt-in Ralph uses priority with age promotion and totals before LIMIT', async () => {
+  const { drizzle } = await import('drizzle-orm/mysql2');
+  const sent: { sql: string; args: unknown[] }[] = [];
+  const db = drizzle({ client: {
+    query: async (q: {sql:string}, args: unknown[]) => {
+      sent.push({sql: q.sql, args});
+      return [[],[]];
+    },
+  } as never });
+  const repository = new DrizzleAiPromptJobRepository(db as unknown as Database);
+  await repository.listPendingForDispatcher('target',3,{excludeModes:['assistant'],fair:true});
+  await repository.listPendingForDispatcher('target',2);
+  assert.match(sent[0]!.sql,/COUNT\(\*\) OVER/i);
+  assert.match(sent[0]!.sql,/order by CASE[\s\S]*TIMESTAMPDIFF[\s\S]*operation[\s\S]*END[\s\S]*limit/i);
+  assert.ok(sent[0]!.args.includes('target') && sent[0]!.args.includes('assistant'));
+  assert.ok(sent[0]!.args.includes('review') && sent[0]!.args.includes('analytics') && sent[0]!.args.includes(60));
+  assert.doesNotMatch(sent[0]!.sql,/input_text|improved_text/);
+  assert.doesNotMatch(sent[1]!.sql,/over|timestampdiff|case/i);
+});

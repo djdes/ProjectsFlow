@@ -1,13 +1,12 @@
 import type { AiPromptJobMode } from '../../domain/ai-prompt/AiPromptJob.js';
+import { interactiveLifetimeMs as STALE_AFTER_MS, machineLifetimeMs as ASSISTANT_STALE_AFTER_MS } from '../../domain/ai-prompt/dispatchPolicy.js';
 import type { AiPromptJobRepository } from './AiPromptJobRepository.js';
 
-const STALE_AFTER_MS = 5 * 60 * 1000;        // 5 минут на queued/running (improve/compose)
 // assistant — очередь ИИ-ассистентов продуктов (DocsFlow/ScanFlow): разбор фото/PDF и
 // создание документов легко идёт дольше 5 минут, а продукты дают токену TTL 15 минут.
 // text (шлюз Codex для других проектов) — тоже машинная очередь: длинный текст в очереди за
 // другими job'ами диспетчера может не уложиться в 5 минут. Без этой записи text-job при
 // остановленном диспетчере висел бы вечно, и клиент ждал бы ответа, которого не будет.
-const ASSISTANT_STALE_AFTER_MS = 15 * 60 * 1000;
 const TERMINAL_RETENTION_MS = 7 * 24 * 3600 * 1000; // 7 дней на succeeded/failed/cancelled
 
 const INTERACTIVE_MODES: readonly AiPromptJobMode[] = ['improve', 'compose', 'compose-advanced'];

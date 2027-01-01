@@ -35,6 +35,8 @@ import type { UserRepository } from '../../application/user/UserRepository.js';
 import type { MoveTask } from '../../application/task/MoveTask.js';
 import type { LinkCommit } from '../../application/task/LinkCommit.js';
 import type { WriteKbDocument } from '../../application/kb/WriteKbDocument.js';
+import { remainingMs } from '../../domain/ai-prompt/dispatchPolicy.js';
+import type { DispatchSignals } from '../../application/agent/DispatchSignals.js';
 import type { ListPendingAiPromptJobs } from '../../application/ai-prompt/ListPendingAiPromptJobs.js';
 import type { ClaimAiPromptJob } from '../../application/ai-prompt/ClaimAiPromptJob.js';
 import type { CompleteAiPromptJob } from '../../application/ai-prompt/CompleteAiPromptJob.js';
@@ -165,6 +167,7 @@ type Deps = {
   readonly moveTask: MoveTask;
   readonly linkCommit: LinkCommit;
   readonly writeKbDocument: WriteKbDocument;
+  readonly dispatchSignals?: DispatchSignals;
   readonly listPendingAiPromptJobs: ListPendingAiPromptJobs;
   readonly claimAiPromptJob: ClaimAiPromptJob;
   readonly completeAiPromptJob: CompleteAiPromptJob;
@@ -1299,6 +1302,28 @@ export function agentApiRouter(deps: Deps): Router {
   // Ralph поллит вместе с обычными agent_jobs; короткий лайфтайм (≤25 сек long-poll
   // на стороне сайта), процессит через Claude и возвращает improved_text.
 
+  // A bounded long poll with three opaque invalidation counters per account.
+  // Never send the event itself. Clients still have to read the authorized list.
+  router.get('/me/dispatch-signals', async (req: Request, res: Response, next: NextFunction) => {
+    const stop = new AbortController();
+    const close = () => stop.abort();
+    res.once('close', close);
+    try {
+      res.set('Cache-Control', 'no-store');
+      if (req.agentToken?.scopeKind !== 'account') return void res.sendStatus(403);
+      if (!deps.dispatchSignals) return void res.sendStatus(404);
+      const cursor = z.string().regex(/^[0-9a-f.-]{0,112}$/).default('').parse(req.query['cursor']);
+      const result = await deps.dispatchSignals.wait(req.user!.id, cursor, stop.signal);
+      if (stop.signal.aborted) return;
+      if (!result) return void res.set('Retry-After', '30').sendStatus(429);
+      res.json(result);
+    } catch (e) {
+      next(e);
+    } finally {
+      res.off('close', close);
+    }
+  });
+
   // Список queued AI-prompt-job'ов где caller — диспетчер.
   router.get(
     '/pending-ai-prompt-jobs',
@@ -1307,12 +1332,18 @@ export function agentApiRouter(deps: Deps): Router {
         const limitParam = req.query['limit'];
         const limit = typeof limitParam === 'string' ? parseInt(limitParam, 10) : undefined;
         const consumer = req.query['consumer'] === 'ralph' ? 'ralph' : undefined;
+        const fair = consumer === 'ralph' && req.query['protocol'] === '2';
         const jobs = await deps.listPendingAiPromptJobs.execute({
+          ...(fair ? { fair } : {}),
           ...(consumer ? { consumer } : {}),
           userId: req.user!.id,
           limit: Number.isFinite(limit) ? limit : undefined,
         });
-        res.json({ consumer, jobs: jobs.map(pendingAiPromptJobToDto) });
+        const stats = fair ? {
+          protocol: 2, signals: Boolean(deps.dispatchSignals),
+          queued: jobs[0]?.queuedCount ?? jobs.length, oldestMs: jobs[0]?.oldestMs ?? 0,
+        } : {};
+        res.set('Cache-Control', 'no-store').json({ ...stats, consumer, jobs: jobs.map(pendingAiPromptJobToDto) });
       } catch (e) {
         next(e);
       }
@@ -1327,12 +1358,29 @@ export function agentApiRouter(deps: Deps): Router {
         const jobId = req.params['jobId'] as string;
         const runId = ralphRunHeader.parse(req.get('X-Ralph-Run'));
         const job = await deps.claimAiPromptJob.execute({ userId: req.user!.id, jobId, runId });
-        res.json({ job: aiPromptJobToAgentDto(job) });
+        const budget = runId && req.get('X-Ralph-Protocol') === '2'
+          ? { remainingMs: remainingMs(job.mode, job.createdAt, Date.now()), runId }
+          : {};
+        res.set('Cache-Control', 'no-store').json({ job: aiPromptJobToAgentDto(job), ...budget });
       } catch (e) {
         next(e);
       }
     },
   );
+
+  // Can only resume the exact claim after losing the HTTP response. No new claim is made.
+  router.get('/ai-prompt-jobs/:jobId/claimed', async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      if (req.agentToken?.scopeKind !== 'account') return void res.sendStatus(403);
+      const runId = ralphRunHeader.unwrap().parse(req.get('X-Ralph-Run'));
+      const job = await deps.claimAiPromptJob.resume({ userId: req.user!.id, jobId: req.params['jobId'] as string, runId });
+      res.set('Cache-Control', 'no-store').json({
+        job: aiPromptJobToAgentDto(job), runId, remainingMs: remainingMs(job.mode, job.createdAt, Date.now()),
+      });
+    } catch (e) {
+      next(e);
+    }
+  });
 
   // Safe reconciliation after losing the response to a completion. No request or result text.
   router.get('/ai-prompt-jobs/:jobId/receipt', async (req: Request, res: Response, next: NextFunction) => {

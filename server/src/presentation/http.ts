@@ -892,6 +892,7 @@ export type AppDeps = {
     // AI prompt-improvement (см. spec 2026-05-28-ai-prompt-improvement-design.md)
     readonly enqueueAiPromptJob: EnqueueAiPromptJob;
     readonly waitForAiPromptJob: WaitForAiPromptJob;
+    readonly dispatchSignals?: import('../application/agent/DispatchSignals.js').DispatchSignals;
     readonly listPendingAiPromptJobs: ListPendingAiPromptJobs;
     readonly claimAiPromptJob: ClaimAiPromptJob;
     readonly completeAiPromptJob: CompleteAiPromptJob;
@@ -1419,6 +1420,7 @@ export function createApp(deps: AppDeps): CreatedApp {
       moveTask: deps.agent.moveTask,
       linkCommit: deps.agent.linkCommit,
       writeKbDocument: deps.agent.writeKbDocument,
+      dispatchSignals: deps.agent.dispatchSignals,
       listPendingAiPromptJobs: deps.agent.listPendingAiPromptJobs,
       claimAiPromptJob: deps.agent.claimAiPromptJob,
       completeAiPromptJob: deps.agent.completeAiPromptJob,

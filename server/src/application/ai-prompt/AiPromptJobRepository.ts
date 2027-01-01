@@ -16,6 +16,9 @@ export type NewAiPromptJobInput = {
 };
 
 export type PendingAiPromptJob = {
+  /** Oldest eligible queued age and total before LIMIT. No customer data. */
+  readonly oldestMs?: number;
+  readonly queuedCount?: number;
   readonly id: string;
   readonly projectId: string | null;
   readonly projectName: string | null;
@@ -45,7 +48,7 @@ export type AiPromptJobRepository = {
     userId: string,
     limit: number,
     // Режимы, которые сейчас исполняет сервер (подписка ChatGPT): диспетчеру их не показываем.
-    opts?: { readonly excludeModes?: readonly AiPromptJobMode[] },
+    opts?: { readonly excludeModes?: readonly AiPromptJobMode[]; readonly fair?: boolean },
   ): Promise<PendingAiPromptJob[]>;
   /**
    * Ожидающие (status='queued') job'ы ВСЕХ диспетчеров в указанных режимах — для серверного

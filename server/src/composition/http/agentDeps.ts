@@ -1,4 +1,5 @@
 // Зависимости HTTP-слоя для createApp (см. index.ts): agent, github.
+import { dispatchSignals } from '../dispatchSignals.js';
 import type { AppDeps } from '../../presentation/http.js';
 import { AckRalphCancel } from '../../application/task/AckRalphCancel.js';
 import { ApproveAgentDeviceCode } from '../../application/agent/ApproveAgentDeviceCode.js';
@@ -77,6 +78,7 @@ import { claimMonitoringAnalysisJob, completeMonitoringAnalysisJob, ingestAgentS
 import { claimCommitSyncJob, commitSyncJobRepo, completeCommitSyncJob, enqueueCommitSyncJob, listPendingCommitSyncJobs } from '../automationJobs.js';
 
 export const agentHttpDeps: AppDeps['agent'] = {
+  dispatchSignals,
   createAgentToken: new CreateAgentToken({
     tokens: agentTokenRepo,
     hasher: agentTokenHasher,

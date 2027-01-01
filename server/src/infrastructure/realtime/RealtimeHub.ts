@@ -7,6 +7,8 @@ type Subscriber = (event: RealtimeEvent) => void;
 // Транспорт SSE инкапсулирован в роуте /notifications/stream. При рестарте подписки
 // теряются — EventSource переподключается сам.
 export class RealtimeHub implements RealtimePublisher {
+  constructor(private readonly hint?: (userId: string, event: RealtimeEvent) => void) {}
+
   private readonly subscribers = new Map<string, Set<Subscriber>>();
 
   subscribe(userId: string, fn: Subscriber): () => void {
@@ -25,6 +27,7 @@ export class RealtimeHub implements RealtimePublisher {
   }
 
   publish(userId: string, event: RealtimeEvent): void {
+    try { this.hint?.(userId, event); } catch { /* optional dispatcher */ }
     const set = this.subscribers.get(userId);
     if (!set) return;
     for (const fn of set) {

@@ -10,7 +10,7 @@ import type {
 // Единственная точка ветвления github↔local. Use-case'ы зовут этот стор и не знают про бэкенд.
 export class DispatchingKbStore implements ProjectKbStore {
   constructor(
-    private readonly deps: { github: ProjectKbStore; local: ProjectKbStore },
+    private readonly deps: { github: ProjectKbStore; local: ProjectKbStore; onChange?: (dispatcher: string) => void },
   ) {}
 
   private pick(project: Project): ProjectKbStore {
@@ -25,10 +25,18 @@ export class DispatchingKbStore implements ProjectKbStore {
   read(project: Project, path: string, actorUserId: string): Promise<KbDocument | null> {
     return this.pick(project).read(project, path, actorUserId);
   }
-  write(project: Project, input: KbWriteInput, actorUserId: string): Promise<{ sha: string }> {
-    return this.pick(project).write(project, input, actorUserId);
+  private changed(project: Project): void {
+    if (!project.dispatcherUserId) return;
+    try { this.deps.onChange?.(project.dispatcherUserId); } catch { /* best effort */ }
   }
-  delete(project: Project, input: KbDeleteInput, actorUserId: string): Promise<void> {
-    return this.pick(project).delete(project, input, actorUserId);
+
+  async write(project: Project, input: KbWriteInput, actorUserId: string): Promise<{ sha: string }> {
+    const written = await this.pick(project).write(project, input, actorUserId);
+    this.changed(project);
+    return written;
+  }
+  async delete(project: Project, input: KbDeleteInput, actorUserId: string): Promise<void> {
+    await this.pick(project).delete(project, input, actorUserId);
+    this.changed(project);
   }
 }

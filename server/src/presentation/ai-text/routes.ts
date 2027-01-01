@@ -1,6 +1,6 @@
 import express, { Router, type NextFunction, type Request, type Response } from 'express';
 import { z } from 'zod';
-import type { TextSources } from './textSources.js';
+import { declaredSource, type TextSources } from './textSources.js';
 import type { AuthenticateAgentToken } from '../../application/agent/AuthenticateAgentToken.js';
 import { AiPromptRateLimitedError, type EnqueueAiPromptJob } from '../../application/ai-prompt/EnqueueAiPromptJob.js';
 import type { WaitForAiPromptJob } from '../../application/ai-prompt/WaitForAiPromptJob.js';
@@ -115,7 +115,9 @@ export function aiTextJobsRouter(deps: Deps): Router {
   r.post('/', gate, express.json({ limit: '14mb' }), async (req: Request, res: Response, next: NextFunction) => {
     try {
       const body = createBodySchema.parse(req.body);
-      const source = req.agentTokenId ? deps.textSources?.get(req.agentTokenId) : undefined;
+      const source = req.agentTokenId
+        ? deps.textSources?.get(req.agentTokenId) ?? declaredSource(req.agentToken?.name)
+        : undefined;
       const job = await deps.enqueueAiPromptJob.execute({
         ...source,
         userId: req.user!.id,
