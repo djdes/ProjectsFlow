@@ -1,5 +1,6 @@
 // Уведомления, push, лента действий, вебхуки, workflow, realtime.
 // Часть composition root сервера (порядок модулей = порядок инициализации, см. index.ts).
+import { dispatchSignals } from './dispatchSignals.js';
 import { CompositeNotificationPublisher } from '../infrastructure/notifications/CompositeNotificationPublisher.js';
 import { DispatchWebhook } from '../application/integrations/DispatchWebhook.js';
 import { DrizzleActivityRepository } from '../infrastructure/repositories/DrizzleActivityRepository.js';
@@ -170,7 +171,19 @@ sweepActivity();
 setInterval(sweepActivity, 24 * 60 * 60 * 1000).unref();
 // Real-time-события (task/project changed) для live-обновления UI без перезагрузки.
 // Транслируются всем участникам проекта по тому же SSE-коннекту, что и уведомления.
-export const realtimeHub = new RealtimeHub();
+export const realtimeHub = new RealtimeHub((userId, event) => {
+  switch (event.kind) {
+    case 'task_changed':
+    case 'task_version_created':
+    case 'task_status_changed':
+    case 'comment_added':
+      dispatchSignals.notify(userId, 'tasks');
+      break;
+    case 'project_changed':
+      dispatchSignals.notify(userId, 'kb');
+      dispatchSignals.notify(userId, 'tasks');
+  }
+});
 export const projectEventBroadcaster: ProjectEventBroadcaster = new ProjectEventBroadcaster({
   members: projectMemberRepo,
   publisher: realtimeHub,

@@ -42,6 +42,7 @@ type Deps = {
   readonly projects: ProjectRepository;
   readonly members: ProjectMemberRepository;
   readonly aiPromptJobs: AiPromptJobRepository;
+  readonly onQueued?: (dispatcher: string) => void;
   readonly listKbDocuments: ListKbDocuments;
   readonly getKbDocument: GetKbDocument;
   // Открытые задачи проектов-кандидатов для compose-контекста (см. prepareComposeContext).
@@ -173,7 +174,7 @@ export class EnqueueAiPromptJob {
       kbContext = ctx?.block ?? null;
     }
 
-    return this.deps.aiPromptJobs.create({
+    const created = await this.deps.aiPromptJobs.create({
       createdBy: input.userId,
       projectId: input.projectId,
       dispatcherUserId,
@@ -182,6 +183,10 @@ export class EnqueueAiPromptJob {
       ...(isText && input.sourceId ? { sourceId: input.sourceId, operation: input.operation } : {}),
       kbContext,
     });
+    if (mode !== 'assistant' && mode !== 'merge') {
+      try { this.deps.onQueued?.(dispatcherUserId); } catch { /* a wakeup cannot roll back a write */ }
+    }
+    return created;
   }
 
   private async serverHandles(mode: AiPromptJobMode): Promise<boolean> {
