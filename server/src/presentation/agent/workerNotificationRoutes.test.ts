@@ -12,7 +12,8 @@ import { FakeWorkerResultOutbox } from '../../application/telegram/FakeWorkerRes
 import type { Task } from '../../domain/task/Task.js';
 import type { TelegramTaskOriginRepository } from '../../application/telegram/TelegramTaskOriginRepository.js';
 
-async function withServer(actor: string, run: (url: string, queued: string[]) => Promise<void>) {
+async function withServer(actor: string, run: (url: string, queued: string[], milestones: string[]) => Promise<void>, lifecycle = false) {
+  const milestones: string[] = [];
   const queued: string[] = [];
   const task = { id: 'task', projectId: 'project', status: 'done', deletedAt: null, assignee: { userId: 'assignee', displayName: 'Олег' } } as Task;
   const tasks = { async getById() { return task; } };
@@ -35,6 +36,10 @@ async function withServer(actor: string, run: (url: string, queued: string[]) =>
     send: { async execute() { return { status: 'pref_off', kind: 'taskDone' }; } },
     members: { async listApproverUserIdsForProject() { return []; } },
     workerResults,
+    ...(lifecycle ? { workerLifecycle: {
+      async onFinished(t: Task) { milestones.push('finished:' + t.id); },
+      async onQuestion(t: Task, q: string) { milestones.push('question:' + t.id + ':' + q); },
+    } } : {}),
   });
   const app = express();
   app.use(express.json());
@@ -52,7 +57,7 @@ async function withServer(actor: string, run: (url: string, queued: string[]) =>
   const server = createServer(app);
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   try {
-    await run(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/agent/notifications/telegram`, queued);
+    await run(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/agent/notifications/telegram`, queued, milestones);
   } finally {
     await new Promise<void>((resolve, reject) => server.close((e) => e ? reject(e) : resolve()));
   }
@@ -83,4 +88,20 @@ test('agent API: unauthenticated completion never queues a group report', async 
     assert.equal(response.status, 401);
     assert.deepEqual(queued, []);
   });
+});
+
+test('actual agent API routes worker receipt to personal lifecycle and retains group delivery', async () => {
+  await withServer('dispatcher', async (url, queued, milestones) => {
+    const response = await fetch(url, { method: 'POST', headers, body: JSON.stringify(completion) });
+    assert.equal(response.status, 200);
+    assert.deepEqual(milestones, ['finished:task']);
+    assert.deepEqual(queued, ['task']);
+    assert.deepEqual(await response.json(), { ok:true, sent:0, skipped:[], delivered:[] });
+    const reminder = await fetch(url, { method:'POST', headers, body:JSON.stringify({ ...completion, kind:'ralph_question_reminder', ralphQuestionId:'q1' }) });
+    assert.equal(reminder.status, 200);
+    assert.deepEqual(milestones,['finished:task']); // no new personal reminder
+    const explicit = await fetch(url, { method:'POST', headers, body:JSON.stringify({ ...completion, userId:'dispatcher' }) });
+    assert.equal(explicit.status, 200);
+    assert.deepEqual(milestones,['finished:task','finished:task']); // server still selects lifecycle recipients
+  }, true);
 });
