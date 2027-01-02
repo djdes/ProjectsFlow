@@ -45,7 +45,7 @@ import { requestScopedAdminCheck } from '../infrastructure/request/RequestMemo.j
 import { late, requireLate } from './late.js';
 import { now, projectMemberRepo, projectRepo, requestMemo, resolveActiveWorkspace, resolveWorkspaceId, taskVisibility, userRepo, workerPolicy, workspaceInviteRepo, workspaceRepo } from './core.js';
 import { activityRecorder, dispatchWebhook, notificationRepo, notifyCommentAdded, notifyStatusChanged, notifyTaskChanged, workflowEffects } from './notifications.js';
-import { MAX_ATTACHMENT_BYTES, advanceUnblockedDependents, agentRateLimiter, aiConversationRepo, aiConversationService, aiPromptJobRepo, aiPromptLlm, appBaseUrl, attachmentStorage, automationRepo, digestSettingsRepo, gitTokenDelegationRepo, githubApi, githubTokenRepo, groqVoiceTranscriber, kbStore, llmQueueAdapters, llmTextGenerator, pairTelegramAccount, repoAccessSecret, resolveDefaultAiDispatcherUserId, resolveTaskOrigin, sendAgentTelegramNotification, serverHandlesAiPromptMode, taskApprovalService, taskAttachmentRepo, taskCommentRepo, taskCommitRepo, taskRepo, taskVersionRecorder, telegramBotUsername, telegramClient, telegramGroupMembers, telegramGroupOwnerRepo, telegramMessageTaskRepo, telegramRalphQuestionRepo, telegramTaskMessageRepo, telegramWorkGroups, workspaceAssigneeDigestRepo } from './taskServices.js';
+import { MAX_ATTACHMENT_BYTES, advanceUnblockedDependents, agentRateLimiter, aiConversationRepo, aiConversationService, aiPromptJobRepo, aiPromptLlm, appBaseUrl, attachmentStorage, automationRepo, digestSettingsRepo, gitTokenDelegationRepo, githubApi, githubTokenRepo, groqVoiceTranscriber, kbStore, llmQueueAdapters, llmTextGenerator, pairTelegramAccount, repoAccessSecret, resolveDefaultAiDispatcherUserId, resolveTaskOrigin, sendAgentTelegramNotification, workerTaskNotifications, serverHandlesAiPromptMode, taskApprovalService, taskAttachmentRepo, taskCommentRepo, taskCommitRepo, taskRepo, taskVersionRecorder, telegramBotUsername, telegramClient, telegramGroupMembers, telegramGroupOwnerRepo, telegramMessageTaskRepo, telegramRalphQuestionRepo, telegramTaskMessageRepo, telegramWorkGroups, workspaceAssigneeDigestRepo } from './taskServices.js';
 import { createTaskCommentUseCase, dispatchCommentNotifications, maybeReopenForClarification } from './messaging.js';
 
 // --- Telegram-конструктор задач (+проект текст @ответственный) ---
@@ -248,6 +248,7 @@ export const telegramDraftAutoCreateTimer = setInterval(runTelegramDraftAutoCrea
 // sendAgentTelegramNotification (там уже все gates — link/started/prefs/dedup/audit).
 export const broadcastTelegramByTask = new BroadcastTelegramNotificationByTask({
   workerResults: reportTelegramWorkerResult,
+  workerLifecycle: workerTaskNotifications,
   tasks: taskRepo,
   send: sendAgentTelegramNotification,
   members: projectMemberRepo,

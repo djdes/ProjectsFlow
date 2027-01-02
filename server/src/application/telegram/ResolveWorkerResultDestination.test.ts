@@ -1,3 +1,4 @@
+import { signCsharpFixerRequest } from './composer/csharpFixerIntake.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ResolveWorkerResultDestination } from './ResolveWorkerResultDestination.js';
@@ -6,6 +7,7 @@ import type { Task } from '../../domain/task/Task.js';
 import type { TelegramTaskOrigin } from './TelegramTaskOriginRepository.js';
 
 function harness() {
+  const config = { chatId:-100123, projectId:'p', signingKey:'test-only-signing-key-thirty-two-characters' };
   const state = {
     origin: null as TelegramTaskOrigin | null,
     project: { id: 'p', workspaceId: 'w', isInbox: false },
@@ -14,6 +16,7 @@ function harness() {
     workspace: { ...defaultWorkspaceAssigneeDigestSettings('w'), enabled: true, telegramGroupChatId: -100123 },
   };
   const service = new ResolveWorkerResultDestination({
+    fixerConfig: () => config,
     origins: { async getByTask() { return state.origin; } },
     projects: { async getById() { return state.project; } } as never,
     settings: { async getByProject() { return { telegramGroupChatId: state.projectChat }; } } as never,
@@ -21,7 +24,7 @@ function harness() {
     automation: { async getConfig() { return { assigneeDigestEnabled: state.automation }; } } as never,
   });
   const task = { id: 't', projectId: 'p', assignee: { userId: 'u' } } as Task;
-  return { state, resolve: () => service.resolve(task) };
+  return { state, config, resolve: (description?: string) => service.resolve({ ...task, description: description ?? null }) };
 }
 
 test('website worker result uses the configured workspace group; project group overrides it', async () => {
@@ -57,4 +60,11 @@ test('workspace fallback respects opt-in, project scope, recipient scope, and pr
   h.state.workspace.projectMode = 'selected'; h.state.workspace.projectIds = ['p'];
   h.state.workspace.recipientMode = 'selected'; h.state.workspace.recipientUserIds = ['u'];
   assert.equal((await h.resolve())?.source, 'workspace');
+});
+
+test('verified signed Fixer intake never falls back to generic workgroup, forged text does', async () => {
+  const h = harness();
+  const signed = signCsharpFixerRequest('fix this',{chatId:h.config.chatId,userId:2,messageId:4,messageThreadId:null,senderName:'Test'},h.config);
+  assert.equal(await h.resolve(signed), null);
+  assert.equal((await h.resolve(signed.replace('fix this','changed')))?.source, 'workspace');
 });

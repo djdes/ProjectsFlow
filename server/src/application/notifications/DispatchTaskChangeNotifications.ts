@@ -101,6 +101,11 @@ export class DispatchTaskChangeNotifications {
             ...(!hasAccess || message.action === 'deleted' ? { replyMarkup: { inline_keyboard: [[{ text: 'Уведомления', url }]] } } : {}),
           })],
         ];
+        if (change.workerOrigin) {
+          // Typed worker lifecycle delivery is queued separately. Don't also send a generic
+          // status change (the actor may be the assigned dispatcher/owner).
+          channels.splice(channels.findIndex(([channel]) => channel === 'telegram'), 1);
+        }
         if (user.email && emailEnabled) {
           channels.push(['email', () => this.deps.email.send(renderEmailLayout({
             to: user.email, subject: `${title} — ${contextName}`, heading: title,

@@ -1,3 +1,6 @@
+import { MysqlTelegramWorkerResultOutbox } from '../infrastructure/repositories/MysqlTelegramWorkerResultOutbox.js';
+import { WorkerTaskNotifications } from '../application/telegram/WorkerTaskNotifications.js';
+import { MysqlWorkerMilestoneOutbox } from '../infrastructure/repositories/MysqlWorkerMilestoneOutbox.js';
 // Почта, приёмка, повторы, вложения, ИИ-метеринг, KB, Telegram-уведомления, LLM.
 // Часть composition root сервера (порядок модулей = порядок инициализации, см. index.ts).
 import { dispatchSignals } from './dispatchSignals.js';
@@ -171,6 +174,7 @@ export const kbDocumentRepo = new DrizzleKbDocumentRepository(db);
 
 export const secretsRepo = new DrizzleSecretsRepository(db);
 export const taskVersionRepo = new DrizzleTaskVersionRepository(db);
+export let workerTaskNotifications: WorkerTaskNotifications;
 export let taskChangeNotifications: DispatchTaskChangeNotifications | undefined;
 // Повторяющиеся задачи (db/185): следующий повтор ставится из того же центрального потока
 // изменений, что и уведомления, — так его ставит любой путь перевода задачи в 'done'.
@@ -180,6 +184,7 @@ export const taskVersionRecorder = new TaskVersionRecorder({
     // Независимые подписчики: сбой рассылки не должен отменять повтор и наоборот.
     const results = await Promise.allSettled([
       taskChangeNotifications?.execute(change),
+      workerTaskNotifications?.onTaskChanged(change),
       recurringTasks?.onTaskChanged(change),
     ]);
     for (const result of results) {
@@ -589,6 +594,9 @@ export const pairTelegramAccount = new PairTelegramAccount({
 // v2: добавлены ralph_answer_accepted/comment_on_my_task/task_blocked + task_done
 // перемаплен на statusChange (а не taskDone) по spec multi-user-telegram-...-v2-delta.
 export const TG_KIND_TO_PREF = {
+  worker_started: 'statusChange',
+  worker_finished: 'statusChange',
+  worker_question: 'ralphQuestion',
   task_changed: 'statusChange',
   team_task_changed: 'teamStatusChange',
   comment: 'commentOnMyTask',
@@ -666,6 +674,8 @@ export const sendAgentTelegramNotification = new SendAgentTelegramNotification({
   idGen: idGenerator,
   kindToPref: TG_KIND_TO_PREF,
 });
+workerTaskNotifications = new WorkerTaskNotifications({ tasks: taskRepo, projects: projectRepo, members: projectMemberRepo, users: userRepo, send: sendAgentTelegramNotification, outbox: new MysqlWorkerMilestoneOutbox(pool), completions: new MysqlTelegramWorkerResultOutbox(pool), comments: taskCommentRepo, appUrl: appBaseUrl });
+setInterval(() => { void workerTaskNotifications.drain().catch(error => console.warn('[worker-lifecycle] drain failed', error)); }, 5000).unref();
 taskChangeNotifications = new DispatchTaskChangeNotifications({
   projects: projectRepo, members: projectMemberRepo, users: userRepo,
   notifications: notificationRepo, email: emailSender, telegram: sendAgentTelegramNotification,

@@ -1,3 +1,4 @@
+import type { WorkerTaskNotifications } from './WorkerTaskNotifications.js';
 import { TaskNotFoundError } from '../../domain/task/errors.js';
 import type { ProjectMemberRepository } from '../project/ProjectMemberRepository.js';
 import type { TaskRepository } from '../task/TaskRepository.js';
@@ -54,11 +55,15 @@ type Deps = {
   readonly send: Pick<SendAgentTelegramNotification, 'execute'>;
   // Руководители пространства — вторая (и единственная кроме ответственного) аудитория.
   readonly members: Pick<ProjectMemberRepository, 'listApproverUserIdsForProject'>;
+  readonly workerLifecycle?: Pick<WorkerTaskNotifications, 'onQuestion' | 'onFinished'>;
   readonly workerResults?: Pick<ReportTelegramWorkerResult, 'request'>;
 };
 
 // Какие события пересылаются руководителю. Всё остальное (новая задача, комментарии,
 // упоминания) в командный поток НЕ идёт: руководителю нужен статус работы, а не лента.
+export const WORKER_LIFECYCLE_KINDS: ReadonlySet<string> = new Set([
+  'task_done', 'task_blocked', 'status_change', 'ralph_question', 'ralph_question_reminder', 'ralph_answer_accepted',
+]);
 const TEAM_FORWARD_KINDS: ReadonlySet<string> = new Set([
   'status_change',
   'task_done',
@@ -94,9 +99,15 @@ export class BroadcastTelegramNotificationByTask {
     // The dispatcher's final notification follows commit auto-linking. Group delivery
     // uses its durable source destination, independently of personal notification prefs.
     if (cmd.kind === 'task_done' && cmd.skipUserId) {
+      // Independent transports: a group outbox failure must not discard the personal receipt.
+      if (this.deps.workerLifecycle) await this.deps.workerLifecycle.onFinished(task);
       await this.deps.workerResults?.request(cmd.taskId, cmd.skipUserId);
     }
 
+    if (this.deps.workerLifecycle && cmd.skipUserId && WORKER_LIFECYCLE_KINDS.has(cmd.kind)) {
+      if (cmd.kind === 'ralph_question' && cmd.ralphQuestionId) await this.deps.workerLifecycle.onQuestion(task, cmd.ralphQuestionId);
+      return { sent: 0, skipped: [], delivered: [] }; // Queued or represented by authoritative transition.
+    }
     const userId = task.assignee.userId;
 
     const delivered: { userId: string; messageId: number }[] = [];

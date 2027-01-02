@@ -6,6 +6,9 @@ export type TaskChange = {
   readonly previous: Task | null;
   readonly actorUserId: string | null;
   readonly changedFields: readonly TaskVersionField[];
+  // Authoritative origin assigned at the authenticated agent endpoint, not inferred from text.
+  readonly workerOrigin?: boolean;
+  readonly workerEventId?: string;
 };
 
 // Business audience, independent of transport. Access is checked by the application.

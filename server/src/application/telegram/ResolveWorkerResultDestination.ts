@@ -1,3 +1,4 @@
+import { csharpFixerConfig, hasVerifiedCsharpFixerOrigin, type IntakeConfig } from './composer/csharpFixerIntake.js';
 import type { Task } from '../../domain/task/Task.js';
 import type { ProjectRepository } from '../project/ProjectRepository.js';
 import type { DigestSettingsRepository } from '../digest/DigestSettingsRepository.js';
@@ -13,9 +14,11 @@ export class ResolveWorkerResultDestination {
     settings: Pick<DigestSettingsRepository, 'getByProject'>;
     workspaceSettings: Pick<WorkspaceAssigneeDigestRepository, 'get'>;
     automation: Pick<AutomationRepository, 'getConfig'>;
+    fixerConfig?: () => IntakeConfig | null;
   }) {}
 
   async resolve(task: Task): Promise<WorkerResultDestination | null> {
+    if (hasVerifiedCsharpFixerOrigin(task.description ?? '', task.projectId, (this.deps.fixerConfig ?? csharpFixerConfig)())) return null;
     const base = { taskId: task.id, projectId: task.projectId, messageId: null };
     const origin = await this.deps.origins.getByTask(task.id);
     // A moved task never falls back to another group through its old intake record.
