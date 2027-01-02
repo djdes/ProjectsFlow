@@ -400,3 +400,14 @@ test('inbox task: the selected workspace lead is reachable although not an inbox
   });
   assert.deepEqual(h.tgCalls, ['L']);
 });
+
+test('agent comments retain site/email but never send generic Telegram noise', async () => {
+  const h = makeHarness({ members: [member('A','Agent'),member('B','Owner')] });
+  await h.service.execute({
+    projectId:'p1', actorUserId:'A', source:'mcp', audience:{mode:'all'},
+    comment:{...baseComment, actorKind:'agent', agentName:'ralph-worker'},
+  });
+  assert.equal(h.tgCalls.length,0);
+  assert.deepEqual(h.site,['B']);
+  assert.equal(h.recorded.some(r => r.channel === 'telegram' && r.reason === 'worker_lifecycle_only'),true);
+});

@@ -32,6 +32,7 @@ export class TaskVersionRecorder {
     actorUserId: string | null,
     previous: Task | null = null,
     explicitFields?: readonly TaskVersionField[],
+    workerOrigin = false,
   ): Promise<void> {
     const snapshot = snapshotOfTask(task);
     const changedFields = explicitFields ?? changedTaskFields(
@@ -39,17 +40,19 @@ export class TaskVersionRecorder {
       snapshot,
     );
     if (changedFields.length === 0) return;
+    const versionId = this.deps.idGen();
     // The task is already committed. A history-storage failure must not suppress
     // business notifications, and transport latency must not block task editing.
     if (this.deps.onChanged) {
       void Promise.resolve().then(() => this.deps.onChanged!({
         task, previous, actorUserId, changedFields,
+        ...(workerOrigin ? { workerOrigin: true, workerEventId: versionId } : {}),
       })).catch((error: unknown) => console.warn('[task-notifications] dispatch failed', error));
     }
     const createdAt = new Date();
     try {
       await this.deps.versions.create({
-        id: this.deps.idGen(),
+        id: versionId,
         taskId: task.id,
         projectId: task.projectId,
         actorUserId,

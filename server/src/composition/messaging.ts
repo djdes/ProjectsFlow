@@ -17,7 +17,7 @@ import { idGenerator } from '../infrastructure/id/idGenerator.js';
 import { parsePerMinute } from '../domain/mailing/deliveryPolicy.js';
 import { now, projectMemberRepo, projectRepo, userRepo, workerPolicy } from './core.js';
 import { activityRecorder, notificationRepo } from './notifications.js';
-import { appBaseUrl, emailSender, envRepoAccessSecret, sendAgentTelegramNotification, taskApprovalService, taskCommentRepo, taskRepo } from './taskServices.js';
+import { appBaseUrl, emailSender, envRepoAccessSecret, sendAgentTelegramNotification, workerTaskNotifications, taskApprovalService, taskCommentRepo, taskRepo } from './taskServices.js';
 
 
 // --- Рассылки админки (db/176) ---
@@ -68,12 +68,14 @@ export const dispatchCommentNotifications = new DispatchCommentNotifications({
 // и в HandleTelegramWebhook (reply→ralph-answer ветка). Один экземпляр на оба чтобы не
 // дублировать конструкцию и не разъезжаться по поведению.
 export const createTaskCommentUseCase = new CreateTaskComment({
-  onCreated: (input, comment) => dispatchCommentNotifications.execute({
+  onCreated: async (input, comment) => {
+    await Promise.all([workerTaskNotifications.onComment(comment, input.projectId), dispatchCommentNotifications.execute({
     projectId: input.projectId, actorUserId: input.ownerUserId,
     source: input.actorKind === 'agent' ? 'mcp' : 'team',
     audience: { mode: input.notifyMode ?? 'all', userIds: input.notifyUserIds },
     comment,
-  }),
+  })]);
+  },
   approval: taskApprovalService,
   projects: projectRepo,
   members: projectMemberRepo,

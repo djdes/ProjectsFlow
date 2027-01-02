@@ -1,4 +1,4 @@
-import { createHash, createHmac } from 'node:crypto';
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 
 export type IntakeConfig = { chatId: number; projectId: string; signingKey: string };
 export type IntakeSource = {
@@ -44,4 +44,22 @@ export function signCsharpFixerRequest(rawText: string, source: IntakeSource, co
   const payload = Buffer.from(JSON.stringify(data), 'utf8').toString('base64');
   const signature = createHmac('sha256', config.signingKey).update(payload, 'utf8').digest('hex');
   return `${text}\n\n<!-- csharp-fixer-origin:${payload}:${signature} -->`;
+}
+
+/** Only the exact authenticated group intake belongs to the CSharpFixer reporter. */
+export function hasVerifiedCsharpFixerOrigin(description: string, projectId: string, config: IntakeConfig | null): boolean {
+  if (!config || config.projectId !== projectId) return false;
+  const markers = [...description.matchAll(/<!-- csharp-fixer-origin:([A-Za-z0-9+/=]+):([a-f0-9]{64}) -->/g)];
+  if (markers.length !== 1) return false;
+  const marker = markers[0];
+  if (!marker?.[1] || !marker[2]) return false;
+  try {
+    const expected = createHmac('sha256', config.signingKey).update(marker[1], 'utf8').digest();
+    if (!timingSafeEqual(expected, Buffer.from(marker[2], 'hex'))) return false;
+    const source = JSON.parse(Buffer.from(marker[1], 'base64').toString('utf8'));
+    const hash = createHash('sha256').update(description.slice(0, marker.index).trim(), 'utf8').digest('hex');
+    return source.projectId === projectId && source.chatId === config.chatId && source.textSha256 === hash &&
+      Number.isSafeInteger(source.userId) && source.userId > 0 &&
+      Number.isSafeInteger(source.messageId) && source.messageId > 0;
+  } catch { return false; }
 }

@@ -375,6 +375,7 @@ export class DrizzleTaskRepository implements TaskRepository, TaskRecurrenceLedg
     patch: UpdateTaskPatch,
     actorUserId: string | null = null,
     expected?: { readonly projectId: string; readonly status: TaskStatus },
+    workerOrigin = false,
   ): Promise<Task | null> {
     const before = this.history ? await this.getById(taskId) : null;
     const set: Partial<
@@ -438,7 +439,7 @@ export class DrizzleTaskRepository implements TaskRepository, TaskRecurrenceLedg
       if (expected && result[0].affectedRows === 0) return null;
     }
     const updated = await this.getById(taskId);
-    if (updated && before) await this.history?.record(updated, actorUserId, before);
+    if (updated && before) await this.history?.record(updated, actorUserId, before, undefined, workerOrigin);
     return updated;
   }
 

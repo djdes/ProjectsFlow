@@ -42,6 +42,7 @@ export type MoveTaskCommand = {
   // не доверяем клиентскому (возможно устаревшему) чтению. См. db/055.
   readonly restore?: boolean;
   readonly requirePendingApproval?: boolean;
+  readonly workerOrigin?: boolean;
 };
 
 const POSITION_STEP = 1024;
@@ -170,7 +171,10 @@ export class MoveTask {
       ...(statusBeforeDonePatch !== undefined
         ? { statusBeforeDone: statusBeforeDonePatch }
         : {}),
-    }, input.ownerUserId, leavesApproval ? { projectId: input.projectId, status: 'pending_approval' } : undefined);
+    }, input.ownerUserId,
+    leavesApproval ? { projectId: input.projectId, status: 'pending_approval' }
+      : input.workerOrigin && targetStatus !== task.status ? { projectId: input.projectId, status: task.status } : undefined,
+    input.workerOrigin);
     if (!updated) {
       if (leavesApproval) throw new TaskNotPendingApprovalError();
       throw new TaskNotFoundError(input.taskId);

@@ -1,3 +1,4 @@
+import { WORKER_LIFECYCLE_KINDS } from '../../application/telegram/BroadcastTelegramNotificationByTask.js';
 import { agentActivity, AgentActivityTracker } from '../../application/agent/AgentActivityTracker.js';
 import { Router, raw, type NextFunction, type Request, type Response } from 'express';
 import { INCIDENT_NOTIFY_KINDS, type IncidentNotifyKind, type NotifyIncidentGroup } from '../../application/telegram/NotifyIncidentGroup.js';
@@ -1235,6 +1236,7 @@ export function agentApiRouter(deps: Deps): Router {
           ownerUserId: req.user!.id,
           taskId,
           targetStatus: body.targetStatus,
+          workerOrigin: true,
           beforeTaskId: null,
           afterTaskId: null,
         });
@@ -2322,8 +2324,8 @@ export function agentApiRouter(deps: Deps): Router {
           console.warn('[agent-notify] unsupported replyMarkup parts dropped', { kind: body.kind, userId: req.user!.id });
         }
 
-        // Приоритет userId. taskId-fan-out только если userId не указан.
-        if (body.userId) {
+        // Worker milestone task recipients are server-selected, even when legacy callers include userId.
+        if (body.userId && !(body.taskId && WORKER_LIFECYCLE_KINDS.has(body.kind))) {
           const r = await deps.sendTelegramNotification.execute({
             userId: body.userId,
             text: body.text,

@@ -165,6 +165,10 @@ export class DispatchCommentNotifications {
       `<a href="${url}">Открыть комментарий</a>`;
 
     for (const m of base) {
+      if (comment.actorKind === 'agent') {
+        rows.push(this.row(comment.id, m.userId, 'telegram', 'skipped', 'worker_lifecycle_only'));
+        continue;
+      }
       try {
         const r = await this.deps.tgSend.execute({
           userId: m.userId,
@@ -199,6 +203,10 @@ export class DispatchCommentNotifications {
         ? nonActor.filter((m) => mentionedIds.has(m.userId) && !baseIds.has(m.userId))
         : [];
     for (const m of tgMentionTargets) {
+      if (comment.actorKind === 'agent') {
+        rows.push(this.row(comment.id, m.userId, 'telegram', 'skipped', 'worker_lifecycle_only'));
+        continue;
+      }
       try {
         const r = await this.deps.tgSend.execute({
           userId: m.userId,
