@@ -20,7 +20,8 @@ export interface WorkerMilestoneOutbox {
   enqueue(event: Milestone): Promise<void>;
   due(): Promise<Milestone[]>;
   claim(event: Milestone, lease: string): Promise<boolean>;
-  finish(event: Milestone, lease: string): Promise<void>;
+  markSending(event: Milestone, lease: string): Promise<boolean>;
+  finish(event: Milestone, lease: string, outcome?: 'sent' | 'skipped' | 'unknown' | 'rejected'): Promise<void>;
   retry(event: Milestone, lease: string, seconds: number): Promise<void>;
 }
 export class WorkerTaskNotifications {
@@ -104,26 +105,35 @@ export class WorkerTaskNotifications {
       for (const event of await this.deps.outbox.due()) {
         const lease = randomUUID();
         if (!await this.deps.outbox.claim(event, lease)) continue;
+        let sending = false;
         try {
           const task = await this.deps.tasks.getById(event.taskId);
           if (!task || task.projectId !== event.projectId || !(await this.audience(task)).includes(event.userId)) {
             await this.deps.outbox.finish(event, lease); continue;
           }
-          const title = taskTitleExcerpt((task.description ?? '').replace(/<!--.*?-->/gs, ''), 180) || 'Задача';
+          const raw = task.description ?? '';
+          // Group intake may contain raw diagnostic logs or credentials. Never copy its body to TG.
+          const title = raw.includes('<!-- csharp-fixer-origin:') ? 'Задача из рабочего чата'
+            : taskTitleExcerpt(raw.replace(/<!--.*?-->/gs, '').replace(/```[\s\S]*?```/g, '').replace(/https?:\/\/[^\s]+/g, '[ссылка]'), 180) || 'Задача';
           const project = await this.deps.projects.getById(task.projectId);
           const escape = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+          if (!await this.deps.outbox.markSending(event, lease)) continue;
+          sending = true;
           const result = await this.deps.send.execute({
             userId: event.userId, taskId: task.id, projectId: task.projectId, kind: event.kind,
             parseMode: 'HTML', skipDedupCheck: true, ralphQuestionId: event.questionId,
             text: `${event.label}\n<b>${escape(project?.name ?? '')}</b> · ${escape(title)}`,
             replyMarkup: { inline_keyboard: [[{ text: '👁 Открыть задачу', url: buildTaskUrl(this.deps.appUrl, task.projectId, task.id, event.commentId) }]] },
           });
-          if (result.status === 'rate_limited') await this.deps.outbox.retry(event, lease, Math.max(1, result.retryAfter));
-          else if (result.status === 'error' && event.attempts < 5) await this.deps.outbox.retry(event, lease, 30 * (event.attempts + 1));
-          else await this.deps.outbox.finish(event, lease);
+          if (result.status === 'rate_limited' && event.attempts < 9) await this.deps.outbox.retry(event, lease, Math.max(1, result.retryAfter));
+          // sendMessage has no idempotency key and an error may mean an accepted
+          // send whose response was lost. Retry only proven pre-send failures/429.
+          else await this.deps.outbox.finish(event, lease, result.status === 'ok' ? 'sent'
+            : result.status === 'error' ? 'unknown' : 'skipped');
         } catch {
-          if (event.attempts < 5) await this.deps.outbox.retry(event, lease, 30 * (event.attempts + 1));
-          else await this.deps.outbox.finish(event, lease);
+          if (sending) await this.deps.outbox.finish(event, lease, 'unknown');
+          else if (event.attempts < 5) await this.deps.outbox.retry(event, lease, 30 * (event.attempts + 1));
+          else await this.deps.outbox.finish(event, lease, 'rejected');
         }
       }
     } finally { this.running = false; }

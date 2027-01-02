@@ -674,8 +674,10 @@ export const sendAgentTelegramNotification = new SendAgentTelegramNotification({
   idGen: idGenerator,
   kindToPref: TG_KIND_TO_PREF,
 });
-workerTaskNotifications = new WorkerTaskNotifications({ tasks: taskRepo, projects: projectRepo, members: projectMemberRepo, users: userRepo, send: sendAgentTelegramNotification, outbox: new MysqlWorkerMilestoneOutbox(pool), completions: new MysqlTelegramWorkerResultOutbox(pool), comments: taskCommentRepo, appUrl: appBaseUrl });
+const workerMilestoneOutbox = new MysqlWorkerMilestoneOutbox(pool);
+workerTaskNotifications = new WorkerTaskNotifications({ tasks: taskRepo, projects: projectRepo, members: projectMemberRepo, users: userRepo, send: sendAgentTelegramNotification, outbox: workerMilestoneOutbox, completions: new MysqlTelegramWorkerResultOutbox(pool), comments: taskCommentRepo, appUrl: appBaseUrl });
 setInterval(() => { void workerTaskNotifications.drain().catch(error => console.warn('[worker-lifecycle] drain failed', error)); }, 5000).unref();
+setInterval(() => { void workerMilestoneOutbox.prune().catch(error => console.warn('[worker-lifecycle] cleanup failed', error)); }, 3600_000).unref();
 taskChangeNotifications = new DispatchTaskChangeNotifications({
   projects: projectRepo, members: projectMemberRepo, users: userRepo,
   notifications: notificationRepo, email: emailSender, telegram: sendAgentTelegramNotification,

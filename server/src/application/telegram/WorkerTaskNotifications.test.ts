@@ -13,12 +13,14 @@ function setup(assignee = 'owner', unbound = '', fixer = false) {
   const key = (e: Milestone) => e.eventKey + e.userId;
   const messages: {chatId:number;text:string}[] = [];
   let rateLimit = false;
+  let ambiguous = false;
   const mapped: string[] = [];
   const users = { getTelegramLink: async (id:string) => id === unbound ? null : { tgChatId: id === 'owner' ? 1 : 2, tgStartedAt: new Date(), prefs: {} } };
   const send = new SendAgentTelegramNotification({
     users: users as never, tasks: { getById: async () => task } as never,
     client: { sendMessage: async (msg: {chatId:number;text:string}) => {
       if (rateLimit) { rateLimit = false; return { kind:'rate_limited', retryAfter: 1 }; }
+      if (ambiguous) { ambiguous = false; return {kind:'error',description:'connection closed after request'}; }
       messages.push(msg); return {kind:'ok',messageId:messages.length};
     }} as never,
     outbound: { create: async () => {} } as never,
@@ -36,6 +38,7 @@ function setup(assignee = 'owner', unbound = '', fixer = false) {
       enqueue: async e => { if (!events.has(key(e))) events.set(key(e), e); },
       due: async () => [...events.values()].filter(e => !completed.has(key(e))),
       claim: async () => true,
+      markSending: async () => true,
       finish: async e => { completed.add(key(e)); },
       retry: async () => {},
     },
@@ -46,7 +49,7 @@ function setup(assignee = 'owner', unbound = '', fixer = false) {
     await svc.onTaskChanged(event as never);
     await svc.onTaskChanged(event as never); // duplicate source callback
   };
-  return { svc, send, messages, mapped, move, task: () => task, limit: () => { rateLimit = true; } };
+  return { svc, send, messages, mapped, move, task: () => task, limit: () => { rateLimit = true; }, ambiguous: () => { ambiguous = true; } };
 }
 
 test('accepted start, approval result, and duplicate legacy receipt: one per owner/assignee', async () => {
@@ -119,4 +122,13 @@ test('CSharpFixer marked terminal move emits result, not a generic comment; ques
   assert.equal(h.messages.length,3);
   assert.match(h.messages[1].text,/задал вопрос/);
   assert.match(h.messages[2].text,/на утверждении/);
+});
+
+test('uncertain Telegram response is not blindly repeated', async () => {
+  const h = setup();
+  await h.move('in_progress','start');
+  h.ambiguous();
+  await h.svc.drain();
+  await h.svc.drain();
+  assert.equal(h.messages.length,0);
 });
